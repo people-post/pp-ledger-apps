@@ -1,6 +1,6 @@
 # people-post/pp-cpp-core (pp-browser projects/capability-repos CR027): the capabilities apps share. The operator app
-# takes the relay certificate code from it (projects/operator-app OP008): net's pp_lib_net, with what it builds on,
-# people and base. Fetched at its pin (cmake/PpPins.cmake) or found at -DPP_CPP_CORE_SOURCE_DIR, never added as a
+# takes the relay certificate code from it (projects/operator-app OP008): net's pp_lib_net_certificate, which links no
+# network code (the Signer's check, AD005), with what it builds on, people and base. Fetched at its pin (cmake/PpPins.cmake) or found at -DPP_CPP_CORE_SOURCE_DIR, never added as a
 # project: its cmake/ joins the module path after this tree's, and the three folders are added here. Their targets
 # build only as far as something here links them (EXCLUDE_FROM_ALL), with pp-cpp-amp and pp-cpp-mesh, which base needs
 # at configure.
