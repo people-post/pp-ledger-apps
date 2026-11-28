@@ -51,7 +51,8 @@ transactions).
 **Date:** 2026-10-17
 **Decision:** The Signer links no network code; everything it needs is in the file and the vault.
 **Rationale:** A machine holding system keys need never be online, and the build proves the app
-cannot be (no link to `pp::client`).
+cannot be: configure fails when anything the Signer links, all the way down, is network code (curl, TLS, sockets,
+Amp, the mesh host, `pp::client`; pp-cpp-core's `pp_assert_network_free`, since operator-app op1).
 **Alternatives:** A Signer that checks the chain before signing (more to show; keys on an online
 machine).
 
