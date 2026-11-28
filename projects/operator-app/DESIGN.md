@@ -1,6 +1,6 @@
 # Operator app — design
 
-**Status:** design (op0). Phases: [PHASES.md](PHASES.md) · decisions: [DECISIONS.md](DECISIONS.md) ·
+**Status:** design accepted (op0, Hongwei 2026-11-28); op1 in review. Phases: [PHASES.md](PHASES.md) · decisions: [DECISIONS.md](DECISIONS.md) ·
 status today: [CURRENT_STATE.md](CURRENT_STATE.md).
 
 A desktop app for the people who **certify the services they run**: a pp-browser relay, a pp-node (with or without

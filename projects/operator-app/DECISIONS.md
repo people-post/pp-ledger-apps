@@ -6,7 +6,7 @@ Rationale for [DESIGN.md](DESIGN.md). Outcomes move to `docs/` when they ship; m
 ## OP001 — The operator app is built here
 
 **Date:** 2026-11-22
-**Status:** Proposed
+**Status:** Accepted (Hongwei, 2026-11-28)
 **Decision:** The app for certifying services (relays, pp-nodes, ledger relays) is an app in this repository, on its
 code: the vault, key cards and the address book, the Signer, the shared Review screen.
 **Rationale:** The people who hold a service's operator keys often hold the chain's keys too, and the work is the same:
@@ -19,7 +19,7 @@ a second Signer).
 ## OP002 — A certificate operation file beside pp-ledger's
 
 **Date:** 2026-11-22
-**Status:** Proposed
+**Status:** Accepted (Hongwei, 2026-11-28)
 **Decision:** Certificates and operator-set changes travel in their own file format,
 `pp-service-certificate-operation`, with the operation file's shape: a kind, the exact bytes signed, the signers and
 their threshold, signatures collected in any order, notes. The Signer opens both.
@@ -32,7 +32,7 @@ open, review, sign and merge stay one path.
 ## OP003 — The relay certificate's codec from a shared library
 
 **Date:** 2026-11-22
-**Status:** Proposed; its library amended by [OP008](#op008--the-codec-comes-from-pp-browsers-capabilities-repo-after-release-1)
+**Status:** Accepted (Hongwei, 2026-11-28); its library amended by [OP008](#op008--the-codec-comes-from-pp-browsers-capabilities-repo-after-release-1)
 (pp-browser's capabilities repository, not pp-cpp-crypto or pp-cpp-common). One shared codec still holds.
 **Decision:** The C++ codec for the operator set, the relay id and the relay certificate moves out of pp-browser
 (`capabilities/net/src/lib/net/RelayCertificate.*`, `capabilities/base/src/foundation/crypto/RelayId.*`) into a library
@@ -46,7 +46,7 @@ at runtime on an offline machine).
 ## OP004 — One key per holder per service
 
 **Date:** 2026-11-22
-**Status:** Proposed
+**Status:** Accepted (Hongwei, 2026-11-28)
 **Decision:** A vault key for a service has the role `Operator` and names its service. The app refuses to add a key to
 a second service's set, and refuses a host key that is also an operator key of the set.
 **Rationale:** pp-relay-apis already asks for one key per environment. A key in two sets makes a leak of one a leak of
@@ -58,7 +58,7 @@ service the person signs for).
 ## OP005 — The signing log is in the vault
 
 **Date:** 2026-11-22
-**Status:** Proposed
+**Status:** Accepted (Hongwei, 2026-11-28)
 **Decision:** Each signature a holder makes is logged in their vault: the service, the kind, the sequence (or the set
 generation), the body's digest. Signing refuses a second body at a sequence already signed for that service, and says
 which body was signed there.
@@ -71,7 +71,7 @@ log only (two coordinators would not see each other's bodies).
 ## OP006 — Publishing is a checklist
 
 **Date:** 2026-11-22
-**Status:** Proposed
+**Status:** Accepted (Hongwei, 2026-11-28)
 **Decision:** Publish lists what goes where for the service's kind (a relay's secret, pp-browser's `.cert` file and
 relay id variable, the relay link; a node's or ledger relay's install file), offers each as text to copy or a file to
 save, and checks each off as the coordinator confirms it. It changes nothing outside the app.
@@ -84,7 +84,7 @@ machine).
 ## OP007 — Kinds the app does not define
 
 **Date:** 2026-11-22
-**Status:** Proposed
+**Status:** Accepted (Hongwei, 2026-11-28)
 **Decision:** The node certificate and the ledger relay certificate are specified by pp-browser and pp-ledger. The app
 adds a kind when its format and frozen vectors exist. Until then it has the relay kind only. The default asked of both
 owners is the relay certificate's envelope under the kind's own signing domain, so decode, verify and Review stay one
