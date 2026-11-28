@@ -97,7 +97,10 @@ pp-ledger reads).
 ## OP008 — The codec comes from pp-browser's capabilities repo, after release 1
 
 **Date:** 2026-11-22
-**Status:** Accepted (Hongwei, 2026-11-22). Amends OP003's library.
+**Status:** Accepted (Hongwei, 2026-11-22). Amends OP003's library. Done 2026-11-28: the repository is
+[pp-cpp-core](https://github.com/people-post/pp-cpp-core) (pp-browser CR027: layered repos instead of one), pinned here;
+the code is pp-browser's own, so its origin rule and errors are as there, and the reference port's points below are
+moot.
 **Decision:** The relay id, operator set and relay certificate code (pp-browser `capabilities/net/src/lib/net/RelayCertificate.*`,
 `capabilities/base/src/foundation/crypto/RelayId.*`) leaves pp-browser as the first move of its capabilities plan:
 into the one capabilities repository, in the net capability's target, with its vectors per pp-browser's
