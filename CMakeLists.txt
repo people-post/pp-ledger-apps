@@ -33,10 +33,13 @@ add_compile_options("-ffile-prefix-map=${PROJECT_SOURCE_DIR}=." "-ffile-prefix-m
 
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(AppsWarnings)
-# pp-cpp-common and pp-cpp-crypto first: pp-ledger reuses them.
+# The pin list (every people-post library's tag), then each library: pp-cpp-common and pp-cpp-crypto first (pp-ledger
+# and pp-cpp-core reuse them), pp-cpp-core's capabilities before pp-cpp-ui (its FreeType reuses core's zlib).
+include(PpPins)
 include(PpCppCommon)
 include(PpCppCrypto)
 include(PpLedger)
+include(PpCore)
 include(PpCppUi)
 if(PP_APPS_BUILD_TESTS)
   include(AppsTesting)

@@ -18,7 +18,8 @@ proposed: [projects/operator-app](projects/operator-app/DESIGN.md) (certifying r
 Needs CMake 3.24+ and a C++20 compiler (on Linux, X11 and OpenGL headers:
 `libx11-dev libxext-dev libxcursor-dev libxinerama-dev libxi-dev libxrandr-dev libxfixes-dev
 libxrender-dev libxss-dev libgl-dev`); dependencies (pp-ledger, pp-cpp-ui with SDL3,
-pp-cpp-common, pp-cpp-crypto, GoogleTest) are fetched at pinned versions.
+pp-cpp-common, pp-cpp-crypto, pp-cpp-core and what its capabilities build on, pp-specs' vectors, GoogleTest) are fetched
+at the versions [`cmake/PpPins.cmake`](cmake/PpPins.cmake) pins, its one list.
 
 ```bash
 cmake -S . -B build
@@ -29,8 +30,9 @@ ctest --test-dir build --output-on-failure
 Warnings fail the build by default; an older compiler with false positives (GCC 12, as on Debian 12) builds with
 `-DPP_APPS_WARNINGS_AS_ERRORS=OFF`, which also turns `-Werror` off in pp-ledger and pp-cpp-ui.
 
-Local checkouts instead of the pins: `-DPP_LEDGER_SOURCE_DIR=../pp-ledger`
-(`PP_CPP_UI_SOURCE_DIR`, `PP_CPP_COMMON_SOURCE_DIR`, `PP_CPP_CRYPTO_SOURCE_DIR` likewise).
+Local checkouts instead of the pins: `-DPP_LEDGER_SOURCE_DIR=../pp-ledger` (each pin likewise:
+`PP_CPP_UI_SOURCE_DIR`, `PP_CPP_COMMON_SOURCE_DIR`, `PP_CPP_CRYPTO_SOURCE_DIR`, `PP_CPP_CORE_SOURCE_DIR`, …), or every
+pin from a checkout beside this one with `-DPP_SIBLINGS_DIR=..` (never in a release build).
 
 Run: `./build/src/apps/signer/pp-ledger-signer [operation file]`. The vault lives in
 `~/.pp-ledger-apps/vault` (Linux) or `~/Library/Application Support/pp-ledger-apps/vault`
