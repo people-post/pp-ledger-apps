@@ -1,4 +1,5 @@
-// The relay certificate codec the operator app uses is pp-cpp-core's (projects/operator-app OP008). Built here, it
+// The relay certificate codec the operator app uses is pp-cpp-core's (projects/operator-app OP008; its network-free
+// target, pp_lib_net_certificate). Built here, it
 // reads pp-specs' frozen vectors (relay_certificate_vectors.json) with the verdict and outcome each case names, as
 // pp-browser, pp-node and the relay read them.
 
