@@ -7,6 +7,8 @@ add_library(apps_core STATIC
     AddressBook.h
     AtomicFile.cpp
     AtomicFile.h
+    CertificateOperation.cpp
+    CertificateOperation.h
     FeeRounds.cpp
     FeeRounds.h
     KeyCard.cpp
@@ -17,13 +19,16 @@ add_library(apps_core STATIC
     Operations.h
     Roles.cpp
     Roles.h
+    SigningLog.cpp
+    SigningLog.h
     Vault.cpp
     Vault.h
     WalletBook.cpp
     WalletBook.h
 )
 target_include_directories(apps_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(apps_core PUBLIC pp::operation pp_common sodium)
+# pp_lib_net_certificate: pp-cpp-core's relay certificate codec (operator-app OP008), which links no network code.
+target_link_libraries(apps_core PUBLIC pp::operation pp_lib_net_certificate pp_common sodium)
 pp_apps_apply_warnings(apps_core)
 
 if(PP_APPS_BUILD_TESTS)
