@@ -6,7 +6,7 @@
 
 #include "core/SigningLog.h"
 #include "core/Vault.h"
-#include "lib/net/RelayCertificate.h"
+#include "lib/net/certificate/RelayCertificate.h"
 
 #include "common/Error.h"
 

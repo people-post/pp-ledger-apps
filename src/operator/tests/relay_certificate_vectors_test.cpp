@@ -4,7 +4,7 @@
 // pp-browser, pp-node and the relay read them.
 
 #include "foundation/crypto/RelayId.h"
-#include "lib/net/RelayCertificate.h"
+#include "lib/net/certificate/RelayCertificate.h"
 
 #include <common/Value.h>
 #include <common/ValueJson.h>
