@@ -127,3 +127,20 @@ same verdict. What it found, for whoever does the move:
 **Alternatives:** pp-cpp-crypto (outside its scope, as above). A copy here, kept equal by the vectors (OP003's reason
 still holds). Starting the capabilities repository now with only this target (its pin and vendored-code prerequisites,
 CR012, during pp-browser's release freeze).
+
+## OP009 — The relay kind takes version 2 and pp-node's request; the shell has its own path
+
+**Date:** 2026-11-30
+**Status:** Accepted (Hongwei, 2026-11-30: operators need convenient ways beside the app, "which is for non technical
+users")
+**Decision:** The relay kind covers certificate version 2 (pp-specs `contracts/relay/CERTIFICATE_V2.md`): `bindings`,
+and a relay with only the Amp binding listing no origin, the pp-node-plus relay at home. Next certificate takes the
+host's public keys from pp-node's request file and publishes the certificate file for `pp-node operator install`
+(pp-specs `contracts/relay/OPERATOR_FILES.md`; pp-node node-relay NR012). The codec is pp-cpp-core's from v0.3.0, read
+with `max_version` 2. A technical operator does the same from the shell (`pp-node operator request`, `install`, and
+`self-certify` for one person); the app and the shell read and write the same files, the operator key in
+`relay-operator.mjs`' format.
+**Rationale:** A person running a relay on a Pi needs its certificate in one command, and cannot wait for this app;
+an org's holders need its ceremony. One set of files keeps them interchangeable.
+**Alternatives:** the app as the only way (technical operators wait, and cannot script it).
+
