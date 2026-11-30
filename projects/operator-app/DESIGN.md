@@ -13,7 +13,7 @@ code (OP001). However many services a holder signs for, managing one looks like 
 
 | Service kind | Its operator set certifies | Format | Who publishes it |
 |--------------|----------------------------|--------|------------------|
-| **Relay** (pp-relay-apis: the org's relays per environment, a user-run relay) | the relay's transport key (its PeerId), its signing key, 1–4 origins | pp-browser [SIGNED_FORMATS § 3](https://github.com/people-post/pp-browser/blob/main/projects/release-compatibility/SIGNED_FORMATS.md#3-the-relay-operator-set-and-certificate): frozen for release 1, built | the relay's secrets; pp-browser's `config/relay-certs/<env>.cert` and `PP_RELAY_ID_<ENV>` |
+| **Relay** (pp-relay-apis: the org's relays per environment; a pp-node-plus relay, a user's at home) | the relay's transport key (its PeerId), its signing key, 1–4 origins; version 2: its bindings, and no origin with the Amp binding alone (OP009) | pp-browser [SIGNED_FORMATS § 3](https://github.com/people-post/pp-browser/blob/main/projects/release-compatibility/SIGNED_FORMATS.md#3-the-relay-operator-set-and-certificate): frozen for release 1, built; version 2, pp-specs [CERTIFICATE_V2](https://github.com/people-post/pp-specs/blob/main/contracts/relay/CERTIFICATE_V2.md) | the relay's secrets; pp-browser's `config/relay-certs/<env>.cert` and `PP_RELAY_ID_<ENV>`; a pp-node-plus relay: the certificate file for `pp-node operator install` |
 | **Node** (pp-node; `ledger_relay` among its roles when it runs `--ledger-role relay`) | the node's transport key, its account key, its roles | **to be specified** by pp-browser (with its signed node records, N031) | the node, by `install` |
 | **Ledger relay** (pp-ledger's `pp-relay`, alone) | the relay's Amp key, its network | **to be specified** by pp-ledger | the relay, by `install` |
 | **Miner** (pp-ledger's `pp-miner`; pp-node with `--ledger-role miner`) | **no operator set**: the miner account itself certifies the producer key the host signs blocks with, on chain | **to be specified** by pp-ledger ([SLOT_COMMITTEE_OPEN_ITEMS § Miner producer keys](https://github.com/people-post/pp-ledger/blob/main/docs/architecture/SLOT_COMMITTEE_OPEN_ITEMS.md#miner-producer-keys)) | the chain: the account's holders sign it in the Signer as a pp-ledger operation, not here |
@@ -76,7 +76,7 @@ Maintenance is the same three flows for every kind, each a guided run of the scr
 
 | Kind | Publish gives |
 |------|---------------|
-| Relay | the certificate's base64 for the relay's certificate secret; the relay id for the relay's configuration and pp-browser's `PP_RELAY_ID_<ENV>`; the `.cert` file text for pp-browser's `config/relay-certs/<env>.cert`, commented as today's files are; the relay link `https://host/api/relay#relay:…` |
+| Relay | a pp-node-plus relay: the certificate file for `pp-node operator install` (pp-specs [OPERATOR_FILES](https://github.com/people-post/pp-specs/blob/main/contracts/relay/OPERATOR_FILES.md)); otherwise the certificate's base64 for the relay's certificate secret; the relay id for the relay's configuration and pp-browser's `PP_RELAY_ID_<ENV>`; the `.cert` file text for pp-browser's `config/relay-certs/<env>.cert`, commented as today's files are; the relay link `https://host/api/relay#relay:…` |
 | Node | the certificate file for `pp-node operator install` |
 | Ledger relay | the certificate file for `pp-relay operator install` |
 
@@ -109,8 +109,8 @@ certificate body does not expire before it is signed. A body carries its own exp
 - **One key per holder per service,** never reused across services or environments (pp-relay-apis' rule today). The
   vault's key gains the role `Operator` and the service it is for; Review shows "Operator of Org relay — prod".
 - **The host's hot keys are not operator keys.** The app never makes or holds a relay's transport or signing seed, or a
-  node's identity. It takes their **public** keys, from `relay-key` output, `pp-node operator request` or
-  `pp-relay operator request`, and refuses one that is also an operator key of the set (SIGNED_FORMATS § 3.2).
+  node's identity. It takes their **public** keys, from `relay-key` output, `pp-node operator request` (a relay's: pp-specs
+  OPERATOR_FILES' request file) or `pp-relay operator request`, and refuses one that is also an operator key of the set (SIGNED_FORMATS § 3.2).
 - **Keys from today's tool import into the vault.** A holder's `relay-operator.mjs keygen` file (the seed, mode 0600)
   imports once into the encrypted vault, and the app says to delete the plain file and keep a vault backup. The relay
   id is unchanged.
