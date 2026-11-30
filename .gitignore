@@ -71,3 +71,5 @@ Testing/
 
 # Local macOS signing credentials
 packaging/macos/signing.env
+
+.DS_Store
