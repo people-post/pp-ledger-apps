@@ -104,7 +104,7 @@ moot.
 **Decision:** The relay id, operator set and relay certificate code (pp-browser `capabilities/net/src/lib/net/RelayCertificate.*`,
 `capabilities/base/src/foundation/crypto/RelayId.*`) leaves pp-browser as the first move of its capabilities plan:
 into the one capabilities repository, in the net capability's target, with its vectors per pp-browser's
-[capability-repos](https://github.com/people-post/pp-browser/blob/main/projects/capability-repos/DECISIONS.md) CR005,
+[capability-repos](https://github.com/people-post/pp-dude/blob/main/projects/capability-repos/DECISIONS.md) CR005,
 CR006, CR010 and CR012. This app is the "second app" CR005 waits for. The move happens after pp-browser's release 1;
 op1 waits for it, and the app's relay kind follows it.
 **Rationale:** pp-cpp-crypto holds primitives, the algorithm registry and typed blobs; its README keeps product wire
