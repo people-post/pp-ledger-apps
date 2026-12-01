@@ -98,7 +98,7 @@ The key cards double as the **address book**: apps show names, not account ids o
 
 ## Vault
 
-From pp-browser's at-rest encryption ([AT_REST_ENCRYPTION.md](https://github.com/people-post/pp-browser/blob/main/docs/contracts/AT_REST_ENCRYPTION.md)),
+From pp-browser's at-rest encryption ([AT_REST_ENCRYPTION.md](https://github.com/people-post/pp-dude/blob/main/docs/contracts/AT_REST_ENCRYPTION.md)),
 for keys of higher value:
 
 - **One vault per person per machine**, shared by the apps (`~/.pp-ledger-apps/` on Linux,
