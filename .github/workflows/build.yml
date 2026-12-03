@@ -15,6 +15,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # pp-ledger RL013: a release branch pins only library tags (lib-v*) a released pp-ledger contains.
+      - name: Release pins (a release branch ships only tested pp-ledger library code)
+        if: runner.os == 'Linux'
+        run: ./scripts/check_release_pins.sh
+
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
         # SDL3 is built from source (pp-cpp-ui): X11 and OpenGL headers; Xvfb + Mesa for the UI smoke.
