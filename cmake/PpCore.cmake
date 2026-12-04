@@ -10,9 +10,10 @@ pp_pin_source_dir(pp-cpp-core PP_CPP_CORE_DIR)
 list(APPEND CMAKE_MODULE_PATH "${PP_CPP_CORE_DIR}/cmake")
 
 # Headless: the certificate codec draws nothing. Core's own tests run in its CI.
-set(PP_BROWSER_HEADLESS ON CACHE BOOL "pp-cpp-core modules built here are headless" FORCE)
-set(PP_BROWSER_BUILD_TESTS OFF CACHE BOOL "pp-cpp-core's own tests (its CI runs them)" FORCE)
-set(PP_BROWSER_WARNINGS_AS_ERRORS ${PP_APPS_WARNINGS_AS_ERRORS})
+# Names are pp-cpp-core v2's (PP_HEADLESS, PP_BUILD_TESTS, PP_WARNINGS_AS_ERRORS).
+set(PP_HEADLESS ON CACHE BOOL "pp-cpp-core modules built here are headless" FORCE)
+set(PP_BUILD_TESTS OFF CACHE BOOL "pp-cpp-core's own tests (its CI runs them)" FORCE)
+set(PP_WARNINGS_AS_ERRORS ${PP_APPS_WARNINGS_AS_ERRORS})
 set(PP_APP_ROOT "${PROJECT_SOURCE_DIR}")
 
 include(PpCoreWarnings)
