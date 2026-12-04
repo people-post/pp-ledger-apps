@@ -13,7 +13,7 @@ NetworkCard card() {
   NetworkCard c;
   c.networkId = "pp-main";
   c.genesisHash = std::string(32, '\x5a');
-  c.nodes = {"/dns4/relay1.example/udp/8519/adp/1.0.0/p2p/QmA", "/ip4/10.0.0.2/udp/8519/adp/1.0.0/p2p/QmB"};
+  c.nodes = {"/dns4/relay1.example/udp/8519/adp/2/p2p/QmA", "/ip4/10.0.0.2/udp/8519/adp/2/p2p/QmB"};
   c.notes = "published by the operators";
   return c;
 }
