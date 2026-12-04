@@ -1,7 +1,9 @@
 #include "core/CertificateOperation.h"
 
 #include "core/AtomicFile.h"
+#include "core/SharedFiles.h"
 #include "core/crypto/TypedBlob.h"
+#include "core/people/card/SharedFile.h"
 #include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
 #include "crypto/SodiumUtil.h"
@@ -165,7 +167,7 @@ pp::Roe<CertificateOperation> certificateOperationFromJson(const std::string &js
 }
 
 pp::Roe<CertificateOperation> loadCertificateOperation(const std::string &path) {
-  auto json = readFile(path);
+  auto json = readSharedFile(path);
   if (!json) {
     return json.error();
   }
@@ -321,7 +323,15 @@ pp::Roe<size_t> addCertificateCopies(CertificateReview &review, const std::vecto
   return review.signedBy.size() - before;
 }
 
-pp::Roe<pp::core::RelayCertificate> combineRelayCertificate(const CertificateReview &review, int64_t nowMs) {
+namespace {
+
+struct Combined {
+  pp::core::ByteVector blob;
+  pp::core::RelayCertificate certificate;
+};
+
+/** The certificate's bytes from `threshold` signatures, and the certificate its readers read from them. */
+pp::Roe<Combined> combine(const CertificateReview &review, int64_t nowMs) {
   if (!review.complete()) {
     return pp::Error("Signed by " + std::to_string(review.signedBy.size()) + " of the " +
                      std::to_string(review.operation.threshold) + " operators it needs");
@@ -339,13 +349,43 @@ pp::Roe<pp::core::RelayCertificate> combineRelayCertificate(const CertificateRev
     }
     signatures.push_back({.signer_index = static_cast<uint8_t>(index), .signature = typed.value()});
   }
-  const pp::core::ByteVector blob = pp::core::EncodeRelayCertificate(review.certificate, signatures);
+  pp::core::ByteVector blob = pp::core::EncodeRelayCertificate(review.certificate, signatures);
   pp::core::RelayCertificateCheck check = pp::core::ReceiveRelayCertificate(blob, review.relayId, nowMs);
   if (!check.accepted()) {
     return pp::Error("The certificate does not read as its readers read it (" +
                      std::string(pp::core::RelayCertificateVerdictName(check.verdict)) + "): " + check.detail);
   }
-  return std::move(*check.certificate);
+  return Combined{std::move(blob), std::move(*check.certificate)};
+}
+
+} // namespace
+
+pp::Roe<pp::core::RelayCertificate> combineRelayCertificate(const CertificateReview &review, int64_t nowMs) {
+  auto combined = combine(review, nowMs);
+  if (!combined) {
+    return combined.error();
+  }
+  return std::move(combined.value().certificate);
+}
+
+pp::Roe<std::string> relayCertificateFileJson(const CertificateReview &review, int64_t nowMs) {
+  auto combined = combine(review, nowMs);
+  if (!combined) {
+    return combined.error();
+  }
+  const std::string service = review.operation.serviceName.empty() ? "" : review.operation.serviceName + ", ";
+  return pp::core::CertificateFileJson({.kind = pp::core::kCertificateKindRelay,
+                                        .note = service + review.relayId.ToString() + ", sequence " +
+                                                std::to_string(review.certificate.sequence),
+                                        .certificate = std::move(combined.value().blob)});
+}
+
+pp::Roe<void> saveRelayCertificateFile(const CertificateReview &review, int64_t nowMs, const std::string &path) {
+  auto json = relayCertificateFileJson(review, nowMs);
+  if (!json) {
+    return json.error();
+  }
+  return writeNewFile(path, json.value());
 }
 
 } // namespace apps

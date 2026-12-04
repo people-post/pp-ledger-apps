@@ -19,6 +19,8 @@ add_library(apps_core STATIC
     Operations.h
     Roles.cpp
     Roles.h
+    SharedFiles.cpp
+    SharedFiles.h
     SigningLog.cpp
     SigningLog.h
     Vault.cpp

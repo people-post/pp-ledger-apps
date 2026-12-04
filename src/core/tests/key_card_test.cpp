@@ -1,8 +1,7 @@
-// Key cards and the address book: names for keys, exchanged as files, kept in
-// the vault.
-#include "TempDir.h"
+// Key cards and the address book: names for keys, exchanged as files, kept in the vault.
 #include "core/AddressBook.h"
 #include "core/KeyCard.h"
+#include "TempDir.h"
 
 #include "ledger/common/Utilities.h"
 
@@ -17,9 +16,7 @@ constexpr int64_t kNowMs = 1796342400000;
 struct Holder {
   pp::ledger::utl::MlDsaKeyPair pair = pp::ledger::utl::mlDsaGenerate().value();
   KeyCardSignFn sign() const {
-    return [this](const std::string &message) {
-      return pp::ledger::utl::mlDsaSign(pair.privateKey, message);
-    };
+    return [this](const std::string &message) { return pp::ledger::utl::mlDsaSign(pair.privateKey, message); };
   }
 };
 
@@ -59,8 +56,7 @@ TEST(KeyCardTest, ACardRenamedOrSignedByAnotherKeyHoldsNoKey) {
 
 TEST(KeyCardTest, AKeyCardSavedBeforeThePpcardStillReads) {
   Holder bob;
-  const std::string json = "{\"format\": \"pp-ledger-apps-keycard\", "
-                           "\"version\": 1, \"name\": \"Bob\", "
+  const std::string json = "{\"format\": \"pp-ledger-apps-keycard\", \"version\": 1, \"name\": \"Bob\", "
                            "\"role\": \"beacon\", \"publicKey\": \"" +
                            pp::ledger::utl::hexEncode(bob.pair.publicKey) +
                            "\", \"fingerprint\": \"0000-0000-0000-0000\"}";

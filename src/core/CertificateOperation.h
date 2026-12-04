@@ -107,5 +107,12 @@ pp::Roe<size_t> addCertificateCopies(CertificateReview &review, const std::vecto
  * pinned to the body's relay id, its rules checked. Refused with the readers' verdict.
  */
 pp::Roe<pp::core::RelayCertificate> combineRelayCertificate(const CertificateReview &review, int64_t nowMs);
+/**
+ * That certificate as a `.ppcert` file (pp-specs contracts/sharing/FILES.md § The certificate file): kind
+ * `relay-certificate`, its bytes, and a note naming the service, relay id and sequence. Refused as combining is.
+ */
+pp::Roe<std::string> relayCertificateFileJson(const CertificateReview &review, int64_t nowMs);
+/** Write it to a new file `path`. */
+pp::Roe<void> saveRelayCertificateFile(const CertificateReview &review, int64_t nowMs, const std::string &path);
 
 } // namespace apps

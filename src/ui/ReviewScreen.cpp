@@ -2,6 +2,7 @@
 
 #include "ui/UiApp.h"
 
+#include "core/SharedFiles.h"
 #include "ledger/common/Utilities.h"
 
 #include <algorithm>
@@ -15,7 +16,6 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-const std::vector<FileFilter> kOperations = {{"Operation files", "json"}};
 
 int64_t now() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -184,7 +184,7 @@ void ReviewScreen::show() {
 }
 
 void ReviewScreen::chooseFile(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kOperations, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(kOperationFiles, [this](std::optional<std::string> path) {
     if (path) {
       open(*path);
     }
@@ -217,7 +217,7 @@ void ReviewScreen::sign(ui::DataModelHandle, ui::Event &, const ui::VariantList 
   }
   auto key = session_.vault.key(keyId);
   const std::string suggested = signedCopyPath(path_, key ? key.value().publicKey : std::string());
-  app_->chooseFileToSave(kOperations, suggested, [this, signedCopy](std::optional<std::string> path) {
+  app_->chooseFileToSave(kNewOperationFiles, suggested, [this, signedCopy](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -239,7 +239,7 @@ void ReviewScreen::addCopies(ui::DataModelHandle, ui::Event &, const ui::Variant
   if (!review_) {
     return;
   }
-  app_->chooseFilesToOpen(kOperations, [this](std::vector<std::string> paths) {
+  app_->chooseFilesToOpen(kOperationFiles, [this](std::vector<std::string> paths) {
     if (paths.empty() || !review_) {
       return;
     }
@@ -261,8 +261,8 @@ void ReviewScreen::saveMerged(ui::DataModelHandle, ui::Event &, const ui::Varian
     return;
   }
   std::filesystem::path suggested(path_);
-  suggested.replace_filename(suggested.stem().string() + ".merged" + suggested.extension().string());
-  app_->chooseFileToSave(kOperations, suggested.string(), [this](std::optional<std::string> path) {
+  suggested.replace_filename(suggested.stem().string() + ".merged." + kOperationExtension);
+  app_->chooseFileToSave(kNewOperationFiles, suggested.string(), [this](std::optional<std::string> path) {
     if (!path || !review_) {
       return;
     }

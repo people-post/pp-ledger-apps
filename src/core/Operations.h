@@ -47,7 +47,7 @@ std::string signerName(const std::string &publicKey, const AddressBook &book, co
 /** Past its validity window at `now` (Unix seconds): it can only be made again. */
 bool expired(const pp::ledger::operation::Summary &summary, int64_t now);
 
-/** Where a signed copy goes by default: next to `path`, named for the key ("x.json" → "x.signed-abcd….json"). */
+/** Where a signed copy goes by default: next to `path`, named for the key ("x.json" → "x.signed-abcd….ppop"). */
 std::string signedCopyPath(const std::string &path, const std::string &publicKey);
 
 } // namespace apps

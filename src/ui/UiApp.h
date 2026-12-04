@@ -1,7 +1,6 @@
 #pragma once
-// An app's frame: the window, the UI engine, assets, the main loop, work off
-// the UI thread, native file dialogs. Screens (Screen.h) are shown in it, one
-// at a time.
+// An app's frame: the window, the UI engine, assets, the main loop, work off the UI thread, native
+// file dialogs. Screens (Screen.h) are shown in it, one at a time.
 
 #include "ui/WindowHost.h"
 
@@ -26,31 +25,30 @@ struct AppOptions {
   std::string title;
   int width{1000};
   int height{720};
-  /** Development: save the window as a PNG after `screenshotFrames` frames,
-   * then quit. */
+  /** Development: save the window as a PNG after `screenshotFrames` frames, then quit. */
   std::string screenshot;
   int screenshotFrames{30};
   /**
-   * Development (PP_APPS_DEV_HOOKS): steps to drive the app, one per line —
-   * `click #id`, `type <text>`, `enter` (Return in the focused field), `clear`
-   * (the focused field), `wait <frames>`, `idle` (background work done),
-   * `answer <path>[|<path>…]` (the next file dialog's choice), `sleep <ms>`,
-   * `scroll #id`, `expect #id` (fails the run unless the screen shown has it),
-   * `shot <png>`, `quit`. A failed step ends the run with exit code 1.
+   * Development (PP_APPS_DEV_HOOKS): steps to drive the app, one per line — `click #id`,
+   * `type <text>`, `enter` (Return in the focused field), `clear` (the focused field), `wait <frames>`,
+   * `idle` (background work done), `answer <path>[|<path>…]` (the next file dialog's choice), `sleep <ms>`,
+   * `scroll #id`, `expect #id` (fails the run unless the screen shown has it), `shot <png>`, `quit`. A failed
+   * step ends the run with exit code 1.
    */
   std::string script;
 };
 
-/** A file type a dialog offers: "Operation files", "json" (extensions separated
- * by `;`). */
+/** A file type a dialog offers: "Operation files", "json" (extensions separated by `;`). */
 struct FileFilter {
   std::string name;
   std::string pattern;
 };
 
-/** Key cards to open: `.ppcard`, and the `.json` ones saved before it. */
-inline const std::vector<FileFilter> kKeyCardFiles = {
-    {"Key cards", "ppcard;json"}};
+/** Files to open: `.ppcard` / `.ppop`, and the `.json` ones saved before them (pp-specs contracts/sharing/FILES.md). */
+inline const std::vector<FileFilter> kKeyCardFiles = {{"Key cards", "ppcard;json"}};
+inline const std::vector<FileFilter> kOperationFiles = {{"Operation files", "ppop;json"}};
+/** Operation files to save. */
+inline const std::vector<FileFilter> kNewOperationFiles = {{"Operation files", "ppop"}};
 
 class UiApp {
 public:
@@ -59,18 +57,16 @@ public:
   UiApp(const UiApp &) = delete;
   UiApp &operator=(const UiApp &) = delete;
 
-  /** Take --screenshot <png> [--frames N] from the command line; the rest stay
-   * in `args`. */
-  static AppOptions parseArgs(int argc, char **argv, AppOptions defaults,
-                              std::vector<std::string> &args);
+  /** Take --screenshot <png> [--frames N] from the command line; the rest stay in `args`. */
+  static AppOptions parseArgs(int argc, char **argv, AppOptions defaults, std::vector<std::string> &args);
 
   /** Open the window and start the UI engine; false (logged) when it cannot. */
   bool start();
   ui::Context *context() { return context_; }
 
   /**
-   * A file under the app's assets: $PP_APPS_ASSETS, else the bundle's (packaged
-   * builds), else the source tree's (development builds).
+   * A file under the app's assets: $PP_APPS_ASSETS, else the bundle's (packaged builds), else the
+   * source tree's (development builds).
    */
   std::string assetPath(const std::string &relative) const;
   /** Load assets/views/`view` (hidden). */
@@ -86,19 +82,14 @@ public:
   void runInBackground(std::function<void()> work, std::function<void()> done);
 
   /** Ask for a file to open; `done` gets it, or nothing when cancelled. */
-  void chooseFileToOpen(const std::vector<FileFilter> &filters,
-                        std::function<void(std::optional<std::string>)> done);
-  /** Ask for one or more files to open; `done` gets them (none when cancelled).
-   */
-  void chooseFilesToOpen(const std::vector<FileFilter> &filters,
-                         std::function<void(std::vector<std::string>)> done);
+  void chooseFileToOpen(const std::vector<FileFilter> &filters, std::function<void(std::optional<std::string>)> done);
+  /** Ask for one or more files to open; `done` gets them (none when cancelled). */
+  void chooseFilesToOpen(const std::vector<FileFilter> &filters, std::function<void(std::vector<std::string>)> done);
   /** Ask where to save; `suggested` is where the dialog starts. */
-  void chooseFileToSave(const std::vector<FileFilter> &filters,
-                        const std::string &suggested,
+  void chooseFileToSave(const std::vector<FileFilter> &filters, const std::string &suggested,
                         std::function<void(std::optional<std::string>)> done);
 
-  /** Call `onIdle` once nobody has touched the app for `seconds` (again after
-   * the next touch). */
+  /** Call `onIdle` once nobody has touched the app for `seconds` (again after the next touch). */
   void setIdleTimeout(int seconds, std::function<void()> onIdle);
 
   /** The main loop, until the window closes or quit(); the exit code. */
