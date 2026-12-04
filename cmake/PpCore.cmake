@@ -1,7 +1,7 @@
-# people-post/pp-cpp-core: the relay certificate codec (operator-app OP008), network-free, and what it builds on
-# (error, crypto, people, base). Fetched at its pin (cmake/PpPins.cmake) or a local checkout
-# (-DPP_CPP_CORE_SOURCE_DIR, -DPP_SIBLINGS_DIR). Not added as a project: its cmake/ joins the module path
-# after this tree's, and only the modules the certificate links are added here (EXCLUDE_FROM_ALL).
+# people-post/pp-cpp-core: the relay certificate codec (operator-app OP008) and the card (pp-specs cards SC010), both
+# network-free, and what they build on (error, crypto, people, base). Fetched at its pin (cmake/PpPins.cmake) or a
+# local checkout (-DPP_CPP_CORE_SOURCE_DIR, -DPP_SIBLINGS_DIR). Not added as a project: its cmake/ joins the module
+# path after this tree's, and only the modules those two link are added here (EXCLUDE_FROM_ALL).
 include_guard(GLOBAL)
 include(PpPins)
 
@@ -33,4 +33,7 @@ add_subdirectory("${PP_CORE_ROOT}/src/core/net/certificate" "${PROJECT_BINARY_DI
 
 if(NOT TARGET pp_core_net_cert)
   message(FATAL_ERROR "pp-cpp-core did not define pp_core_net_cert (the relay certificate codec)")
+endif()
+if(NOT TARGET pp_core_people_card)
+  message(FATAL_ERROR "pp-cpp-core did not define pp_core_people_card (the card, pp-specs contracts/sharing)")
 endif()

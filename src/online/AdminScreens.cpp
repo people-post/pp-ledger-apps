@@ -1,17 +1,17 @@
 #include "online/AdminScreens.h"
 
-#include "net/AdminOperations.h"
 #include "core/AddressBook.h"
 #include "core/Amounts.h"
 #include "core/Operations.h"
+#include "ledger/client/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
-#include "ledger/client/AccountIds.h"
+#include "net/AdminOperations.h"
 
 #include <algorithm>
+#include <cctype>
 #include <memory>
 #include <sstream>
-#include <cctype>
 
 namespace apps::online {
 
@@ -19,15 +19,16 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-const std::vector<ui_host::FileFilter> kKeyCards = {{"Key cards", "json"}};
-
-net::Making making(int64_t validFor, const std::string &notes) { return {nowSeconds(), validFor, notes}; }
+net::Making making(int64_t validFor, const std::string &notes) {
+  return {nowSeconds(), validFor, notes};
+}
 
 /** Names for keys, from the address book and the vault. */
 std::string nameOf(const std::string &publicKey, ui_host::Session &session) {
   const auto book = AddressBook::load(session.vault);
   const auto keys = session.vault.keys();
-  return signerName(publicKey, book ? book.value() : AddressBook{}, keys ? keys.value() : std::vector<KeyInfo>{});
+  return signerName(publicKey, book ? book.value() : AddressBook{},
+                    keys ? keys.value() : std::vector<KeyInfo>{});
 }
 
 } // namespace
@@ -57,12 +58,14 @@ void MintScreen::willShow() {
           return chain.error().message;
         }
         const uint64_t most = chain.value().meta.config.maxIssuancePerEpoch;
-        *cap = most == 0 ? "nothing (the cap is 0: raise it under Config first)" : formatAmount(most);
+        *cap = most == 0 ? "nothing (the cap is 0: raise it under Config first)"
+                         : formatAmount(most);
         if (auto account = link.account(pp::ledger::AccountIds::ID_RESERVE)) {
           const auto &balances = account.value().wallet.mBalances;
           const auto native = balances.find(pp::ledger::AccountIds::ID_GENESIS);
-          *reserve = formatAmount(native == balances.end() || native->second < 0 ? 0
-                                                                                 : static_cast<uint64_t>(native->second));
+          *reserve = formatAmount(native == balances.end() || native->second < 0
+                                      ? 0
+                                      : static_cast<uint64_t>(native->second));
         }
         pp::ledger::Ledger::TxDefault probe;
         probe.fromWalletId = pp::ledger::AccountIds::ID_GENESIS;
@@ -85,7 +88,8 @@ void MintScreen::willShow() {
       });
 }
 
-void MintScreen::makeMint(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void MintScreen::makeMint(ui::DataModelHandle, ui::Event &,
+                          const ui::VariantList &) {
   auto amount = parseAmount(amount_);
   auto fee = parseAmount(fee_);
   if (!amount || amount.value() == 0) {
@@ -99,8 +103,10 @@ void MintScreen::makeMint(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   const uint64_t amountValue = amount.value();
   const uint64_t feeValue = fee.value();
   make(
-      [=](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
-        return net::makeMint(chain, amountValue, feeValue, making(validFor, notes));
+      [=](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor,
+          const std::string &notes) {
+        return net::makeMint(chain, amountValue, feeValue,
+                             making(validFor, notes));
       },
       "mint-" + std::to_string(amountValue) + ".json");
 }
@@ -150,7 +156,8 @@ void ConfigScreen::willShow() {
       });
 }
 
-void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &,
+                              const ui::VariantList &) {
   std::vector<std::pair<std::string, uint64_t>> values;
   for (const auto &row : rows_) {
     auto value = parseAmount(row.next);
@@ -161,7 +168,8 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
     values.emplace_back(row.name, value.value());
   }
   make(
-      [values](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
+      [values](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor,
+               const std::string &notes) {
         pp::ledger::BlockChainConfig next = chain.meta.config;
         for (const auto &[name, value] : values) {
           for (const auto &field : net::configFields()) {
@@ -170,7 +178,8 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
             }
           }
         }
-        return net::makeConfigUpdate(chain, next, std::nullopt, making(validFor, notes));
+        return net::makeConfigUpdate(chain, next, std::nullopt,
+                                     making(validFor, notes));
       },
       "config-update.json");
 }
@@ -207,13 +216,16 @@ void AdminKeysScreen::willShow() {
         candidates_.clear();
         candidateKeys_.clear();
         auto add = [this](const std::string &publicKey, bool chosen) {
-          if (std::find(candidateKeys_.begin(), candidateKeys_.end(), publicKey) != candidateKeys_.end()) {
+          if (std::find(candidateKeys_.begin(), candidateKeys_.end(),
+                        publicKey) != candidateKeys_.end()) {
             return;
           }
-          candidates_.push_back({nameOf(publicKey, session_), op::fingerprint(publicKey), chosen});
+          candidates_.push_back({nameOf(publicKey, session_),
+                                 op::fingerprint(publicKey), chosen});
           candidateKeys_.push_back(publicKey);
         };
-        // The set in force, chosen; then the admin keys people have handed their cards for.
+        // The set in force, chosen; then the admin keys people have handed
+        // their cards for.
         for (const auto &publicKey : admins->publicKeys) {
           add(publicKey, true);
         }
@@ -231,15 +243,18 @@ void AdminKeysScreen::willShow() {
             }
           }
         }
-        current_ = error.empty() ? std::to_string(admins->minSignatures) + " of " +
-                                       std::to_string(admins->publicKeys.size()) + " sign"
-                                 : "unknown";
-        threshold_ = std::to_string(admins->minSignatures == 0 ? 2 : admins->minSignatures);
+        current_ = error.empty()
+                       ? std::to_string(admins->minSignatures) + " of " +
+                             std::to_string(admins->publicKeys.size()) + " sign"
+                       : "unknown";
+        threshold_ = std::to_string(
+            admins->minSignatures == 0 ? 2 : admins->minSignatures);
         say(error.empty() ? "" : error + ".");
       });
 }
 
-void AdminKeysScreen::makeRotation(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void AdminKeysScreen::makeRotation(ui::DataModelHandle, ui::Event &,
+                                   const ui::VariantList &) {
   pp::ledger::Wallet next;
   for (size_t i = 0; i < candidates_.size(); ++i) {
     if (candidates_[i].chosen) {
@@ -247,14 +262,17 @@ void AdminKeysScreen::makeRotation(ui::DataModelHandle, ui::Event &, const ui::V
     }
   }
   auto threshold = parseAmount(threshold_);
-  if (!threshold || threshold.value() == 0 || threshold.value() > next.publicKeys.size() || threshold.value() > 255) {
+  if (!threshold || threshold.value() == 0 ||
+      threshold.value() > next.publicKeys.size() || threshold.value() > 255) {
     say("Choose how many must sign: between 1 and the keys chosen.");
     return;
   }
   next.minSignatures = static_cast<uint8_t>(threshold.value());
   make(
-      [next](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
-        return net::makeConfigUpdate(chain, chain.meta.config, next, making(validFor, notes));
+      [next](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor,
+             const std::string &notes) {
+        return net::makeConfigUpdate(chain, chain.meta.config, next,
+                                     making(validFor, notes));
       },
       "admin-keys.json");
 }
@@ -295,34 +313,34 @@ void BeaconScreen::willShow() {
           say(error + ".");
           return;
         }
-        current_ = "generation " + std::to_string(authority->beacon.generation) + ", key " +
+        current_ = "generation " +
+                   std::to_string(authority->beacon.generation) + ", key " +
                    nameOf(authority->beacon.publicKey, session_);
         next_ = std::to_string(authority->beacon.generation + 1);
         refresh();
       });
 }
 
-void BeaconScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCards, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
-    }
-    auto card = loadKeyCard(*path);
-    if (!card) {
-      say(card.error().message);
-      return;
-    }
-    if (card.value().role != Role::Beacon) {
-      say("That is a " + roleTitle(card.value().role) + " key card, not a beacon's.");
-      return;
-    }
-    chosenKey_ = card.value().publicKey;
-    chosen_ = card.value().name + " (" + op::fingerprint(chosenKey_) + ")";
-    say("", "Check the fingerprint with the beacon's operator.");
-  });
+void BeaconScreen::chooseCard(ui::DataModelHandle, ui::Event &,
+                              const ui::VariantList &) {
+  app_->chooseFileToOpen(
+      ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+        if (!path) {
+          return;
+        }
+        auto card = loadKeyCard(*path, Role::Beacon);
+        if (!card) {
+          say(card.error().message);
+          return;
+        }
+        chosenKey_ = card.value().publicKey;
+        chosen_ = card.value().name + " (" + op::fingerprint(chosenKey_) + ")";
+        say("", "Check the fingerprint with the beacon's operator.");
+      });
 }
 
-void BeaconScreen::makeCertificate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void BeaconScreen::makeCertificate(ui::DataModelHandle, ui::Event &,
+                                   const ui::VariantList &) {
   if (chosenKey_.empty()) {
     say("Choose the new beacon key's card first.");
     return;
@@ -330,15 +348,19 @@ void BeaconScreen::makeCertificate(ui::DataModelHandle, ui::Event &, const ui::V
   std::vector<std::string> hints;
   std::istringstream lines(hints_);
   for (std::string hint; std::getline(lines, hint, ',');) {
-    hint.erase(std::remove_if(hint.begin(), hint.end(), [](unsigned char c) { return std::isspace(c); }), hint.end());
+    hint.erase(std::remove_if(hint.begin(), hint.end(),
+                              [](unsigned char c) { return std::isspace(c); }),
+               hint.end());
     if (!hint.empty()) {
       hints.push_back(hint);
     }
   }
   const std::string key = chosenKey_;
   make(
-      [key, hints](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
-        return net::makeBeaconCertificate(chain, key, hints, making(validFor, notes));
+      [key, hints](net::ChainLink &, const net::ChainInfo &chain,
+                   int64_t validFor, const std::string &notes) {
+        return net::makeBeaconCertificate(chain, key, hints,
+                                          making(validFor, notes));
       },
       "beacon-certificate.json");
 }

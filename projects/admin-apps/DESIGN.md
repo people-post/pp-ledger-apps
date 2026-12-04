@@ -85,7 +85,9 @@ host (`PP_GENESIS_KEY_FILES`). The ceremony keeps every system key offline inste
 an init from a genesis signed elsewhere:
 
 1. **Key cards.** Each participant creates their keys in their vault (Genesis app, or the role app
-   they will use) and exports a *key card*: name, role, public key, fingerprint.
+   they will use) and exports a *key card*: a `.ppcard` (pp-specs
+   [contracts/sharing/CARD.md](https://github.com/people-post/pp-specs/blob/main/contracts/sharing/CARD.md)) with
+   their name and the key, its role, signed by the key itself. People still compare its fingerprint.
 2. **The plan.** A coordinator collects the cards and builds the genesis plan in the Genesis app:
    the network id, the chain config (defaults explained in plain words), the system accounts
    (genesis/admin set and its threshold, reserve, registrar, fee, recycle), the recovery set, the

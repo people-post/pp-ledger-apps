@@ -1,7 +1,8 @@
-// Key cards and the address book: names for keys, exchanged as files, kept in the vault.
+// Key cards and the address book: names for keys, exchanged as files, kept in
+// the vault.
+#include "TempDir.h"
 #include "core/AddressBook.h"
 #include "core/KeyCard.h"
-#include "TempDir.h"
 
 #include "ledger/common/Utilities.h"
 
@@ -9,21 +10,63 @@
 
 using namespace apps;
 
-TEST(KeyCardTest, ACardReadsBackAndAChangedOneIsRefused) {
+namespace {
+
+constexpr int64_t kNowMs = 1796342400000;
+
+struct Holder {
+  pp::ledger::utl::MlDsaKeyPair pair = pp::ledger::utl::mlDsaGenerate().value();
+  KeyCardSignFn sign() const {
+    return [this](const std::string &message) {
+      return pp::ledger::utl::mlDsaSign(pair.privateKey, message);
+    };
+  }
+};
+
+} // namespace
+
+TEST(KeyCardTest, ACardSignedByItsKeyReadsBackAsThatKey) {
   test::TempDir dir;
-  KeyCard card{"Alice", Role::Recovery, pp::ledger::utl::mlDsaGenerate().value().publicKey};
-  ASSERT_TRUE(saveKeyCard(card, dir / "alice.card.json"));
-  EXPECT_FALSE(saveKeyCard(card, dir / "alice.card.json"));
-  auto back = loadKeyCard(dir / "alice.card.json");
+  Holder alice;
+  KeyCard card{"Alice", Role::Recovery, alice.pair.publicKey};
+  const std::string path = dir / "alice.ppcard";
+  ASSERT_TRUE(saveKeyCard(card, alice.sign(), path));
+  EXPECT_FALSE(saveKeyCard(card, alice.sign(), path));
+  auto back = loadKeyCard(path);
   ASSERT_TRUE(back) << back.error().message;
   EXPECT_EQ(back.value(), card);
 
-  // Another key under Alice's fingerprint: refused.
-  std::string json = toJson(card);
-  const std::string otherHex = pp::ledger::utl::hexEncode(pp::ledger::utl::mlDsaGenerate().value().publicKey);
-  json.replace(json.find(pp::ledger::utl::hexEncode(card.publicKey)), otherHex.size(), otherHex);
-  EXPECT_FALSE(keyCardFromJson(json));
-  EXPECT_FALSE(keyCardFromJson("{\"format\": \"something else\"}"));
+  auto json = keyCardJson(card, alice.sign(), kNowMs);
+  ASSERT_TRUE(json) << json.error().message;
+  EXPECT_NE(json.value().find("\"format\": \"pp-card\""), std::string::npos);
+  EXPECT_TRUE(keyCardFromJson(json.value(), kNowMs, Role::Recovery));
+  EXPECT_FALSE(keyCardFromJson(json.value(), kNowMs, Role::Admin));
+  EXPECT_FALSE(keyCardFromJson("{\"format\": \"something else\"}", kNowMs));
+}
+
+TEST(KeyCardTest, ACardRenamedOrSignedByAnotherKeyHoldsNoKey) {
+  Holder alice;
+  Holder mallory;
+  KeyCard card{"Alice", Role::Admin, alice.pair.publicKey};
+
+  auto renamed = keyCardJson(card, alice.sign(), kNowMs);
+  ASSERT_TRUE(renamed);
+  renamed.value().replace(renamed.value().find("\"Alice\""), 7, "\"Alica\"");
+  EXPECT_FALSE(keyCardFromJson(renamed.value(), kNowMs));
+
+  EXPECT_FALSE(keyCardJson(card, mallory.sign(), kNowMs));
+}
+
+TEST(KeyCardTest, AKeyCardSavedBeforeThePpcardStillReads) {
+  Holder bob;
+  const std::string json = "{\"format\": \"pp-ledger-apps-keycard\", "
+                           "\"version\": 1, \"name\": \"Bob\", "
+                           "\"role\": \"beacon\", \"publicKey\": \"" +
+                           pp::ledger::utl::hexEncode(bob.pair.publicKey) +
+                           "\", \"fingerprint\": \"0000-0000-0000-0000\"}";
+  auto back = keyCardFromJson(json, kNowMs, Role::Beacon);
+  ASSERT_TRUE(back) << back.error().message;
+  EXPECT_EQ(back.value(), (KeyCard{"Bob", Role::Beacon, bob.pair.publicKey}));
 }
 
 TEST(KeyCardTest, TheAddressBookKeepsNamesInTheVault) {

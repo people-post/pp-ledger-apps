@@ -188,9 +188,9 @@ echo "✓ Wallet: account $account evacuated — its keys replaced by a new one 
 # nothing; the set withdraws it.
 for i in 1 2; do
   "$client" keygen -o "$out/guardian$i" >/dev/null
-  rm -f "$out/guardian$i.card.json"
-  "$build/src/apps/devfixture/pp-ledger-devfixture" card-file owner "Guardian $i" "$out/guardian$i.pub" \
-    "$out/guardian$i.card.json"
+  rm -f "$out/guardian$i.ppcard"
+  "$build/src/apps/devfixture/pp-ledger-devfixture" card-file owner "Guardian $i" "$out/guardian$i.key" \
+    "$out/guardian$i.ppcard"
 done
 account_json() { "$client" -b --host "$node" account "$account" 2>/dev/null | tr -d ' \n'; }
 run_app wallet "$out/wallet-home" wallet-recovery-set.script

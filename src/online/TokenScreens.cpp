@@ -1,14 +1,14 @@
 #include "online/TokenScreens.h"
 
-#include "net/TokenOperations.h"
+#include "common/io/Json.h"
 #include "core/AddressBook.h"
 #include "core/Amounts.h"
 #include "core/KeyCard.h"
 #include "core/Operations.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/common/Utilities.h"
 #include "ledger/common/BinaryPack.hpp"
-#include "common/io/Json.h"
+#include "ledger/common/Utilities.h"
+#include "net/TokenOperations.h"
 
 #include <algorithm>
 #include <memory>
@@ -19,19 +19,22 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-const std::vector<ui_host::FileFilter> kKeyCards = {{"Key cards", "json"}};
 const char *kNoIssuer = "Set the issuer account under Overview first.";
 
-net::Making making(int64_t validFor, const std::string &notes) { return {nowSeconds(), validFor, notes}; }
+net::Making making(int64_t validFor, const std::string &notes) {
+  return {nowSeconds(), validFor, notes};
+}
 
 std::string nameOf(const std::string &publicKey, ui_host::Session &session) {
   const auto book = AddressBook::load(session.vault);
   const auto keys = session.vault.keys();
-  return signerName(publicKey, book ? book.value() : AddressBook{}, keys ? keys.value() : std::vector<KeyInfo>{});
+  return signerName(publicKey, book ? book.value() : AddressBook{},
+                    keys ? keys.value() : std::vector<KeyInfo>{});
 }
 
 std::string signed64(int64_t value) {
-  return value < 0 ? "-" + formatAmount(static_cast<uint64_t>(-(value + 1)) + 1) : formatAmount(static_cast<uint64_t>(value));
+  return value < 0 ? "-" + formatAmount(static_cast<uint64_t>(-(value + 1)) + 1)
+                   : formatAmount(static_cast<uint64_t>(value));
 }
 
 /** The issuer's account and its signers, read from the chain. */
@@ -59,7 +62,8 @@ pp::Roe<Held> readIssuer(net::ChainLink &link, uint64_t account) {
 
 void Issuer::load() {
   account_.reset();
-  if (auto json = session_.vault.readFile(kSettingsFile); json && !json.value().empty()) {
+  if (auto json = session_.vault.readFile(kSettingsFile);
+      json && !json.value().empty()) {
     pp::common::Object root;
     if (pp::common::io::objectFromJsonString(root, json.value())) {
       if (auto id = root.getNonNegInt("account")) {
@@ -72,7 +76,9 @@ void Issuer::load() {
 pp::Roe<void> Issuer::save(uint64_t account) {
   pp::common::Object root;
   root.setJsonUInt("account", account);
-  if (auto saved = session_.vault.writeFile(kSettingsFile, pp::common::io::objectToJsonString(root)); !saved) {
+  if (auto saved = session_.vault.writeFile(
+          kSettingsFile, pp::common::io::objectToJsonString(root));
+      !saved) {
     return saved;
   }
   account_ = account;
@@ -102,10 +108,12 @@ void TokenOverviewScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("error", &error_);
   model.Bind("notice", &notice_);
   model.Bind("busy", &busy_);
-  model.BindEventCallback("token_save", &TokenOverviewScreen::saveAccount, this);
+  model.BindEventCallback("token_save", &TokenOverviewScreen::saveAccount,
+                          this);
 }
 
-void TokenOverviewScreen::say(const std::string &error, const std::string &notice) {
+void TokenOverviewScreen::say(const std::string &error,
+                              const std::string &notice) {
   error_ = error;
   notice_ = notice;
   refresh();
@@ -120,13 +128,15 @@ void TokenOverviewScreen::willShow() {
   known_ = account.has_value();
   if (!account) {
     account_.clear();
-    say("", "Type the number of the issuer account you operate: the registrar gave it when it created the account.");
+    say("", "Type the number of the issuer account you operate: the registrar "
+            "gave it when it created the account.");
     return;
   }
   account_ = std::to_string(*account);
   say("", "Reading the account…");
   auto overview = std::make_shared<net::TokenOverview>();
-  // The epoch's length and the epoch now, by the chain's clock: when an announced recovery applies.
+  // The epoch's length and the epoch now, by the chain's clock: when an
+  // announced recovery applies.
   auto epochs = std::make_shared<std::pair<uint64_t, uint64_t>>(0, 0);
   const uint64_t id = *account;
   online_.withChain(
@@ -135,14 +145,17 @@ void TokenOverviewScreen::willShow() {
         if (!chain) {
           return chain.error().message;
         }
-        *epochs = {net::epochSeconds(chain.value()), net::epochAt(chain.value(), nowSeconds())};
+        *epochs = {net::epochSeconds(chain.value()),
+                   net::epochAt(chain.value(), nowSeconds())};
         auto state = link.account(id);
         if (!state) {
           return state.error().message;
         }
         auto transactions = link.transactions(id);
-        auto read = net::tokenOverview(chain.value(), id, state.value(),
-                                       transactions ? transactions.value() : std::vector<pp::ledger::Ledger::Record>{});
+        auto read = net::tokenOverview(
+            chain.value(), id, state.value(),
+            transactions ? transactions.value()
+                         : std::vector<pp::ledger::Ledger::Record>{});
         if (!read) {
           return read.error().message;
         }
@@ -155,27 +168,38 @@ void TokenOverviewScreen::willShow() {
           return;
         }
         const auto &o = *overview;
-        const uint64_t native = o.native < 0 ? 0 : static_cast<uint64_t>(o.native);
-        facts_ = {{"Its token", (o.domain.empty() ? "" : o.domain + ", ") + "token " + formatAmount(o.account) +
-                                    " (the account's number)"},
-                  {"Its symbol", o.domain.empty() ? "none yet: the registrar gives it (its domain)" : o.domain},
-                  {"Issued and out", formatAmount(o.supply)},
-                  {"Native balance", formatAmount(native)},
-                  {"A renewal costs about", formatAmount(o.renewalFee)},
-                  {"Signed by", std::to_string(o.minSignatures) + " of " + std::to_string(o.publicKeys.size())}};
-        facts_.push_back({"Recovery", o.recovery.hasSet() ? recoveryText(o.recovery) : "none"});
+        const uint64_t native =
+            o.native < 0 ? 0 : static_cast<uint64_t>(o.native);
+        facts_ = {
+            {"Its token", (o.domain.empty() ? "" : o.domain + ", ") + "token " +
+                              formatAmount(o.account) +
+                              " (the account's number)"},
+            {"Its symbol", o.domain.empty()
+                               ? "none yet: the registrar gives it (its domain)"
+                               : o.domain},
+            {"Issued and out", formatAmount(o.supply)},
+            {"Native balance", formatAmount(native)},
+            {"A renewal costs about", formatAmount(o.renewalFee)},
+            {"Signed by", std::to_string(o.minSignatures) + " of " +
+                              std::to_string(o.publicKeys.size())}};
+        facts_.push_back({"Recovery", o.recovery.hasSet()
+                                          ? recoveryText(o.recovery)
+                                          : "none"});
         for (const auto &[token, balance] : o.otherTokens) {
-          facts_.push_back({"Holds token " + formatAmount(token), signed64(balance)});
+          facts_.push_back(
+              {"Holds token " + formatAmount(token), signed64(balance)});
         }
         if (o.low) {
           const uint64_t left = o.renewalFee == 0 ? 0 : native / o.renewalFee;
           warning_ = "The native balance covers about " + std::to_string(left) +
-                     " renewals. An account that cannot pay its renewal is ended, and its token's book with it: "
+                     " renewals. An account that cannot pay its renewal is "
+                     "ended, and its token's book with it: "
                      "ask the registrar (or anyone) to send it native tokens.";
         }
         if (const std::string announced =
                 announcedText(o.recovery, epochs->second, epochs->first,
-                              "If the issuer did not ask for it, its recovery keys' holders withdraw it (Signers).");
+                              "If the issuer did not ask for it, its recovery "
+                              "keys' holders withdraw it (Signers).");
             !announced.empty()) {
           warning_ += (warning_.empty() ? "" : " ") + announced;
         }
@@ -189,13 +213,15 @@ void TokenOverviewScreen::willShow() {
       });
 }
 
-void TokenOverviewScreen::saveAccount(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void TokenOverviewScreen::saveAccount(ui::DataModelHandle, ui::Event &,
+                                      const ui::VariantList &) {
   if (busy_) {
     return;
   }
   auto id = parseAmount(account_);
   if (!id || !net::isIssuedId(id.value())) {
-    say("Type the issuer account's number (from " + formatAmount(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+    say("Type the issuer account's number (from " +
+        formatAmount(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
         formatAmount(pp::ledger::AccountIds::ID_FIRST_USER - 1) + ").");
     return;
   }
@@ -262,12 +288,14 @@ void IssueScreen::willShow() {
         if (!held) {
           return held.error().message;
         }
-        auto overview = net::tokenOverview(chain.value(), id, held.value().state, {});
+        auto overview =
+            net::tokenOverview(chain.value(), id, held.value().state, {});
         if (!overview) {
           return overview.error().message;
         }
         *supply = formatAmount(overview.value().supply);
-        // An issue's least fee (a plain transfer's: no metadata): what the form starts from.
+        // An issue's least fee (a plain transfer's: no metadata): what the form
+        // starts from.
         pp::ledger::Ledger::TxDefault probe;
         probe.tokenId = id;
         probe.fromWalletId = id;
@@ -288,7 +316,8 @@ void IssueScreen::willShow() {
       });
 }
 
-void IssueScreen::makeIssue(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void IssueScreen::makeIssue(ui::DataModelHandle, ui::Event &,
+                            const ui::VariantList &) {
   const auto account = issuer_.account();
   if (!account) {
     say(kNoIssuer);
@@ -321,12 +350,15 @@ void IssueScreen::makeIssue(ui::DataModelHandle, ui::Event &, const ui::VariantL
           return held.error();
         }
         if (!link.account(toId)) {
-          return pp::Error("Account " + formatAmount(toId) + " is not on the chain");
+          return pp::Error("Account " + formatAmount(toId) +
+                           " is not on the chain");
         }
-        return net::makeIssue(chain, held.value().signers, held.value().state, toId, amountValue, feeValue,
+        return net::makeIssue(chain, held.value().signers, held.value().state,
+                              toId, amountValue, feeValue,
                               making(validFor, notes));
       },
-      "issue-" + std::to_string(amountValue) + "-to-" + std::to_string(toId) + ".json");
+      "issue-" + std::to_string(amountValue) + "-to-" + std::to_string(toId) +
+          ".json");
 }
 
 // ---- Send ----
@@ -369,12 +401,15 @@ void SendScreen::willShow() {
           return held.error().message;
         }
         std::string text;
-        for (const auto &[token, balance] : held.value().state.wallet.mBalances) {
+        for (const auto &[token, balance] :
+             held.value().state.wallet.mBalances) {
           if (token == id) {
             continue; // its own: issued (Issue)
           }
           text += (text.empty() ? "" : " · ") +
-                  (token == pp::ledger::AccountIds::ID_GENESIS ? std::string("native") : "token " + formatAmount(token)) +
+                  (token == pp::ledger::AccountIds::ID_GENESIS
+                       ? std::string("native")
+                       : "token " + formatAmount(token)) +
                   " " + signed64(balance);
         }
         *holdings = text.empty() ? "nothing" : text;
@@ -397,7 +432,8 @@ void SendScreen::willShow() {
       });
 }
 
-void SendScreen::makeSend(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void SendScreen::makeSend(ui::DataModelHandle, ui::Event &,
+                          const ui::VariantList &) {
   const auto account = issuer_.account();
   if (!account) {
     say(kNoIssuer);
@@ -438,10 +474,12 @@ void SendScreen::makeSend(ui::DataModelHandle, ui::Event &, const ui::VariantLis
         if (!held) {
           return held.error();
         }
-        return net::makeSend(chain, held.value().signers, held.value().state, toId, token, amountValue, feeValue,
+        return net::makeSend(chain, held.value().signers, held.value().state,
+                             toId, token, amountValue, feeValue,
                              making(validFor, notes));
       },
-      "send-" + std::to_string(amountValue) + (token == 0 ? "" : "-of-" + std::to_string(token)) + "-to-" +
+      "send-" + std::to_string(amountValue) +
+          (token == 0 ? "" : "-of-" + std::to_string(token)) + "-to-" +
           std::to_string(toId) + ".json");
 }
 
@@ -461,7 +499,8 @@ void SignersScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("fee", &fee_);
   model.BindEventCallback("signers_card", &SignersScreen::addCard, this);
   model.BindEventCallback("signers_fee", &SignersScreen::updateFee, this);
-  model.BindEventCallback("signers_make", &SignersScreen::makeReplacement, this);
+  model.BindEventCallback("signers_make", &SignersScreen::makeReplacement,
+                          this);
   if (auto row = model.RegisterStruct<ChosenKeys::Row>()) {
     row.RegisterMember("name", &ChosenKeys::Row::name);
     row.RegisterMember("fingerprint", &ChosenKeys::Row::fingerprint);
@@ -474,11 +513,16 @@ void SignersScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("recovery_keys", &recoveryKeys_.rows);
   model.Bind("recovery_needed", &recoveryNeeded_);
   model.Bind("recovery_days", &recoveryDays_);
-  model.BindEventCallback("recovery_card", &SignersScreen::addRecoveryCard, this);
-  model.BindEventCallback("recovery_drop", &SignersScreen::dropRecoveryKey, this);
-  model.BindEventCallback("recovery_set", &SignersScreen::makeRecoverySet, this);
-  model.BindEventCallback("recovery_remove", &SignersScreen::makeRecoveryRemoval, this);
-  model.BindEventCallback("recovery_withdraw", &SignersScreen::makeRecoveryWithdrawal, this);
+  model.BindEventCallback("recovery_card", &SignersScreen::addRecoveryCard,
+                          this);
+  model.BindEventCallback("recovery_drop", &SignersScreen::dropRecoveryKey,
+                          this);
+  model.BindEventCallback("recovery_set", &SignersScreen::makeRecoverySet,
+                          this);
+  model.BindEventCallback("recovery_remove",
+                          &SignersScreen::makeRecoveryRemoval, this);
+  model.BindEventCallback("recovery_withdraw",
+                          &SignersScreen::makeRecoveryWithdrawal, this);
 }
 
 void SignersScreen::clearForm() {
@@ -487,10 +531,12 @@ void SignersScreen::clearForm() {
 }
 
 void SignersScreen::addCandidate(const std::string &publicKey, bool chosen) {
-  if (std::find(candidateKeys_.begin(), candidateKeys_.end(), publicKey) != candidateKeys_.end()) {
+  if (std::find(candidateKeys_.begin(), candidateKeys_.end(), publicKey) !=
+      candidateKeys_.end()) {
     return;
   }
-  candidates_.push_back({nameOf(publicKey, session_), op::fingerprint(publicKey), chosen});
+  candidates_.push_back(
+      {nameOf(publicKey, session_), op::fingerprint(publicKey), chosen});
   candidateKeys_.push_back(publicKey);
 }
 
@@ -515,7 +561,8 @@ void SignersScreen::willShow() {
   }
   say("", "Reading the keys in force…");
   auto wallet = std::make_shared<pp::ledger::Wallet>();
-  // The epoch's length and the epoch now, by the chain's clock: when an announced recovery applies.
+  // The epoch's length and the epoch now, by the chain's clock: when an
+  // announced recovery applies.
   auto epochs = std::make_shared<std::pair<uint64_t, uint64_t>>(0, 0);
   const uint64_t id = *account;
   online_.withChain(
@@ -526,7 +573,8 @@ void SignersScreen::willShow() {
         }
         *wallet = held.value().state.wallet;
         if (auto chain = link.info()) {
-          *epochs = {net::epochSeconds(chain.value()), net::epochAt(chain.value(), nowSeconds())};
+          *epochs = {net::epochSeconds(chain.value()),
+                     net::epochAt(chain.value(), nowSeconds())};
         }
         return "";
       },
@@ -534,14 +582,19 @@ void SignersScreen::willShow() {
         const auto &r = wallet->recovery;
         hasRecovery_ = r.hasSet();
         isAnnounced_ = r.pending;
-        recoveryNow_ = error.empty() ? (hasRecovery_ ? "Recovery: " + recoveryText(r) +
-                                                           ". Its recovery keys: " + fingerprintsText(r.publicKeys) +
-                                                           ". Only they change it now."
-                                                     : "No recovery: if every key in force is lost, so is the account.")
-                                     : "";
+        recoveryNow_ =
+            error.empty() ? (hasRecovery_ ? "Recovery: " + recoveryText(r) +
+                                                ". Its recovery keys: " +
+                                                fingerprintsText(r.publicKeys) +
+                                                ". Only they change it now."
+                                          : "No recovery: if every key in "
+                                            "force is lost, so is the account.")
+                          : "";
         announced_ = announcedText(r, epochs->second, epochs->first,
-                                   "If the issuer did not ask for it, its recovery keys' holders withdraw it.");
-        // The keys in force, chosen; then the owners' keys in the vault and the address book.
+                                   "If the issuer did not ask for it, its "
+                                   "recovery keys' holders withdraw it.");
+        // The keys in force, chosen; then the owners' keys in the vault and the
+        // address book.
         for (const auto &publicKey : wallet->publicKeys) {
           addCandidate(publicKey, true);
         }
@@ -559,34 +612,40 @@ void SignersScreen::willShow() {
             }
           }
         }
-        current_ = error.empty() ? std::to_string(wallet->minSignatures) + " of " +
-                                       std::to_string(wallet->publicKeys.size()) + " sign"
-                                 : "unknown";
-        threshold_ = std::to_string(wallet->minSignatures == 0 ? 1 : wallet->minSignatures);
+        current_ = error.empty()
+                       ? std::to_string(wallet->minSignatures) + " of " +
+                             std::to_string(wallet->publicKeys.size()) + " sign"
+                       : "unknown";
+        threshold_ = std::to_string(
+            wallet->minSignatures == 0 ? 1 : wallet->minSignatures);
         say(error.empty() ? "" : error + ".");
       });
 }
 
-void SignersScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCards, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
-    }
-    auto card = loadKeyCard(*path);
-    if (!card) {
-      say(card.error().message);
-      return;
-    }
-    addCandidate(card.value().publicKey, true);
-    say("", "Check " + card.value().name + "'s fingerprint with them.");
-  });
+void SignersScreen::addCard(ui::DataModelHandle, ui::Event &,
+                            const ui::VariantList &) {
+  app_->chooseFileToOpen(
+      ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+        if (!path) {
+          return;
+        }
+        auto card = loadKeyCard(*path);
+        if (!card) {
+          say(card.error().message);
+          return;
+        }
+        addCandidate(card.value().publicKey, true);
+        say("", "Check " + card.value().name + "'s fingerprint with them.");
+      });
 }
 
-void SignersScreen::updateFee(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void SignersScreen::updateFee(ui::DataModelHandle, ui::Event &,
+                              const ui::VariantList &) {
   const auto account = issuer_.account();
   const auto keys = chosenKeys();
   auto threshold = parseAmount(threshold_);
-  if (!account || keys.empty() || !threshold || threshold.value() == 0 || threshold.value() > keys.size()) {
+  if (!account || keys.empty() || !threshold || threshold.value() == 0 ||
+      threshold.value() > keys.size()) {
     say("Choose the keys and how many must sign first.");
     return;
   }
@@ -603,7 +662,8 @@ void SignersScreen::updateFee(ui::DataModelHandle, ui::Event &, const ui::Varian
         if (!held) {
           return held.error().message;
         }
-        auto least = net::keyReplacementFee(chain.value(), held.value().signers, held.value().state, keys, min);
+        auto least = net::keyReplacementFee(chain.value(), held.value().signers,
+                                            held.value().state, keys, min);
         if (!least) {
           return least.error().message;
         }
@@ -618,7 +678,8 @@ void SignersScreen::updateFee(ui::DataModelHandle, ui::Event &, const ui::Varian
       });
 }
 
-void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &,
+                                    const ui::VariantList &) {
   const auto account = issuer_.account();
   if (!account) {
     say(kNoIssuer);
@@ -626,7 +687,8 @@ void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::
   }
   const auto keys = chosenKeys();
   auto threshold = parseAmount(threshold_);
-  if (!threshold || threshold.value() == 0 || threshold.value() > keys.size() || threshold.value() > 255) {
+  if (!threshold || threshold.value() == 0 || threshold.value() > keys.size() ||
+      threshold.value() > 255) {
     say("Choose how many must sign: between 1 and the keys chosen.");
     return;
   }
@@ -645,7 +707,8 @@ void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::
         if (!held) {
           return held.error();
         }
-        return net::makeKeyReplacement(chain, held.value().signers, held.value().state, keys, min, feeValue,
+        return net::makeKeyReplacement(chain, held.value().signers,
+                                       held.value().state, keys, min, feeValue,
                                        making(validFor, notes));
       },
       "keys-" + std::to_string(id) + ".json");
@@ -653,27 +716,34 @@ void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::
 
 // ---- Its recovery ----
 
-void SignersScreen::addRecoveryCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCards, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
-    }
-    auto card = loadKeyCard(*path);
-    if (!card) {
-      say(card.error().message);
-      return;
-    }
-    const std::string why = recoveryKeys_.add(card.value().name, card.value().publicKey);
-    say(why, why.empty() ? "Check " + card.value().name + "'s fingerprint with them." : "");
-  });
+void SignersScreen::addRecoveryCard(ui::DataModelHandle, ui::Event &,
+                                    const ui::VariantList &) {
+  app_->chooseFileToOpen(
+      ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+        if (!path) {
+          return;
+        }
+        auto card = loadKeyCard(*path);
+        if (!card) {
+          say(card.error().message);
+          return;
+        }
+        const std::string why =
+            recoveryKeys_.add(card.value().name, card.value().publicKey);
+        say(why, why.empty() ? "Check " + card.value().name +
+                                   "'s fingerprint with them."
+                             : "");
+      });
 }
 
-void SignersScreen::dropRecoveryKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+void SignersScreen::dropRecoveryKey(ui::DataModelHandle, ui::Event &,
+                                    const ui::VariantList &args) {
   recoveryKeys_.drop(args.empty() ? -1 : args[0].Get<int>(-1));
   refresh();
 }
 
-void SignersScreen::makeRecoverySet(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void SignersScreen::makeRecoverySet(ui::DataModelHandle, ui::Event &,
+                                    const ui::VariantList &) {
   const auto account = issuer_.account();
   if (!account) {
     say(kNoIssuer);
@@ -683,7 +753,8 @@ void SignersScreen::makeRecoverySet(ui::DataModelHandle, ui::Event &, const ui::
   auto needed = parseAmount(recoveryNeeded_);
   auto days = parseAmount(recoveryDays_);
   if (keys.empty()) {
-    say("Add the recovery keys' cards: people the issuer trusts, or backup keys kept apart from these.");
+    say("Add the recovery keys' cards: people the issuer trusts, or backup "
+        "keys kept apart from these.");
     return;
   }
   if (!needed || needed.value() == 0 || needed.value() > keys.size()) {
@@ -697,7 +768,8 @@ void SignersScreen::makeRecoverySet(ui::DataModelHandle, ui::Event &, const ui::
   const uint64_t id = *account;
   const auto min = static_cast<uint32_t>(needed.value());
   const uint64_t d = days.value();
-  // The keys in force name the first set; a change after that is the set's to sign.
+  // The keys in force name the first set; a change after that is the set's to
+  // sign.
   make(
       [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
@@ -711,15 +783,19 @@ void SignersScreen::makeRecoverySet(ui::DataModelHandle, ui::Event &, const ui::
         }
         const auto &state = held.value().state;
         if (state.wallet.recovery.hasSet()) {
-          return net::makeRecoveryChange(chain, id, state, keys, min, delay.value(), making(validFor, notes));
+          return net::makeRecoveryChange(chain, id, state, keys, min,
+                                         delay.value(),
+                                         making(validFor, notes));
         }
-        return net::makeRecoverySet(chain, held.value().signers, state, keys, min, delay.value(),
+        return net::makeRecoverySet(chain, held.value().signers, state, keys,
+                                    min, delay.value(),
                                     making(validFor, notes));
       },
       "recovery-" + std::to_string(id) + ".json");
 }
 
-void SignersScreen::makeRecoveryRemoval(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void SignersScreen::makeRecoveryRemoval(ui::DataModelHandle, ui::Event &,
+                                        const ui::VariantList &) {
   const auto account = issuer_.account();
   if (!account) {
     say(kNoIssuer);
@@ -733,12 +809,14 @@ void SignersScreen::makeRecoveryRemoval(ui::DataModelHandle, ui::Event &, const 
         if (!held) {
           return held.error();
         }
-        return net::makeRecoveryChange(chain, id, held.value().state, {}, 0, 0, making(validFor, notes));
+        return net::makeRecoveryChange(chain, id, held.value().state, {}, 0, 0,
+                                       making(validFor, notes));
       },
       "no-recovery-" + std::to_string(id) + ".json");
 }
 
-void SignersScreen::makeRecoveryWithdrawal(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void SignersScreen::makeRecoveryWithdrawal(ui::DataModelHandle, ui::Event &,
+                                           const ui::VariantList &) {
   const auto account = issuer_.account();
   if (!account) {
     say(kNoIssuer);
@@ -752,7 +830,8 @@ void SignersScreen::makeRecoveryWithdrawal(ui::DataModelHandle, ui::Event &, con
         if (!held) {
           return held.error();
         }
-        return net::makeRecoveryWithdrawal(chain, id, held.value().state, making(validFor, notes));
+        return net::makeRecoveryWithdrawal(chain, id, held.value().state,
+                                           making(validFor, notes));
       },
       "withdraw-recovery-" + std::to_string(id) + ".json");
 }

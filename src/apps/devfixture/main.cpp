@@ -1,32 +1,35 @@
 // Development only:
 //   pp-ledger-devfixture <home> <passphrase>
-//     Makes <home>/vault (cheap KDF) holding a reserve and an admin key and an address book;
-//     <home>/transfer.json: a reserve transfer, 2 of 3, signed by Alice; <home>/transfer.bob.json:
-//     the same, signed by Bob (a copy to merge); <home>/genesis.json: a genesis plan (pp-ledger's
-//     builder) the vault's admin key is one of three admins of, 2 to sign.
+//     Makes <home>/vault (cheap KDF) holding a reserve and an admin key and an
+//     address book; <home>/transfer.json: a reserve transfer, 2 of 3, signed by
+//     Alice; <home>/transfer.bob.json: the same, signed by Bob (a copy to
+//     merge); <home>/genesis.json: a genesis plan (pp-ledger's builder) the
+//     vault's admin key is one of three admins of, 2 to sign.
 //   pp-ledger-devfixture import <home> <passphrase> <role> <name>.key…
-//     Adds the given pp-client keygen keys (each with its .pub) to <home>/vault, made (cheap KDF)
-//     if missing.
+//     Adds the given pp-client keygen keys (each with its .pub) to
+//     <home>/vault, made (cheap KDF) if missing.
 //   pp-ledger-devfixture card <home> <passphrase> <role> <name> <name>.pub
 //     Adds a key card to <home>/vault's address book.
-//   pp-ledger-devfixture card-file <role> <name> <name>.pub <out.json>
-//     Writes a key card file (as Keys → Save key card… does).
+//   pp-ledger-devfixture card-file <role> <name> <name>.key <out.ppcard>
+//     Writes a key card file signed by the pp-client keygen key (with its
+//     .pub), as Keys → Save key card… does.
 //   pp-ledger-devfixture verify <operation file> <signatures>
-//     Exit 0 when the file holds exactly that many valid signatures (and no invalid one).
+//     Exit 0 when the file holds exactly that many valid signatures (and no
+//     invalid one).
 #include "core/AddressBook.h"
 #include "core/KeyCard.h"
 #include "core/Vault.h"
 #include "ledger/chain/Genesis.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/operation/Operation.h"
 #include "ledger/common/Utilities.h"
+#include "ledger/operation/Operation.h"
 
 #include <chrono>
 #include <cstdlib>
-#include <fstream>
-#include <string>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <string>
 
 using namespace apps;
 namespace op = pp::ledger::operation;
@@ -39,8 +42,12 @@ int main(int argc, char **argv) {
       return 1;
     }
     const auto check = op::check(operation.value());
-    std::cout << check.signedBy.size() << " valid, " << check.invalid << " invalid\n";
-    return check.signedBy.size() == static_cast<size_t>(std::atoi(argv[3])) && check.invalid == 0 ? 0 : 1;
+    std::cout << check.signedBy.size() << " valid, " << check.invalid
+              << " invalid\n";
+    return check.signedBy.size() == static_cast<size_t>(std::atoi(argv[3])) &&
+                   check.invalid == 0
+               ? 0
+               : 1;
   }
   if (argc >= 6 && std::string(argv[1]) == "import") {
     const std::filesystem::path home = argv[2];
@@ -50,21 +57,26 @@ int main(int argc, char **argv) {
       return 2;
     }
     Vault vault((home / "vault").string(), KdfLimits::minimum());
-    if (auto opened = vault.exists() ? vault.unlock(argv[3]) : vault.create(argv[3]); !opened) {
+    if (auto opened =
+            vault.exists() ? vault.unlock(argv[3]) : vault.create(argv[3]);
+        !opened) {
       std::cerr << opened.error().message << "\n";
       return 1;
     }
     for (int i = 5; i < argc; ++i) {
       const std::filesystem::path keyPath = argv[i];
       auto privateKey = pp::ledger::utl::readPrivateKey(keyPath.string(), "");
-      std::ifstream pubFile(std::filesystem::path(keyPath).replace_extension(".pub"));
+      std::ifstream pubFile(
+          std::filesystem::path(keyPath).replace_extension(".pub"));
       std::string pubHex;
       pubFile >> pubHex;
       if (!privateKey) {
         std::cerr << keyPath << ": " << privateKey.error().message << "\n";
         return 1;
       }
-      auto key = vault.importKey(keyPath.stem().string(), *role, privateKey.value(), pp::ledger::utl::hexDecode(pubHex));
+      auto key =
+          vault.importKey(keyPath.stem().string(), *role, privateKey.value(),
+                          pp::ledger::utl::hexDecode(pubHex));
       if (!key) {
         std::cerr << keyPath << ": " << key.error().message << "\n";
         return 1;
@@ -74,14 +86,23 @@ int main(int argc, char **argv) {
   }
   if (argc == 6 && std::string(argv[1]) == "card-file") {
     const auto role = roleFromName(argv[2]);
-    std::ifstream pubFile(argv[4]);
+    const std::filesystem::path keyPath = argv[4];
+    auto privateKey = pp::ledger::utl::readPrivateKey(keyPath.string(), "");
+    std::ifstream pubFile(
+        std::filesystem::path(keyPath).replace_extension(".pub"));
     std::string pubHex;
     pubFile >> pubHex;
-    if (!role) {
-      std::cerr << "bad role\n";
+    if (!role || !privateKey) {
+      std::cerr << "bad role, or " << keyPath << " does not read\n";
       return 1;
     }
-    if (auto saved = saveKeyCard({argv[3], *role, pp::ledger::utl::hexDecode(pubHex)}, argv[5]); !saved) {
+    const auto sign = [&](const std::string &message) {
+      return pp::ledger::utl::mlDsaSign(privateKey.value(), message);
+    };
+    if (auto saved =
+            saveKeyCard({argv[3], *role, pp::ledger::utl::hexDecode(pubHex)},
+                        sign, argv[5]);
+        !saved) {
       std::cerr << saved.error().message << "\n";
       return 1;
     }
@@ -89,7 +110,8 @@ int main(int argc, char **argv) {
   }
   if (argc == 7 && std::string(argv[1]) == "card") {
     const auto role = roleFromName(argv[4]);
-    Vault vault((std::filesystem::path(argv[2]) / "vault").string(), KdfLimits::minimum());
+    Vault vault((std::filesystem::path(argv[2]) / "vault").string(),
+                KdfLimits::minimum());
     std::ifstream pubFile(argv[6]);
     std::string pubHex;
     pubFile >> pubHex;
@@ -130,8 +152,9 @@ int main(int argc, char **argv) {
     std::cerr << saved.error().message << "\n";
     return 1;
   }
-  const int64_t now =
-      std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                          std::chrono::system_clock::now().time_since_epoch())
+                          .count();
   op::Common common;
   common.networkId = "pp-mainnet";
   common.genesisHash = std::string(32, '\x42');
@@ -141,7 +164,9 @@ int main(int argc, char **argv) {
   common.window = op::windowFrom(now, 86400);
   common.notes = "Monthly top-up of the registrar, as agreed on Monday.";
   common.createdAt = now;
-  const auto unsignedTransfer = op::transfer(common, pp::ledger::AccountIds::ID_REGISTRAR, 5'000'000, 1).value();
+  const auto unsignedTransfer =
+      op::transfer(common, pp::ledger::AccountIds::ID_REGISTRAR, 5'000'000, 1)
+          .value();
   auto transfer = unsignedTransfer;
   op::sign(transfer, alice.privateKey).value();
   auto bobsCopy = unsignedTransfer;
@@ -179,13 +204,17 @@ int main(int argc, char **argv) {
     std::cerr << records.error().message << "\n";
     return 1;
   }
-  auto genesis = op::genesis(records.value(), "The launch plan, as agreed.", now).value();
+  auto genesis =
+      op::genesis(records.value(), "The launch plan, as agreed.", now).value();
   op::sign(genesis, alice.privateKey).value();
 
-  for (const auto &[name, operation] : {std::pair<const char *, const op::Operation *>{"transfer.json", &transfer},
-                                        {"transfer.bob.json", &bobsCopy},
-                                        {"genesis.json", &genesis}}) {
-    if (auto saved = op::save(*operation, (home / name).string(), true); !saved) {
+  for (const auto &[name, operation] :
+       {std::pair<const char *, const op::Operation *>{"transfer.json",
+                                                       &transfer},
+        {"transfer.bob.json", &bobsCopy},
+        {"genesis.json", &genesis}}) {
+    if (auto saved = op::save(*operation, (home / name).string(), true);
+        !saved) {
       std::cerr << saved.error().message << "\n";
       return 1;
     }
