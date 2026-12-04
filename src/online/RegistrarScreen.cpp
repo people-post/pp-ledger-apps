@@ -21,7 +21,6 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-const std::vector<ui_host::FileFilter> kKeyCards = {{"Key cards", "json"}};
 const std::vector<ui_host::FileFilter> kPubFiles = {{"Public keys (pp-client keygen)", "pub"}};
 
 int indexArg(const ui::VariantList &args) { return args.empty() ? -1 : args[0].Get<int>(-1); }
@@ -159,7 +158,7 @@ void RegistrarScreen::addKey(const std::string &publicKey, const std::string &na
 }
 
 void RegistrarScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCards, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -288,7 +287,7 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
         return net::makeIssuedAccount(chain, registrar.value(), idValue, keys, min, amountValue, feeValue,
                                       {nowSeconds(), validFor, notes}, named);
       },
-      "new-account-" + std::to_string(idValue) + ".json");
+      "new-account-" + std::to_string(idValue) + ".ppop");
 }
 
 void RegistrarScreen::makeAssignment(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -321,7 +320,7 @@ void RegistrarScreen::makeAssignment(ui::DataModelHandle, ui::Event &, const ui:
         return net::makeDomainAssignment(chain, registrar.value(), idValue, account.value(), named,
                                          {nowSeconds(), validFor, notes});
       },
-      "domain-" + named + ".json");
+      "domain-" + named + ".ppop");
 }
 
 } // namespace apps::online

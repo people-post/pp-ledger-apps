@@ -9,21 +9,90 @@
 
 using namespace apps;
 
-TEST(KeyCardTest, ACardReadsBackAndAChangedOneIsRefused) {
+namespace {
+
+constexpr int64_t kNowMs = 1796342400000;
+
+struct Holder {
+  pp::ledger::utl::MlDsaKeyPair pair = pp::ledger::utl::mlDsaGenerate().value();
+  KeyCardSignFn sign() const {
+    return [this](const std::string &message) { return pp::ledger::utl::mlDsaSign(pair.privateKey, message); };
+  }
+};
+
+} // namespace
+
+TEST(KeyCardTest, ACardSignedByItsKeyReadsBackAsThatKey) {
   test::TempDir dir;
-  KeyCard card{"Alice", Role::Recovery, pp::ledger::utl::mlDsaGenerate().value().publicKey};
-  ASSERT_TRUE(saveKeyCard(card, dir / "alice.card.json"));
-  EXPECT_FALSE(saveKeyCard(card, dir / "alice.card.json"));
-  auto back = loadKeyCard(dir / "alice.card.json");
+  Holder alice;
+  KeyCard card{"Alice", Role::Recovery, alice.pair.publicKey};
+  const std::string path = dir / "alice.ppcard";
+  ASSERT_TRUE(saveKeyCard(card, alice.sign(), path));
+  EXPECT_FALSE(saveKeyCard(card, alice.sign(), path));
+  auto back = loadKeyCard(path);
   ASSERT_TRUE(back) << back.error().message;
   EXPECT_EQ(back.value(), card);
 
-  // Another key under Alice's fingerprint: refused.
-  std::string json = toJson(card);
-  const std::string otherHex = pp::ledger::utl::hexEncode(pp::ledger::utl::mlDsaGenerate().value().publicKey);
-  json.replace(json.find(pp::ledger::utl::hexEncode(card.publicKey)), otherHex.size(), otherHex);
-  EXPECT_FALSE(keyCardFromJson(json));
-  EXPECT_FALSE(keyCardFromJson("{\"format\": \"something else\"}"));
+  auto json = keyCardJson(card, alice.sign(), kNowMs);
+  ASSERT_TRUE(json) << json.error().message;
+  EXPECT_NE(json.value().find("\"format\": \"pp-card\""), std::string::npos);
+  EXPECT_TRUE(keyCardFromJson(json.value(), kNowMs, Role::Recovery));
+  EXPECT_FALSE(keyCardFromJson(json.value(), kNowMs, Role::Admin));
+  EXPECT_FALSE(keyCardFromJson("{\"format\": \"something else\"}", kNowMs));
+}
+
+TEST(KeyCardTest, ACardRenamedOrSignedByAnotherKeyHoldsNoKey) {
+  Holder alice;
+  Holder mallory;
+  KeyCard card{"Alice", Role::Admin, alice.pair.publicKey};
+
+  auto renamed = keyCardJson(card, alice.sign(), kNowMs);
+  ASSERT_TRUE(renamed);
+  renamed.value().replace(renamed.value().find("\"Alice\""), 7, "\"Alica\"");
+  EXPECT_FALSE(keyCardFromJson(renamed.value(), kNowMs));
+
+  EXPECT_FALSE(keyCardJson(card, mallory.sign(), kNowMs));
+}
+
+TEST(KeyCardTest, AKeyCardSavedBeforeThePpcardIsRefused) {
+  Holder bob;
+  const std::string json = "{\"format\": \"pp-ledger-apps-keycard\", \"version\": 1, \"name\": \"Bob\", "
+                           "\"role\": \"beacon\", \"publicKey\": \"" +
+                           pp::ledger::utl::hexEncode(bob.pair.publicKey) +
+                           "\", \"fingerprint\": \"0000-0000-0000-0000\"}";
+  auto back = keyCardFromJson(json, kNowMs, Role::Beacon);
+  ASSERT_FALSE(back);
+  EXPECT_NE(back.error().message.find("not signed by its holder"), std::string::npos);
+}
+
+TEST(KeyCardTest, ACardWhoseKeyIsDroppedSaysWhy) {
+  Holder alice;
+  auto json = keyCardJson({"Alice", Role::Owner, alice.pair.publicKey}, alice.sign(), kNowMs);
+  ASSERT_TRUE(json);
+  // Renamed after signing, beside an entry that still holds: the key is dropped, and the reason given.
+  std::string renamed = json.value();
+  renamed.replace(renamed.find("\"Alice\""), 7, "\"Alica\"");
+  const std::string account = R"({"type": "ledger-account", "network_id": "pp-testnet-1", "account": "7"},)";
+  renamed.insert(renamed.find('{', renamed.find("\"entries\"")), account);
+  auto read = keyCardFromJson(renamed, kNowMs);
+  ASSERT_FALSE(read);
+  EXPECT_EQ(read.error().message,
+            "The card holds no key these apps use (entry 2 (ledger-key): the signature does not verify)");
+
+  // Its only entry dropped, the card itself is refused, with the same why (pp-cpp-core's reader).
+  std::string alone = json.value();
+  alone.replace(alone.find("\"Alice\""), 7, "\"Alica\"");
+  auto refused = keyCardFromJson(alone, kNowMs);
+  ASSERT_FALSE(refused);
+  EXPECT_NE(refused.error().message.find("entry 1 (ledger-key): the signature does not verify"), std::string::npos)
+      << refused.error().message;
+}
+
+TEST(KeyCardTest, AKeysNameIsOneACardCanCarry) {
+  EXPECT_TRUE(isKeyCardName("Alice — reserve"));
+  EXPECT_FALSE(isKeyCardName(""));
+  EXPECT_FALSE(isKeyCardName(std::string(65, 'a')));
+  EXPECT_FALSE(isKeyCardName("Alice\nreserve"));
 }
 
 TEST(KeyCardTest, TheAddressBookKeepsNamesInTheVault) {

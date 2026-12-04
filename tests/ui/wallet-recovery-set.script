@@ -17,11 +17,11 @@ idle
 wait 5
 idle
 wait 3
-answer @OUT@/guardian1.card.json
+answer @OUT@/guardian1.ppcard
 click #recovery-add-card
 idle
 wait 2
-answer @OUT@/guardian2.card.json
+answer @OUT@/guardian2.ppcard
 click #recovery-add-card
 idle
 wait 2

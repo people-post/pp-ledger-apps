@@ -12,7 +12,6 @@ namespace apps::online {
 namespace op = pp::ledger::operation;
 
 namespace {
-const std::vector<ui_host::FileFilter> kOperations = {{"Operation files", "json"}};
 } // namespace
 
 int64_t nowSeconds() {
@@ -86,7 +85,7 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
           say(error + ".");
           return;
         }
-        app_->chooseFileToSave(kOperations, suggested, [this, made](std::optional<std::string> path) {
+        app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, made](std::optional<std::string> path) {
           if (!path) {
             say("", "Not saved.");
             return;

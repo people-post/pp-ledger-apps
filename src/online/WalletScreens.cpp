@@ -22,7 +22,6 @@ namespace apps::online {
 namespace {
 
 const std::vector<ui_host::FileFilter> kCards = {{"Network cards", "json"}};
-const std::vector<ui_host::FileFilter> kKeyCards = {{"Key cards", "json"}};
 
 int indexArg(const ui::VariantList &args) { return args.empty() ? -1 : args[0].Get<int>(-1); }
 
@@ -600,7 +599,8 @@ void WalletAction::saveFile(ui::DataModelHandle, ui::Event &, const ui::VariantL
     return;
   }
   const pp::ledger::operation::Operation operation = *pending_;
-  app_->chooseFileToSave({{"Operation files", "json"}}, "operation.json", [this, operation](std::optional<std::string> path) {
+  app_->chooseFileToSave(ui_host::kNewOperationFiles, "operation.ppop",
+                         [this, operation](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -1048,7 +1048,7 @@ void AccountRecoveryScreen::read() {
 }
 
 void AccountRecoveryScreen::addCard(ChosenKeys &into) {
-  app_->chooseFileToOpen(kKeyCards, [this, &into](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this, &into](std::optional<std::string> path) {
     if (!path) {
       return;
     }

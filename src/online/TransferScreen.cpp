@@ -120,7 +120,7 @@ void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::Va
         }
         return transfer;
       },
-      "transfer-" + std::to_string(amountValue) + "-to-" + std::to_string(toId) + ".json");
+      "transfer-" + std::to_string(amountValue) + "-to-" + std::to_string(toId) + ".ppop");
 }
 
 } // namespace apps::online

@@ -19,8 +19,6 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-const std::vector<ui_host::FileFilter> kKeyCards = {{"Key cards", "json"}};
-
 net::Making making(int64_t validFor, const std::string &notes) { return {nowSeconds(), validFor, notes}; }
 
 /** Names for keys, from the address book and the vault. */
@@ -102,7 +100,7 @@ void MintScreen::makeMint(ui::DataModelHandle, ui::Event &, const ui::VariantLis
       [=](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         return net::makeMint(chain, amountValue, feeValue, making(validFor, notes));
       },
-      "mint-" + std::to_string(amountValue) + ".json");
+      "mint-" + std::to_string(amountValue) + ".ppop");
 }
 
 // ---- Config ----
@@ -172,7 +170,7 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
         }
         return net::makeConfigUpdate(chain, next, std::nullopt, making(validFor, notes));
       },
-      "config-update.json");
+      "config-update.ppop");
 }
 
 // ---- Admin keys ----
@@ -256,7 +254,7 @@ void AdminKeysScreen::makeRotation(ui::DataModelHandle, ui::Event &, const ui::V
       [next](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         return net::makeConfigUpdate(chain, chain.meta.config, next, making(validFor, notes));
       },
-      "admin-keys.json");
+      "admin-keys.ppop");
 }
 
 // ---- Beacon ----
@@ -303,17 +301,13 @@ void BeaconScreen::willShow() {
 }
 
 void BeaconScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCards, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
-    auto card = loadKeyCard(*path);
+    auto card = loadKeyCard(*path, Role::Beacon);
     if (!card) {
       say(card.error().message);
-      return;
-    }
-    if (card.value().role != Role::Beacon) {
-      say("That is a " + roleTitle(card.value().role) + " key card, not a beacon's.");
       return;
     }
     chosenKey_ = card.value().publicKey;
@@ -340,7 +334,7 @@ void BeaconScreen::makeCertificate(ui::DataModelHandle, ui::Event &, const ui::V
       [key, hints](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         return net::makeBeaconCertificate(chain, key, hints, making(validFor, notes));
       },
-      "beacon-certificate.json");
+      "beacon-certificate.ppop");
 }
 
 } // namespace apps::online

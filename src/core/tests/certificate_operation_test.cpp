@@ -2,6 +2,7 @@
 // bytes, signed by holders apart from their vaults, merged, and combined into a certificate its readers accept. The
 // bodies and the operators' keys are pp-specs' relay certificate vectors' (seeds 01…, 02…, 03…).
 #include "core/CertificateOperation.h"
+#include "core/people/card/SharedFile.h"
 #include "TempDir.h"
 
 #include "ledger/common/Utilities.h"
@@ -146,6 +147,16 @@ TEST(CertificateOperationTest, HoldersSignApartTheCopiesMergeAndTheCertificateRe
   EXPECT_EQ(certificate->body, body);
   const auto read = pp::core::ReceiveRelayCertificateB64(certificate->ToBase64(), certificate->relay_id, kNowMs);
   EXPECT_TRUE(read.accepted()) << read.detail;
+
+  // Shared as a `.ppcert` file (pp-specs FILES.md): the same certificate, read back as its readers read it.
+  auto file = relayCertificateFileJson(*merged, kNowMs);
+  ASSERT_TRUE(file) << file.error().message;
+  auto shared = pp::core::ReadCertificateFile(*file);
+  ASSERT_TRUE(shared) << shared.error().message;
+  EXPECT_EQ(shared->kind, pp::core::kCertificateKindRelay);
+  const auto fromFile = pp::core::ReceiveRelayCertificate(shared->certificate, certificate->relay_id, kNowMs);
+  ASSERT_TRUE(fromFile.accepted()) << fromFile.detail;
+  EXPECT_EQ(fromFile.certificate->body, body);
 }
 
 // After an operator-set change (operator 3's key replaced by operator 4's), the set in force signs: not the founding.

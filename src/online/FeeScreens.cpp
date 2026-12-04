@@ -781,7 +781,7 @@ void PayoutsScreen::makePayouts(ui::DataModelHandle, ui::Event &, const ui::Vari
             native == balances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second);
         return net::makePayouts(chain, signers.value(), balance, round, {nowSeconds(), validFor, notes});
       },
-      "payouts-" + std::to_string(round.number) + ".json");
+      "payouts-" + std::to_string(round.number) + ".ppop");
 }
 
 void PayoutsScreen::saved(const std::string &path) {

@@ -9,8 +9,8 @@
 //     if missing.
 //   pp-ledger-devfixture card <home> <passphrase> <role> <name> <name>.pub
 //     Adds a key card to <home>/vault's address book.
-//   pp-ledger-devfixture card-file <role> <name> <name>.pub <out.json>
-//     Writes a key card file (as Keys → Save key card… does).
+//   pp-ledger-devfixture card-file <role> <name> <name>.key <out.ppcard>
+//     Writes a key card file signed by the pp-client keygen key (with its .pub), as Keys → Save key card… does.
 //   pp-ledger-devfixture verify <operation file> <signatures>
 //     Exit 0 when the file holds exactly that many valid signatures (and no invalid one).
 #include "core/AddressBook.h"
@@ -74,14 +74,19 @@ int main(int argc, char **argv) {
   }
   if (argc == 6 && std::string(argv[1]) == "card-file") {
     const auto role = roleFromName(argv[2]);
-    std::ifstream pubFile(argv[4]);
+    const std::filesystem::path keyPath = argv[4];
+    auto privateKey = pp::ledger::utl::readPrivateKey(keyPath.string(), "");
+    std::ifstream pubFile(std::filesystem::path(keyPath).replace_extension(".pub"));
     std::string pubHex;
     pubFile >> pubHex;
-    if (!role) {
-      std::cerr << "bad role\n";
+    if (!role || !privateKey) {
+      std::cerr << "bad role, or " << keyPath << " does not read\n";
       return 1;
     }
-    if (auto saved = saveKeyCard({argv[3], *role, pp::ledger::utl::hexDecode(pubHex)}, argv[5]); !saved) {
+    const auto sign = [&](const std::string &message) {
+      return pp::ledger::utl::mlDsaSign(privateKey.value(), message);
+    };
+    if (auto saved = saveKeyCard({argv[3], *role, pp::ledger::utl::hexDecode(pubHex)}, sign, argv[5]); !saved) {
       std::cerr << saved.error().message << "\n";
       return 1;
     }

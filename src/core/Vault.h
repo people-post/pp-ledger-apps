@@ -27,7 +27,7 @@ struct KdfLimits {
 
 /** A key in the vault, without its private key. */
 struct KeyInfo {
-  /** 16 hex digits of the public key's SHA-256 (its fingerprint, without dashes). */
+  /** 16 hex digits of the public key's SHA-256: its file's name in the vault (not the fingerprint people compare). */
   std::string id;
   std::string label;
   Role role{Role::Admin};

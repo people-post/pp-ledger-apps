@@ -22,7 +22,7 @@ namespace {
 
 const std::vector<FileFilter> kKeyBackups = {{"Key backups", "ppkey"}};
 
-const std::vector<FileFilter> kKeyCards = {{"Key cards", "json"}};
+const char *kKeyNameRule = "A key's name is 1 to 64 characters, with no line break: it is its key card's name.";
 const std::vector<FileFilter> kKeyFiles = {{"Private keys (pp-client keygen)", "key"}};
 const std::vector<FileFilter> kBackups = {{"Vault backups", "ppbackup"}};
 
@@ -108,6 +108,10 @@ void KeysScreen::generate(ui::DataModelHandle, ui::Event &, const ui::VariantLis
     say("Name the key (whose it is, what for) and choose its role.");
     return;
   }
+  if (!isKeyCardName(newLabel_)) {
+    say(kKeyNameRule);
+    return;
+  }
   auto key = session_.vault.generateKey(newLabel_, *role);
   if (!key) {
     say(key.error().message);
@@ -141,6 +145,10 @@ void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantLi
     }
     std::string secret = std::move(privateKey.value());
     const std::string label = newLabel_.empty() ? keyPath.stem().string() : newLabel_;
+    if (!isKeyCardName(label)) {
+      say(kKeyNameRule);
+      return;
+    }
     auto key = session_.vault.importKey(label, role, secret, pp::ledger::utl::hexDecode(trimmed(pubText.value())));
     sodium_memzero(secret.data(), secret.size());
     if (!key) {
@@ -164,14 +172,22 @@ void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
     say(key.error().message);
     return;
   }
+  if (!isKeyCardName(key.value().label)) {
+    say("This key's name is not one a key card can carry (1 to 64 characters, no line break): the card is not made.");
+    return;
+  }
   KeyCard card{key.value().label, key.value().role, key.value().publicKey};
   std::string suggested = key.value().label;
   std::replace_if(suggested.begin(), suggested.end(), [](unsigned char c) { return !std::isalnum(c); }, '-');
-  app_->chooseFileToSave(kKeyCards, suggested + ".card.json", [this, card](std::optional<std::string> path) {
+  const std::vector<FileFilter> cardFile = {{"Key cards", kKeyCardExtension}};
+  const std::string id = key.value().id;
+  suggested += std::string(".") + kKeyCardExtension;
+  app_->chooseFileToSave(cardFile, suggested, [this, card, id](std::optional<std::string> path) {
     if (!path) {
       return;
     }
-    if (auto saved = saveKeyCard(card, *path); !saved) {
+    const auto sign = [this, &id](const std::string &message) { return session_.vault.sign(id, message); };
+    if (auto saved = saveKeyCard(card, sign, *path); !saved) {
       say(saved.error().message);
       return;
     }
@@ -180,7 +196,7 @@ void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
 }
 
 void KeysScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCards, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(kKeyCardFiles, [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }

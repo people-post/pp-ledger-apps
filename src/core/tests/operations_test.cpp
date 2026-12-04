@@ -7,6 +7,9 @@
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
+
 using namespace apps;
 namespace op = pp::ledger::operation;
 
@@ -54,6 +57,7 @@ TEST(OperationsTest, SignersSignTheirCopiesWithVaultKeysAndTheCopiesMerge) {
   ASSERT_TRUE(signWithVault(h.alice, h.aliceKey.id, forAlice.value().operation));
   EXPECT_TRUE(keysToSign(forAlice.value().operation, h.alice.keys().value()).empty());
   const std::string aliceCopy = signedCopyPath(file, h.aliceKey.publicKey);
+  EXPECT_EQ(std::filesystem::path(aliceCopy).extension(), ".ppop") << "a copy of a .json file is saved as .ppop";
   ASSERT_TRUE(op::save(forAlice.value().operation, aliceCopy));
 
   auto forBob = openOperation(file);
@@ -99,6 +103,18 @@ TEST(OperationsTest, AFileWithAStrangersSignatureIsRefused) {
   auto opened = openOperation(h.dir / "tampered.json");
   ASSERT_FALSE(opened);
   EXPECT_NE(opened.error().message.find("by no signer"), std::string::npos);
+}
+
+// pp-specs FILES.md § Never a secret: a shared file holding a secret's field is refused, whatever else it holds.
+TEST(OperationsTest, AFileHoldingASecretIsRefused) {
+  Holders h;
+  std::string json = op::toJson(op::load(h.transferFile("transfer.ppop")).value());
+  json.insert(json.find('{') + 1, "\"notes_extra\": {\"seed_hex\": \"00\"},");
+  const std::string path = h.dir / "secret.ppop";
+  std::ofstream(path) << json;
+  auto opened = openOperation(path);
+  ASSERT_FALSE(opened);
+  EXPECT_NE(opened.error().message.find("secret"), std::string::npos) << opened.error().message;
 }
 
 TEST(OperationsTest, SignersAreNamedFromTheAddressBookThenTheVault) {

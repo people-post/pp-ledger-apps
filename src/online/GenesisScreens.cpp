@@ -21,8 +21,6 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-const std::vector<ui_host::FileFilter> kOperations = {{"Operation files", "json"}};
-
 /** "2026-10-20 12:00" (local time) or "+N" hours from now; nullopt when neither. */
 std::optional<int64_t> parseStart(const std::string &text, int64_t now) {
   if (!text.empty() && text.front() == '+') {
@@ -308,7 +306,8 @@ void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::Var
     return;
   }
   auto made = std::make_shared<op::Operation>(std::move(plan.value()));
-  app_->chooseFileToSave(kOperations, "genesis-" + networkId_ + ".json", [this, made](std::optional<std::string> path) {
+  const std::string suggested = "genesis-" + networkId_ + ".ppop";
+  app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, made](std::optional<std::string> path) {
     if (!path) {
       say("", "Not saved.");
       return;
@@ -400,7 +399,7 @@ void RecoveryScreen::makeRecovery(ui::DataModelHandle, ui::Event &, const ui::Va
       [keys, min](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         return net::makeRecovery(chain, keys, min, {nowSeconds(), validFor, notes});
       },
-      "recovery.json");
+      "recovery.ppop");
 }
 
 } // namespace apps::online

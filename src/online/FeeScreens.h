@@ -219,7 +219,7 @@ private:
 void compareWithRounds(Online &online, FeeDesk &desk, const pp::ledger::operation::Operation &operation,
                        std::function<void(std::vector<std::pair<std::string, std::string>>)> done);
 
-/** Where a round's file goes beside its operation file: "payouts-3.json" → "payouts-3.round.json". */
+/** Where a round's file goes beside its operation file: "payouts-3.ppop" → "payouts-3.round.json". */
 std::string roundFilePath(const std::string &operationPath);
 
 } // namespace apps::online

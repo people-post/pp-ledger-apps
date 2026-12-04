@@ -1,6 +1,6 @@
 # Reviewing and signing
 
-Operations that need several people's signatures travel as files (`.json`): one person makes it,
+Operations that need several people's signatures travel as files (`.ppop`; ones saved before, `.json`, still open): one person makes it,
 each signer signs their own copy, and the person who made it combines the copies and submits.
 Nobody waits for anybody.
 

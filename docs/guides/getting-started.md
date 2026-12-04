@@ -48,7 +48,8 @@ Under **Keys and people**:
    own. Keep the stick and that passphrase apart, away from this computer. A lost key cannot be made
    again. To restore on a new computer, create a vault there and *Restore from a backup…*.
 3. **Save your key card** and hand it to whoever coordinates your role (the genesis coordinator, the
-   person who makes your role's operations). A key card holds your public key only, never a secret.
+   person who makes your role's operations). A key card (a `.ppcard` file) holds your public key,
+   signed by that key, and never a secret.
 4. **Add the cards of the people you work with**, so the apps show their names instead of long
    numbers. Check each card's fingerprint (four groups of four characters) with its owner, by phone
    or in person.

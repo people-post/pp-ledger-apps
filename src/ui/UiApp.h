@@ -38,11 +38,20 @@ struct AppOptions {
   std::string script;
 };
 
-/** A file type a dialog offers: "Operation files", "json". */
+/** A file type a dialog offers: "Operation files", "json" (extensions separated by `;`). */
 struct FileFilter {
   std::string name;
   std::string pattern;
 };
+
+/**
+ * Files to open (pp-specs contracts/sharing/FILES.md): key cards, `.ppcard` (one saved before them is refused when
+ * read); operation files, `.ppop` and the `.json` ones saved before them (still read).
+ */
+inline const std::vector<FileFilter> kKeyCardFiles = {{"Key cards", "ppcard"}};
+inline const std::vector<FileFilter> kOperationFiles = {{"Operation files", "ppop;json"}};
+/** Operation files to save. */
+inline const std::vector<FileFilter> kNewOperationFiles = {{"Operation files", "ppop"}};
 
 class UiApp {
 public:

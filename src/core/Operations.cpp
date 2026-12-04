@@ -1,5 +1,7 @@
 #include "core/Operations.h"
 
+#include "core/SharedFiles.h"
+
 #include <algorithm>
 #include <filesystem>
 
@@ -8,9 +10,13 @@ namespace apps {
 namespace op = pp::ledger::operation;
 
 pp::Roe<Review> openOperation(const std::string &path) {
-  auto operation = op::load(path);
+  auto text = readSharedFile(path);
+  if (!text) {
+    return text.error();
+  }
+  auto operation = op::fromJson(text.value());
   if (!operation) {
-    return operation.error();
+    return pp::Error(path + ": " + operation.error().message);
   }
   Review review;
   review.signatures = op::check(operation.value());
@@ -89,7 +95,7 @@ std::string signedCopyPath(const std::string &path, const std::string &publicKey
   std::string fingerprint = op::fingerprint(publicKey);
   std::erase(fingerprint, '-');
   const std::string stem = p.stem().string();
-  return (p.parent_path() / (stem + ".signed-" + fingerprint.substr(0, 8) + p.extension().string())).string();
+  return (p.parent_path() / (stem + ".signed-" + fingerprint.substr(0, 8) + "." + kOperationExtension)).string();
 }
 
 } // namespace apps

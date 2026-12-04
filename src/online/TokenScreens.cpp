@@ -19,7 +19,6 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-const std::vector<ui_host::FileFilter> kKeyCards = {{"Key cards", "json"}};
 const char *kNoIssuer = "Set the issuer account under Overview first.";
 
 net::Making making(int64_t validFor, const std::string &notes) { return {nowSeconds(), validFor, notes}; }
@@ -326,7 +325,7 @@ void IssueScreen::makeIssue(ui::DataModelHandle, ui::Event &, const ui::VariantL
         return net::makeIssue(chain, held.value().signers, held.value().state, toId, amountValue, feeValue,
                               making(validFor, notes));
       },
-      "issue-" + std::to_string(amountValue) + "-to-" + std::to_string(toId) + ".json");
+      "issue-" + std::to_string(amountValue) + "-to-" + std::to_string(toId) + ".ppop");
 }
 
 // ---- Send ----
@@ -442,7 +441,7 @@ void SendScreen::makeSend(ui::DataModelHandle, ui::Event &, const ui::VariantLis
                              making(validFor, notes));
       },
       "send-" + std::to_string(amountValue) + (token == 0 ? "" : "-of-" + std::to_string(token)) + "-to-" +
-          std::to_string(toId) + ".json");
+          std::to_string(toId) + ".ppop");
 }
 
 // ---- Signers ----
@@ -568,7 +567,7 @@ void SignersScreen::willShow() {
 }
 
 void SignersScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCards, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -648,13 +647,13 @@ void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::
         return net::makeKeyReplacement(chain, held.value().signers, held.value().state, keys, min, feeValue,
                                        making(validFor, notes));
       },
-      "keys-" + std::to_string(id) + ".json");
+      "keys-" + std::to_string(id) + ".ppop");
 }
 
 // ---- Its recovery ----
 
 void SignersScreen::addRecoveryCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCards, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -716,7 +715,7 @@ void SignersScreen::makeRecoverySet(ui::DataModelHandle, ui::Event &, const ui::
         return net::makeRecoverySet(chain, held.value().signers, state, keys, min, delay.value(),
                                     making(validFor, notes));
       },
-      "recovery-" + std::to_string(id) + ".json");
+      "recovery-" + std::to_string(id) + ".ppop");
 }
 
 void SignersScreen::makeRecoveryRemoval(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -735,7 +734,7 @@ void SignersScreen::makeRecoveryRemoval(ui::DataModelHandle, ui::Event &, const 
         }
         return net::makeRecoveryChange(chain, id, held.value().state, {}, 0, 0, making(validFor, notes));
       },
-      "no-recovery-" + std::to_string(id) + ".json");
+      "no-recovery-" + std::to_string(id) + ".ppop");
 }
 
 void SignersScreen::makeRecoveryWithdrawal(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -754,7 +753,7 @@ void SignersScreen::makeRecoveryWithdrawal(ui::DataModelHandle, ui::Event &, con
         }
         return net::makeRecoveryWithdrawal(chain, id, held.value().state, making(validFor, notes));
       },
-      "withdraw-recovery-" + std::to_string(id) + ".json");
+      "withdraw-recovery-" + std::to_string(id) + ".ppop");
 }
 
 } // namespace apps::online
