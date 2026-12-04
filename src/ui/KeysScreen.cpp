@@ -6,7 +6,7 @@
 #include "core/AtomicFile.h"
 #include "core/KeyBackups.h"
 #include "core/KeyCard.h"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 #include "ledger/operation/Operation.h"
 
 #include <sodium.h>
@@ -80,14 +80,14 @@ void KeysScreen::reload() {
   cardKeys_.clear();
   if (auto keys = session_.vault.keys()) {
     for (const auto &key : keys.value()) {
-      keys_.push_back({key.id, key.label, roleTitle(key.role), pp::operation::fingerprint(key.publicKey)});
+      keys_.push_back({key.id, key.label, roleTitle(key.role), pp::ledger::operation::fingerprint(key.publicKey)});
     }
   } else {
     error_ = keys.error().message;
   }
   if (auto book = AddressBook::load(session_.vault)) {
     for (const auto &card : book.value().cards()) {
-      cards_.push_back({card.name, roleTitle(card.role), pp::operation::fingerprint(card.publicKey)});
+      cards_.push_back({card.name, roleTitle(card.role), pp::ledger::operation::fingerprint(card.publicKey)});
       cardKeys_.push_back(card.publicKey);
     }
   } else {
@@ -115,7 +115,7 @@ void KeysScreen::generate(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   }
   newLabel_.clear();
   reload();
-  say("", "Made key " + pp::operation::fingerprint(key.value().publicKey) +
+  say("", "Made key " + pp::ledger::operation::fingerprint(key.value().publicKey) +
               ". Back up the vault now: a lost key cannot be made again.");
 }
 
@@ -132,7 +132,7 @@ void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantLi
     // pp-client keygen -o <name> writes <name>.key and <name>.pub side by side.
     const std::filesystem::path keyPath(*path);
     const std::filesystem::path pubPath = std::filesystem::path(keyPath).replace_extension(".pub");
-    auto privateKey = pp::utl::readPrivateKey(keyPath.string(), "");
+    auto privateKey = pp::ledger::utl::readPrivateKey(keyPath.string(), "");
     auto pubText = readFile(pubPath.string());
     if (!privateKey || !pubText) {
       say("Cannot read " + keyPath.filename().string() + " and " + pubPath.filename().string() +
@@ -141,7 +141,7 @@ void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantLi
     }
     std::string secret = std::move(privateKey.value());
     const std::string label = newLabel_.empty() ? keyPath.stem().string() : newLabel_;
-    auto key = session_.vault.importKey(label, role, secret, pp::utl::hexDecode(trimmed(pubText.value())));
+    auto key = session_.vault.importKey(label, role, secret, pp::ledger::utl::hexDecode(trimmed(pubText.value())));
     sodium_memzero(secret.data(), secret.size());
     if (!key) {
       say(key.error().message);
@@ -200,7 +200,7 @@ void KeysScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList
       return;
     }
     reload();
-    say("", "Added " + card.value().name + " (" + pp::operation::fingerprint(card.value().publicKey) +
+    say("", "Added " + card.value().name + " (" + pp::ledger::operation::fingerprint(card.value().publicKey) +
                 "). Check the fingerprint with them.");
   });
 }
@@ -258,8 +258,8 @@ void KeysScreen::exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::Var
   if (index < 0 || index >= static_cast<int>(keys_.size())) {
     return;
   }
-  if (backupPassphrase_.size() < pp::operation::kKeyBackupMinPassphrase) {
-    say("Type a passphrase for the key backup (at least " + std::to_string(pp::operation::kKeyBackupMinPassphrase) +
+  if (backupPassphrase_.size() < pp::ledger::operation::kKeyBackupMinPassphrase) {
+    say("Type a passphrase for the key backup (at least " + std::to_string(pp::ledger::operation::kKeyBackupMinPassphrase) +
         " characters) under Backup first, and keep it apart from the file.");
     return;
   }

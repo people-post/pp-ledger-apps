@@ -3,12 +3,12 @@
 #include "net/TokenOperations.h"
 #include "core/Operations.h"
 #include "core/Roles.h"
-#include "ledger/lib/common/BinaryPack.hpp"
+#include "ledger/common/BinaryPack.hpp"
 #include "core/AtomicFile.h"
 #include "core/KeyCard.h"
 #include "core/Amounts.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 
 #include <algorithm>
 #include <set>
@@ -54,8 +54,8 @@ std::string tipText(const net::VerifiedTip &tip) {
          "), " + ago(tip.timestamp);
 }
 
-uint64_t native(const pp::Client::Wallet &wallet) {
-  const auto it = wallet.mBalances.find(pp::AccountIds::ID_GENESIS);
+uint64_t native(const pp::ledger::Client::Wallet &wallet) {
+  const auto it = wallet.mBalances.find(pp::ledger::AccountIds::ID_GENESIS);
   return it == wallet.mBalances.end() || it->second < 0 ? 0 : static_cast<uint64_t>(it->second);
 }
 
@@ -167,7 +167,7 @@ void WalletNetworkScreen::pinTyped(ui::DataModelHandle, ui::Event &, const ui::V
   if (hex.rfind("0x", 0) == 0) {
     hex = hex.substr(2);
   }
-  card.genesisHash = pp::utl::hexDecode(hex);
+  card.genesisHash = pp::ledger::utl::hexDecode(hex);
   std::istringstream nodes(typedNodes_);
   for (std::string node; std::getline(nodes, node, ',');) {
     if (!trimmed(node).empty()) {
@@ -338,7 +338,7 @@ void AccountsScreen::read() {
           }
           results->push_back(std::move(r));
         }
-        std::set<uint64_t> tokens = {pp::AccountIds::ID_GENESIS};
+        std::set<uint64_t> tokens = {pp::ledger::AccountIds::ID_GENESIS};
         for (const auto &r : *results) {
           if (r.account && r.account->exists) {
             for (const auto &[token, amount] : r.account->wallet.mBalances) {
@@ -377,12 +377,12 @@ void AccountsScreen::read() {
               const auto it = symbols->find(token);
               return it == symbols->end() ? std::string() : it->second;
             };
-            row.balance = formatAmount(native(w)) + (symbol(pp::AccountIds::ID_GENESIS).empty()
+            row.balance = formatAmount(native(w)) + (symbol(pp::ledger::AccountIds::ID_GENESIS).empty()
                                                          ? ""
-                                                         : " " + symbol(pp::AccountIds::ID_GENESIS));
+                                                         : " " + symbol(pp::ledger::AccountIds::ID_GENESIS));
             row.domain = w.domain;
             for (const auto &[token, amount] : w.mBalances) {
-              if (token != pp::AccountIds::ID_GENESIS && amount != 0) {
+              if (token != pp::ledger::AccountIds::ID_GENESIS && amount != 0) {
                 const std::string named = symbol(token);
                 row.tokens += (row.tokens.empty() ? "" : ", ") + std::string(amount < 0 ? "-" : "") +
                               formatAmount(static_cast<uint64_t>(amount < 0 ? -amount : amount)) +
@@ -542,9 +542,9 @@ void WalletAction::clearPending() {
   signers_.clear();
 }
 
-void WalletAction::present(pp::operation::Operation operation) {
+void WalletAction::present(pp::ledger::operation::Operation operation) {
   lines_.clear();
-  if (auto summary = pp::operation::summarize(operation)) {
+  if (auto summary = pp::ledger::operation::summarize(operation)) {
     lines_.push_back({"What", summary.value().title});
     for (const auto &[label, value] : summary.value().lines) {
       lines_.push_back({label, value});
@@ -567,7 +567,7 @@ void WalletAction::sendIt(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   if (!pending_ || !canSend_ || busy_) {
     return;
   }
-  pp::operation::Operation operation = *pending_;
+  pp::ledger::operation::Operation operation = *pending_;
   const auto keys = session_.vault.keys();
   const auto mine = apps::keysToSign(operation, keys ? keys.value() : std::vector<KeyInfo>{});
   for (size_t i = 0; i < mine.size() && i < operation.signers.minSignatures; ++i) {
@@ -599,12 +599,12 @@ void WalletAction::saveFile(ui::DataModelHandle, ui::Event &, const ui::VariantL
   if (!pending_) {
     return;
   }
-  const pp::operation::Operation operation = *pending_;
+  const pp::ledger::operation::Operation operation = *pending_;
   app_->chooseFileToSave({{"Operation files", "json"}}, "operation.json", [this, operation](std::optional<std::string> path) {
     if (!path) {
       return;
     }
-    if (auto saved = pp::operation::save(operation, *path); !saved) {
+    if (auto saved = pp::ledger::operation::save(operation, *path); !saved) {
       say(saved.error().message);
       return;
     }
@@ -653,7 +653,7 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
   }
   busy_ = true;
   say("", "Proving both accounts, and making the transfer…");
-  auto made = std::make_shared<pp::operation::Operation>();
+  auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto balance = std::make_shared<std::string>();
   // What a domain typed resolved to, proven: shown with the transfer.
   auto resolved = std::make_shared<std::vector<Line>>();
@@ -667,7 +667,7 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         }
         // A token is its issuer's account: its number, or its symbol (the native token's is the genesis
         // account's domain).
-        uint64_t token = pp::AccountIds::ID_GENESIS;
+        uint64_t token = pp::ledger::AccountIds::ID_GENESIS;
         if (!tokenTyped.empty()) {
           auto tokenId = verifier->accountOf(link, tokenTyped);
           if (!tokenId) {
@@ -702,11 +702,11 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         if (!state || !chain) {
           return state ? chain.error().message : state.error().message;
         }
-        pp::Ledger::TxDefault probe;
+        pp::ledger::Ledger::TxDefault probe;
         probe.fromWalletId = fromId;
-        pp::Ledger::Record record;
-        record.type = pp::Ledger::T_DEFAULT;
-        record.data = pp::utl::binaryPack(probe);
+        pp::ledger::Ledger::Record record;
+        record.type = pp::ledger::Ledger::T_DEFAULT;
+        record.data = pp::ledger::utl::binaryPack(probe);
         auto fee = link.minimumFee(record);
         if (!fee) {
           return fee.error().message;
@@ -797,7 +797,7 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
   }
   busy_ = true;
   say("", "Proving the account, and making the key replacement…");
-  auto made = std::make_shared<pp::operation::Operation>();
+  auto made = std::make_shared<pp::ledger::operation::Operation>();
   const uint64_t id = *from;
   const std::string newKey = key.value().publicKey;
   online_.withChain(
@@ -831,7 +831,7 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
           return;
         }
         present(*made);
-        say("", "From now on only the new key (" + pp::operation::fingerprint(newKey) +
+        say("", "From now on only the new key (" + pp::ledger::operation::fingerprint(newKey) +
                     ", in this wallet) signs for the account. Back the vault up once it is done.");
       });
 }
@@ -849,7 +849,7 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
   }
   busy_ = true;
   say("", "Proving both accounts, and making the transfers…");
-  auto made = std::make_shared<pp::operation::Operation>();
+  auto made = std::make_shared<pp::ledger::operation::Operation>();
   const uint64_t id = *from;
   online_.withChain(
       [verifier, made, id, toTyped](net::ChainLink &link) -> std::string {
@@ -984,7 +984,7 @@ void AccountRecoveryScreen::willShow() {
 
 void AccountRecoveryScreen::withProven(
     uint64_t id,
-    std::function<void(const net::VerifiedAccount &, const pp::UserAccount &, const net::ChainInfo &)> then) {
+    std::function<void(const net::VerifiedAccount &, const pp::ledger::UserAccount &, const net::ChainInfo &)> then) {
   auto verifier = desk_.verifier();
   if (!verifier || busy_) {
     return;
@@ -992,7 +992,7 @@ void AccountRecoveryScreen::withProven(
   busy_ = true;
   struct Read {
     net::VerifiedAccount account;
-    pp::UserAccount state;
+    pp::ledger::UserAccount state;
     net::ChainInfo chain;
   };
   auto read = std::make_shared<Read>();
@@ -1029,7 +1029,7 @@ void AccountRecoveryScreen::read() {
   if (!desk_.selected) {
     return;
   }
-  withProven(*desk_.selected, [this](const net::VerifiedAccount &account, const pp::UserAccount &,
+  withProven(*desk_.selected, [this](const net::VerifiedAccount &account, const pp::ledger::UserAccount &,
                                      const net::ChainInfo &chain) {
     const auto &r = account.wallet.recovery;
     const uint64_t epoch = net::epochSeconds(chain);
@@ -1091,7 +1091,7 @@ void AccountRecoveryScreen::setIt(ui::DataModelHandle, ui::Event &, const ui::Va
   const uint32_t n = static_cast<uint32_t>(needed.value());
   const uint64_t d = days.value();
   say("", "Proving the account, and making the change…");
-  withProven(*from, [this, keys, n, d](const net::VerifiedAccount &account, const pp::UserAccount &state,
+  withProven(*from, [this, keys, n, d](const net::VerifiedAccount &account, const pp::ledger::UserAccount &state,
                                        const net::ChainInfo &chain) {
     auto delay = net::delaySecondsFor(chain, d);
     if (!delay) {
@@ -1115,7 +1115,7 @@ void AccountRecoveryScreen::setIt(ui::DataModelHandle, ui::Event &, const ui::Va
 
 void AccountRecoveryScreen::bySet(
     const std::string &making,
-    std::function<pp::Roe<pp::operation::Operation>(uint64_t, const pp::UserAccount &, const net::ChainInfo &)> build,
+    std::function<pp::Roe<pp::ledger::operation::Operation>(uint64_t, const pp::ledger::UserAccount &, const net::ChainInfo &)> build,
     std::function<std::string(const net::VerifiedAccount &, const net::ChainInfo &)> notice) {
   auto id = parseAmount(target_);
   if (!id) {
@@ -1125,7 +1125,7 @@ void AccountRecoveryScreen::bySet(
   const uint64_t target = id.value();
   say("", making);
   withProven(target, [this, target, build = std::move(build), notice = std::move(notice)](
-                         const net::VerifiedAccount &account, const pp::UserAccount &state,
+                         const net::VerifiedAccount &account, const pp::ledger::UserAccount &state,
                          const net::ChainInfo &chain) {
     auto op = build(target, state, chain);
     if (!op) {
@@ -1175,7 +1175,7 @@ void AccountRecoveryScreen::announce(ui::DataModelHandle, ui::Event &, const ui:
   const uint32_t n = static_cast<uint32_t>(needed.value());
   bySet(
       "Proving the account, and making the recovery…",
-      [keys, n](uint64_t target, const pp::UserAccount &state, const net::ChainInfo &chain) {
+      [keys, n](uint64_t target, const pp::ledger::UserAccount &state, const net::ChainInfo &chain) {
         return net::makeRecoveryAnnouncement(chain, target, state, keys, n, {now(), 3600, "recovery"});
       },
       [](const net::VerifiedAccount &account, const net::ChainInfo &chain) {
@@ -1190,7 +1190,7 @@ void AccountRecoveryScreen::announce(ui::DataModelHandle, ui::Event &, const ui:
 void AccountRecoveryScreen::withdraw(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   bySet(
       "Proving the account, and making the withdrawal…",
-      [](uint64_t target, const pp::UserAccount &state, const net::ChainInfo &chain) {
+      [](uint64_t target, const pp::ledger::UserAccount &state, const net::ChainInfo &chain) {
         return net::makeRecoveryWithdrawal(chain, target, state, {now(), 3600, "recovery withdrawn"});
       },
       [](const net::VerifiedAccount &, const net::ChainInfo &) {
@@ -1227,8 +1227,8 @@ void AccountRecoveryScreen::change(ui::DataModelHandle, ui::Event &, const ui::V
   const uint64_t d = days.value();
   bySet(
       "Proving the account, and making the change…",
-      [keys, n, d](uint64_t target, const pp::UserAccount &state, const net::ChainInfo &chain)
-          -> pp::Roe<pp::operation::Operation> {
+      [keys, n, d](uint64_t target, const pp::ledger::UserAccount &state, const net::ChainInfo &chain)
+          -> pp::Roe<pp::ledger::operation::Operation> {
         auto delay = net::delaySecondsFor(chain, d);
         if (!delay) {
           return delay.error();
@@ -1243,7 +1243,7 @@ void AccountRecoveryScreen::change(ui::DataModelHandle, ui::Event &, const ui::V
 void AccountRecoveryScreen::remove(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   bySet(
       "Proving the account, and making the removal…",
-      [](uint64_t target, const pp::UserAccount &state, const net::ChainInfo &chain) {
+      [](uint64_t target, const pp::ledger::UserAccount &state, const net::ChainInfo &chain) {
         return net::makeRecoveryChange(chain, target, state, {}, 0, 0, {now(), 3600, "no recovery"});
       },
       [](const net::VerifiedAccount &, const net::ChainInfo &) {
@@ -1256,7 +1256,7 @@ void AccountRecoveryScreen::afterSent() {
   if (actedOn_) {
     const uint64_t target = *actedOn_;
     actedOn_.reset();
-    withProven(target, [this](const net::VerifiedAccount &account, const pp::UserAccount &,
+    withProven(target, [this](const net::VerifiedAccount &account, const pp::ledger::UserAccount &,
                               const net::ChainInfo &chain) {
       newKeys_.clear();
       changeKeys_.clear();

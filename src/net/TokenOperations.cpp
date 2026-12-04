@@ -9,7 +9,7 @@
 
 namespace apps::net {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -17,22 +17,22 @@ std::string grouped(uint64_t value) { return op::groupDigits(value); }
 
 std::string accountName(uint64_t id) {
   switch (id) {
-  case pp::AccountIds::ID_GENESIS:
+  case pp::ledger::AccountIds::ID_GENESIS:
     return "the genesis account";
-  case pp::AccountIds::ID_RESERVE:
+  case pp::ledger::AccountIds::ID_RESERVE:
     return "the reserve";
-  case pp::AccountIds::ID_REGISTRAR:
+  case pp::ledger::AccountIds::ID_REGISTRAR:
     return "the registrar";
-  case pp::AccountIds::ID_FEE:
+  case pp::ledger::AccountIds::ID_FEE:
     return "the fee account";
-  case pp::AccountIds::ID_RECYCLE:
+  case pp::ledger::AccountIds::ID_RECYCLE:
     return "the recycle account";
   default:
     return "account " + grouped(id);
   }
 }
 
-int64_t balanceOf(const pp::UserAccount &state, uint64_t token) {
+int64_t balanceOf(const pp::ledger::UserAccount &state, uint64_t token) {
   const auto it = state.wallet.mBalances.find(token);
   return it == state.wallet.mBalances.end() ? 0 : it->second;
 }
@@ -65,7 +65,7 @@ pp::Roe<uint64_t> leastFee(const ChainInfo &chain, const op::Operation &operatio
   if (!typed) {
     return pp::Error("The transaction does not decode: " + typed.error().message);
   }
-  auto fee = pp::minimumFeeFor(chain.meta.config, typed.value());
+  auto fee = pp::ledger::minimumFeeFor(chain.meta.config, typed.value());
   if (!fee) {
     return pp::Error("Cannot work out the fee: " + fee.error().message);
   }
@@ -87,8 +87,8 @@ pp::Roe<op::Operation> withFee(const ChainInfo &chain, pp::Roe<op::Operation> bu
   return built;
 }
 
-pp::Roe<void> checkNative(const pp::UserAccount &state, uint64_t needed, const std::string &what) {
-  const int64_t native = balanceOf(state, pp::AccountIds::ID_GENESIS);
+pp::Roe<void> checkNative(const pp::ledger::UserAccount &state, uint64_t needed, const std::string &what) {
+  const int64_t native = balanceOf(state, pp::ledger::AccountIds::ID_GENESIS);
   if (native < 0 || static_cast<uint64_t>(native) < needed) {
     return pp::Error("The account holds " + grouped(native < 0 ? 0 : static_cast<uint64_t>(native)) +
                      " of the native token: not enough for " + what + " (" + grouped(needed) + ")");
@@ -96,14 +96,14 @@ pp::Roe<void> checkNative(const pp::UserAccount &state, uint64_t needed, const s
   return {};
 }
 
-TokenActivity describe(uint64_t account, const pp::Ledger::Record &record) {
+TokenActivity describe(uint64_t account, const pp::ledger::Ledger::Record &record) {
   auto typed = record.decode();
   if (!typed) {
     return {"A transaction of type " + std::to_string(record.type), ""};
   }
   const auto &tx = typed.value();
-  if (const auto *t = std::get_if<pp::Ledger::TxDefault>(&tx)) {
-    const std::string token = t->tokenId == pp::AccountIds::ID_GENESIS ? ""
+  if (const auto *t = std::get_if<pp::ledger::Ledger::TxDefault>(&tx)) {
+    const std::string token = t->tokenId == pp::ledger::AccountIds::ID_GENESIS ? ""
                               : t->tokenId == account                ? " of its token"
                                                                      : " of token " + grouped(t->tokenId);
     std::string what;
@@ -118,21 +118,21 @@ TokenActivity describe(uint64_t account, const pp::Ledger::Record &record) {
     }
     return {what, t->fromWalletId == account ? grouped(t->fee) : ""};
   }
-  if (const auto *t = std::get_if<pp::Ledger::TxNewUser>(&tx)) {
+  if (const auto *t = std::get_if<pp::ledger::Ledger::TxNewUser>(&tx)) {
     return {t->toWalletId == account ? "Created by " + accountName(t->fromWalletId)
                                      : "Created " + accountName(t->toWalletId),
             t->fromWalletId == account ? grouped(t->fee) : ""};
   }
-  if (const auto *t = std::get_if<pp::Ledger::TxUserUpdate>(&tx)) {
+  if (const auto *t = std::get_if<pp::ledger::Ledger::TxUserUpdate>(&tx)) {
     return {"Updated: its keys or its recovery", grouped(t->fee)};
   }
-  if (const auto *t = std::get_if<pp::Ledger::TxAccountRecovery>(&tx)) {
+  if (const auto *t = std::get_if<pp::ledger::Ledger::TxAccountRecovery>(&tx)) {
     return {"Its recovery set announced new keys", grouped(t->fee)};
   }
-  if (const auto *t = std::get_if<pp::Ledger::TxRenewal>(&tx)) {
+  if (const auto *t = std::get_if<pp::ledger::Ledger::TxRenewal>(&tx)) {
     return {"Renewed", grouped(t->fee)};
   }
-  if (std::holds_alternative<pp::Ledger::TxEndUser>(tx)) {
+  if (std::holds_alternative<pp::ledger::Ledger::TxEndUser>(tx)) {
     return {"Ended: it could not pay its renewal", ""};
   }
   return {"A transaction of type " + std::to_string(record.type), ""};
@@ -140,28 +140,28 @@ TokenActivity describe(uint64_t account, const pp::Ledger::Record &record) {
 
 } // namespace
 
-pp::Roe<uint64_t> renewalFee(const ChainInfo &chain, uint64_t account, const pp::UserAccount &state) {
-  pp::Ledger::TxRenewal probe;
+pp::Roe<uint64_t> renewalFee(const ChainInfo &chain, uint64_t account, const pp::ledger::UserAccount &state) {
+  pp::ledger::Ledger::TxRenewal probe;
   probe.walletId = account;
   probe.meta = state.ltsToString();
-  auto fee = pp::minimumFeeFor(chain.meta.config, pp::Ledger::TypedTx(probe));
+  auto fee = pp::ledger::minimumFeeFor(chain.meta.config, pp::ledger::Ledger::TypedTx(probe));
   if (!fee) {
     return pp::Error("Cannot work out the renewal fee: " + fee.error().message);
   }
   return fee.value();
 }
 
-pp::Roe<TokenOverview> tokenOverview(const ChainInfo &chain, uint64_t account, const pp::UserAccount &state,
-                                     const std::vector<pp::Ledger::Record> &transactions) {
+pp::Roe<TokenOverview> tokenOverview(const ChainInfo &chain, uint64_t account, const pp::ledger::UserAccount &state,
+                                     const std::vector<pp::ledger::Ledger::Record> &transactions) {
   if (!isIssuedId(account)) {
     return pp::Error("Account " + grouped(account) + " is not an issued account: tokens are issued by accounts " +
-                     grouped(pp::AccountIds::ID_FIRST_ISSUED) + " to " + grouped(pp::AccountIds::ID_FIRST_USER - 1));
+                     grouped(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " + grouped(pp::ledger::AccountIds::ID_FIRST_USER - 1));
   }
   TokenOverview overview;
   overview.account = account;
   const int64_t own = balanceOf(state, account);
   overview.supply = own < 0 ? static_cast<uint64_t>(-(own + 1)) + 1 : 0;
-  overview.native = balanceOf(state, pp::AccountIds::ID_GENESIS);
+  overview.native = balanceOf(state, pp::ledger::AccountIds::ID_GENESIS);
   auto fee = renewalFee(chain, account, state);
   if (!fee) {
     return fee.error();
@@ -176,7 +176,7 @@ pp::Roe<TokenOverview> tokenOverview(const ChainInfo &chain, uint64_t account, c
   overview.recovery = state.wallet.recovery;
   overview.domain = state.wallet.domain;
   for (const auto &[token, balance] : state.wallet.mBalances) {
-    if (token != account && token != pp::AccountIds::ID_GENESIS && balance != 0) {
+    if (token != account && token != pp::ledger::AccountIds::ID_GENESIS && balance != 0) {
       overview.otherTokens.emplace_back(token, balance);
     }
   }
@@ -189,7 +189,7 @@ pp::Roe<TokenOverview> tokenOverview(const ChainInfo &chain, uint64_t account, c
   return overview;
 }
 
-pp::Roe<op::Operation> makeIssue(const ChainInfo &chain, const op::SignerSet &issuer, const pp::UserAccount &state,
+pp::Roe<op::Operation> makeIssue(const ChainInfo &chain, const op::SignerSet &issuer, const pp::ledger::UserAccount &state,
                                  uint64_t to, uint64_t amount, uint64_t fee, const Making &making) {
   if (auto ok = checkMaking(chain, issuer, making); !ok) {
     return ok.error();
@@ -219,7 +219,7 @@ pp::Roe<op::Operation> makeIssue(const ChainInfo &chain, const op::SignerSet &is
   return withFee(chain, op::transfer(commonFor(chain, issuer, making), to, amount, fee, account), fee);
 }
 
-pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &from, const pp::UserAccount &state,
+pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &from, const pp::ledger::UserAccount &state,
                                 uint64_t to, uint64_t token, uint64_t amount, uint64_t fee, const Making &making) {
   if (auto ok = checkMaking(chain, from, making); !ok) {
     return ok.error();
@@ -237,7 +237,7 @@ pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &fro
   if (amount == 0) {
     return pp::Error("Send more than 0");
   }
-  if (token == pp::AccountIds::ID_GENESIS) {
+  if (token == pp::ledger::AccountIds::ID_GENESIS) {
     if (amount > std::numeric_limits<uint64_t>::max() - fee) {
       return pp::Error("That is more than the chain can count");
     }
@@ -257,7 +257,7 @@ pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &fro
   return withFee(chain, op::transfer(commonFor(chain, from, making), to, amount, fee, token), fee);
 }
 
-pp::Roe<uint64_t> keyReplacementFee(const ChainInfo &chain, const op::SignerSet &current, const pp::UserAccount &state,
+pp::Roe<uint64_t> keyReplacementFee(const ChainInfo &chain, const op::SignerSet &current, const pp::ledger::UserAccount &state,
                                     const std::vector<std::string> &keys, uint32_t minSignatures) {
   auto probe = op::replaceKeys(commonFor(chain, current, {0, 3600, ""}), state, keys, minSignatures, 0);
   if (!probe) {
@@ -267,12 +267,12 @@ pp::Roe<uint64_t> keyReplacementFee(const ChainInfo &chain, const op::SignerSet 
 }
 
 pp::Roe<op::Operation> makeKeyReplacement(const ChainInfo &chain, const op::SignerSet &current,
-                                          const pp::UserAccount &state, const std::vector<std::string> &keys,
+                                          const pp::ledger::UserAccount &state, const std::vector<std::string> &keys,
                                           uint32_t minSignatures, uint64_t fee, const Making &making) {
   if (auto ok = checkMaking(chain, current, making); !ok) {
     return ok.error();
   }
-  if (*current.account < pp::AccountIds::ID_FIRST_ISSUED) {
+  if (*current.account < pp::ledger::AccountIds::ID_FIRST_ISSUED) {
     return pp::Error("A system account's keys are not replaced this way");
   }
   if (auto ok = checkNotFrozen(state); !ok) {
@@ -301,7 +301,7 @@ namespace {
 
 /** `make(fee)` built with the least fee it needs, within the account's native balance. */
 template <typename Make>
-pp::Roe<op::Operation> withLeastFee(const ChainInfo &chain, const pp::UserAccount &state, Make make) {
+pp::Roe<op::Operation> withLeastFee(const ChainInfo &chain, const pp::ledger::UserAccount &state, Make make) {
   auto probe = make(0);
   if (!probe) {
     return probe;
@@ -317,14 +317,14 @@ pp::Roe<op::Operation> withLeastFee(const ChainInfo &chain, const pp::UserAccoun
 }
 
 pp::Roe<void> checkRecoverable(uint64_t account) {
-  if (account < pp::AccountIds::ID_FIRST_ISSUED) {
+  if (account < pp::ledger::AccountIds::ID_FIRST_ISSUED) {
     return pp::Error("A system account's recovery is the genesis recovery set's");
   }
   return {};
 }
 
 /** A recovery key is none of the account's own: lost with them, it would recover nothing. */
-pp::Roe<void> checkNotOwnKeys(const pp::UserAccount &state, const std::vector<std::string> &keys) {
+pp::Roe<void> checkNotOwnKeys(const pp::ledger::UserAccount &state, const std::vector<std::string> &keys) {
   for (const auto &key : keys) {
     if (std::find(state.wallet.publicKeys.begin(), state.wallet.publicKeys.end(), key) !=
         state.wallet.publicKeys.end()) {
@@ -336,10 +336,10 @@ pp::Roe<void> checkNotOwnKeys(const pp::UserAccount &state, const std::vector<st
 }
 
 /** The recovery set's signers for `account`, checked for making. */
-pp::Roe<op::SignerSet> setSigners(const ChainInfo &chain, uint64_t account, const pp::UserAccount &state,
+pp::Roe<op::SignerSet> setSigners(const ChainInfo &chain, uint64_t account, const pp::ledger::UserAccount &state,
                                   const Making &making);
 
-pp::Roe<op::SignerSet> setSigners(const ChainInfo &chain, uint64_t account, const pp::UserAccount &state,
+pp::Roe<op::SignerSet> setSigners(const ChainInfo &chain, uint64_t account, const pp::ledger::UserAccount &state,
                                   const Making &making) {
   if (auto ok = checkRecoverable(account); !ok) {
     return ok.error();
@@ -356,7 +356,7 @@ pp::Roe<op::SignerSet> setSigners(const ChainInfo &chain, uint64_t account, cons
 
 } // namespace
 
-pp::Roe<void> checkNotFrozen(const pp::UserAccount &state) {
+pp::Roe<void> checkNotFrozen(const pp::ledger::UserAccount &state) {
   if (state.wallet.recovery.pending) {
     return pp::Error("The account is frozen: its recovery set announced new keys, taking over at epoch " +
                      grouped(state.wallet.recovery.applyEpoch) + "; only that set can withdraw it");
@@ -383,7 +383,7 @@ pp::Roe<uint64_t> delaySecondsFor(const ChainInfo &chain, uint64_t days) {
     return pp::Error("The delay: between 1 and 3,650 days");
   }
   const uint64_t seconds = days * 86400;
-  const uint64_t least = pp::chain_tx::minRecoveryDelaySeconds(chain.meta.config);
+  const uint64_t least = pp::ledger::chain_tx::minRecoveryDelaySeconds(chain.meta.config);
   if (seconds < least) {
     return pp::Error("The chain's least delay is half an epoch: " + grouped(least) + " seconds");
   }
@@ -391,7 +391,7 @@ pp::Roe<uint64_t> delaySecondsFor(const ChainInfo &chain, uint64_t days) {
 }
 
 pp::Roe<op::Operation> makeRecoverySet(const ChainInfo &chain, const op::SignerSet &current,
-                                       const pp::UserAccount &state, const std::vector<std::string> &keys,
+                                       const pp::ledger::UserAccount &state, const std::vector<std::string> &keys,
                                        uint32_t minSignatures, uint64_t delaySeconds, const Making &making) {
   if (auto ok = checkMaking(chain, current, making); !ok) {
     return ok.error();
@@ -416,7 +416,7 @@ pp::Roe<op::Operation> makeRecoverySet(const ChainInfo &chain, const op::SignerS
   });
 }
 
-pp::Roe<op::SignerSet> recoverySignersOf(uint64_t account, const pp::UserAccount &state) {
+pp::Roe<op::SignerSet> recoverySignersOf(uint64_t account, const pp::ledger::UserAccount &state) {
   const auto &recovery = state.wallet.recovery;
   if (!recovery.hasSet()) {
     return pp::Error("Account " + grouped(account) + " has no recovery set");
@@ -428,7 +428,7 @@ pp::Roe<op::SignerSet> recoverySignersOf(uint64_t account, const pp::UserAccount
   return signers;
 }
 
-pp::Roe<op::Operation> makeRecoveryAnnouncement(const ChainInfo &chain, uint64_t account, const pp::UserAccount &state,
+pp::Roe<op::Operation> makeRecoveryAnnouncement(const ChainInfo &chain, uint64_t account, const pp::ledger::UserAccount &state,
                                                 const std::vector<std::string> &keys, uint32_t minSignatures,
                                                 const Making &making) {
   auto signers = setSigners(chain, account, state, making);
@@ -447,7 +447,7 @@ pp::Roe<op::Operation> makeRecoveryAnnouncement(const ChainInfo &chain, uint64_t
   });
 }
 
-pp::Roe<op::Operation> makeRecoveryWithdrawal(const ChainInfo &chain, uint64_t account, const pp::UserAccount &state,
+pp::Roe<op::Operation> makeRecoveryWithdrawal(const ChainInfo &chain, uint64_t account, const pp::ledger::UserAccount &state,
                                               const Making &making) {
   auto signers = setSigners(chain, account, state, making);
   if (!signers) {
@@ -461,7 +461,7 @@ pp::Roe<op::Operation> makeRecoveryWithdrawal(const ChainInfo &chain, uint64_t a
   });
 }
 
-pp::Roe<op::Operation> makeRecoveryChange(const ChainInfo &chain, uint64_t account, const pp::UserAccount &state,
+pp::Roe<op::Operation> makeRecoveryChange(const ChainInfo &chain, uint64_t account, const pp::ledger::UserAccount &state,
                                           const std::vector<std::string> &keys, uint32_t minSignatures,
                                           uint64_t delaySeconds, const Making &making) {
   auto signers = setSigners(chain, account, state, making);

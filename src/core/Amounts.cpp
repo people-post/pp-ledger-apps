@@ -77,6 +77,6 @@ pp::Roe<uint64_t> parseAmount(const std::string &text) {
   return value;
 }
 
-std::string formatAmount(uint64_t amount) { return pp::operation::groupDigits(amount); }
+std::string formatAmount(uint64_t amount) { return pp::ledger::operation::groupDigits(amount); }
 
 } // namespace apps

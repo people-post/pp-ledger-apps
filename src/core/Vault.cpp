@@ -1,7 +1,7 @@
 #include "core/Vault.h"
 
 #include "core/AtomicFile.h"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
 
 #include <sodium.h>
@@ -164,7 +164,7 @@ bool validName(const std::string &name) {
          std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '.'; });
 }
 
-std::string idOf(const std::string &publicKey) { return pp::utl::hexEncode(pp::utl::sha256Raw(publicKey)).substr(0, 16); }
+std::string idOf(const std::string &publicKey) { return pp::ledger::utl::hexEncode(pp::ledger::utl::sha256Raw(publicKey)).substr(0, 16); }
 
 int64_t now() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -175,8 +175,8 @@ Object keyRecord(const KeyInfo &info, const std::string &privateKey) {
   record.set("label", info.label);
   record.set("role", roleName(info.role));
   record.set("createdAt", static_cast<int64_t>(info.createdAt));
-  record.set("publicKey", pp::utl::hexEncode(info.publicKey));
-  record.set("privateKey", pp::utl::hexEncode(privateKey));
+  record.set("publicKey", pp::ledger::utl::hexEncode(info.publicKey));
+  record.set("privateKey", pp::ledger::utl::hexEncode(privateKey));
   return record;
 }
 
@@ -185,10 +185,10 @@ pp::Roe<std::pair<KeyInfo, std::string>> fromKeyRecord(const Object &record) {
   info.label = record.getString("label").value_or("");
   const auto role = roleFromName(record.getString("role").value_or(""));
   info.createdAt = record.getOrDefault("createdAt", int64_t{0});
-  info.publicKey = pp::utl::hexDecode(record.getString("publicKey").value_or(""));
-  std::string privateKey = pp::utl::hexDecode(record.getString("privateKey").value_or(""));
-  if (!role || info.publicKey.size() != pp::utl::kMlDsaPublicKeyBytes ||
-      privateKey.size() != pp::utl::kMlDsaPrivateKeyBytes) {
+  info.publicKey = pp::ledger::utl::hexDecode(record.getString("publicKey").value_or(""));
+  std::string privateKey = pp::ledger::utl::hexDecode(record.getString("privateKey").value_or(""));
+  if (!role || info.publicKey.size() != pp::ledger::utl::kMlDsaPublicKeyBytes ||
+      privateKey.size() != pp::ledger::utl::kMlDsaPrivateKeyBytes) {
     wipe(privateKey);
     return pp::Error("A key record is damaged");
   }
@@ -200,8 +200,8 @@ pp::Roe<std::pair<KeyInfo, std::string>> fromKeyRecord(const Object &record) {
 /** `privateKey` and `publicKey` are one ML-DSA-65 pair. */
 bool isPair(const std::string &privateKey, const std::string &publicKey) {
   static const std::string probe = "pp-ledger-apps/key-pair-probe/v1";
-  auto signature = pp::utl::mlDsaSign(privateKey, probe);
-  return signature && pp::utl::mlDsaVerify(publicKey, probe, signature.value());
+  auto signature = pp::ledger::utl::mlDsaSign(privateKey, probe);
+  return signature && pp::ledger::utl::mlDsaVerify(publicKey, probe, signature.value());
 }
 
 } // namespace
@@ -339,7 +339,7 @@ pp::Roe<KeyInfo> Vault::generateKey(const std::string &label, Role role) {
   if (auto ok = requireUnlocked(); !ok) {
     return ok.error();
   }
-  auto pair = pp::utl::mlDsaGenerate();
+  auto pair = pp::ledger::utl::mlDsaGenerate();
   if (!pair) {
     return pp::Error("Cannot make a key: " + pair.error().message);
   }
@@ -362,7 +362,7 @@ pp::Roe<KeyInfo> Vault::importKey(const std::string &label, Role role, const std
   if (auto ok = requireUnlocked(); !ok) {
     return ok.error();
   }
-  if (privateKey.size() != pp::utl::kMlDsaPrivateKeyBytes || publicKey.size() != pp::utl::kMlDsaPublicKeyBytes ||
+  if (privateKey.size() != pp::ledger::utl::kMlDsaPrivateKeyBytes || publicKey.size() != pp::ledger::utl::kMlDsaPublicKeyBytes ||
       !isPair(privateKey, publicKey)) {
     return pp::Error("Not an ML-DSA-65 key pair");
   }
@@ -429,7 +429,7 @@ pp::Roe<void> Vault::withPrivateKey(const std::string &id,
 pp::Roe<std::string> Vault::sign(const std::string &id, const std::string &message) const {
   std::string signature;
   auto used = withPrivateKey(id, [&](const std::string &privateKey) -> pp::Roe<void> {
-    auto signed_ = pp::utl::mlDsaSign(privateKey, message);
+    auto signed_ = pp::ledger::utl::mlDsaSign(privateKey, message);
     if (!signed_) {
       return signed_.error();
     }
@@ -512,7 +512,7 @@ pp::Roe<void> Vault::exportBackup(const std::string &path, std::string_view back
       if (!content) {
         return content.error();
       }
-      files.set(name, pp::utl::hexEncode(content.value()));
+      files.set(name, pp::ledger::utl::hexEncode(content.value()));
     }
   }
   Object backup;
@@ -573,7 +573,7 @@ pp::Roe<std::vector<KeyInfo>> Vault::importBackup(const std::string &path, std::
       }
       auto current = readFile(name);
       if (current && current.value().empty()) {
-        if (auto written = writeFile(name, pp::utl::hexDecode(*hex)); !written) {
+        if (auto written = writeFile(name, pp::ledger::utl::hexDecode(*hex)); !written) {
           return written.error();
         }
       }

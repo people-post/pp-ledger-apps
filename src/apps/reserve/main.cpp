@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
   ReviewScreen review(session);
   KeysScreen keys(session);
   NetworkScreen network(online);
-  TransferScreen transfer(online, pp::AccountIds::ID_RESERVE, "reserve", [&](const std::string &path) {
+  TransferScreen transfer(online, pp::ledger::AccountIds::ID_RESERVE, "reserve", [&](const std::string &path) {
     review.open(path);
     session.navigate("review");
   });

@@ -146,7 +146,7 @@ protected:
   /** Bind what every action shows: from, lines, signers, can_send, has_pending, error, notice, busy. */
   void bindAction(ui::DataModelConstructor &model);
   /** Show `operation` for the person to send or save. */
-  void present(pp::operation::Operation operation);
+  void present(pp::ledger::operation::Operation operation);
   void clearPending();
   void say(const std::string &error, const std::string &notice = "");
   /** After it is in a block: read the account again, proven. */
@@ -174,7 +174,7 @@ private:
   void cancel(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
 
   std::function<void(const std::string &)> made_;
-  std::optional<pp::operation::Operation> pending_;
+  std::optional<pp::ledger::operation::Operation> pending_;
 };
 
 class WalletSendScreen : public WalletAction {
@@ -252,14 +252,14 @@ private:
    * Prove account `id` and read its whole state and the chain, then `then` (on the UI thread) with them;
    * or say why not.
    */
-  void withProven(uint64_t id, std::function<void(const net::VerifiedAccount &, const pp::UserAccount &,
+  void withProven(uint64_t id, std::function<void(const net::VerifiedAccount &, const pp::ledger::UserAccount &,
                                                   const net::ChainInfo &)> then);
   /**
    * The recovery set's act on account `target_`: `build` from its proven state, shown for the set's
    * holders to sign.
    */
   void bySet(const std::string &making,
-             std::function<pp::Roe<pp::operation::Operation>(uint64_t, const pp::UserAccount &, const net::ChainInfo &)>
+             std::function<pp::Roe<pp::ledger::operation::Operation>(uint64_t, const pp::ledger::UserAccount &, const net::ChainInfo &)>
                  build,
              std::function<std::string(const net::VerifiedAccount &, const net::ChainInfo &)> notice);
   /** A key card's key into `into`. */

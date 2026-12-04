@@ -2,7 +2,7 @@
 
 #include "ui/UiApp.h"
 
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 
 #include <algorithm>
 #include <chrono>
@@ -11,7 +11,7 @@
 
 namespace apps::ui_host {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -144,7 +144,7 @@ void ReviewScreen::show() {
     }
   }
   expired_ = expired(summary, now());
-  deadline_ = summary.validUntil != 0 ? "Sign by " + pp::utl::formatTimestampLocal(summary.validUntil)
+  deadline_ = summary.validUntil != 0 ? "Sign by " + pp::ledger::utl::formatTimestampLocal(summary.validUntil)
               : !starts.empty()       ? starts
                                       : "No deadline";
   const auto check = op::check(operation);

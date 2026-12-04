@@ -4,8 +4,8 @@
 #include "core/AddressBook.h"
 #include "core/Amounts.h"
 #include "core/Operations.h"
-#include "ledger/lib/common/BinaryPack.hpp"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 #include "ledger/client/AccountIds.h"
 
 #include <algorithm>
@@ -15,7 +15,7 @@
 
 namespace apps::online {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -58,18 +58,18 @@ void MintScreen::willShow() {
         }
         const uint64_t most = chain.value().meta.config.maxIssuancePerEpoch;
         *cap = most == 0 ? "nothing (the cap is 0: raise it under Config first)" : formatAmount(most);
-        if (auto account = link.account(pp::AccountIds::ID_RESERVE)) {
+        if (auto account = link.account(pp::ledger::AccountIds::ID_RESERVE)) {
           const auto &balances = account.value().wallet.mBalances;
-          const auto native = balances.find(pp::AccountIds::ID_GENESIS);
+          const auto native = balances.find(pp::ledger::AccountIds::ID_GENESIS);
           *reserve = formatAmount(native == balances.end() || native->second < 0 ? 0
                                                                                  : static_cast<uint64_t>(native->second));
         }
-        pp::Ledger::TxDefault probe;
-        probe.fromWalletId = pp::AccountIds::ID_GENESIS;
-        probe.toWalletId = pp::AccountIds::ID_RESERVE;
-        pp::Ledger::Record record;
-        record.type = pp::Ledger::T_DEFAULT;
-        record.data = pp::utl::binaryPack(probe);
+        pp::ledger::Ledger::TxDefault probe;
+        probe.fromWalletId = pp::ledger::AccountIds::ID_GENESIS;
+        probe.toWalletId = pp::ledger::AccountIds::ID_RESERVE;
+        pp::ledger::Ledger::Record record;
+        record.type = pp::ledger::Ledger::T_DEFAULT;
+        record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = link.minimumFee(record)) {
           *fee = formatAmount(least.value());
         }
@@ -162,7 +162,7 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
   }
   make(
       [values](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
-        pp::BlockChainConfig next = chain.meta.config;
+        pp::ledger::BlockChainConfig next = chain.meta.config;
         for (const auto &[name, value] : values) {
           for (const auto &field : net::configFields()) {
             if (field.name == name) {
@@ -193,7 +193,7 @@ void AdminKeysScreen::bind(ui::DataModelConstructor &model) {
 
 void AdminKeysScreen::willShow() {
   say("", "Reading the admin set in force…");
-  auto admins = std::make_shared<pp::Wallet>();
+  auto admins = std::make_shared<pp::ledger::Wallet>();
   online_.withChain(
       [admins](net::ChainLink &link) -> std::string {
         auto chain = link.info();
@@ -240,7 +240,7 @@ void AdminKeysScreen::willShow() {
 }
 
 void AdminKeysScreen::makeRotation(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  pp::Wallet next;
+  pp::ledger::Wallet next;
   for (size_t i = 0; i < candidates_.size(); ++i) {
     if (candidates_[i].chosen) {
       next.publicKeys.push_back(candidateKeys_[i]);
@@ -279,7 +279,7 @@ void BeaconScreen::clearForm() {
 
 void BeaconScreen::willShow() {
   say("");
-  auto authority = std::make_shared<pp::ChainAuthority>();
+  auto authority = std::make_shared<pp::ledger::ChainAuthority>();
   online_.withChain(
       [authority](net::ChainLink &link) -> std::string {
         auto chain = link.info();

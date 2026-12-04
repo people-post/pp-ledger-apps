@@ -11,7 +11,7 @@ std::string ChosenKeys::add(const std::string &name, const std::string &publicKe
   if (std::find(keys.begin(), keys.end(), publicKey) != keys.end()) {
     return "That key is chosen already.";
   }
-  rows.push_back({name, pp::operation::fingerprint(publicKey)});
+  rows.push_back({name, pp::ledger::operation::fingerprint(publicKey)});
   keys.push_back(publicKey);
   return "";
 }
@@ -42,7 +42,7 @@ std::string aboutTime(uint64_t seconds) {
 std::string fingerprintsText(const std::vector<std::string> &keys) {
   std::string fingerprints;
   for (const auto &key : keys) {
-    fingerprints += (fingerprints.empty() ? "" : ", ") + pp::operation::fingerprint(key);
+    fingerprints += (fingerprints.empty() ? "" : ", ") + pp::ledger::operation::fingerprint(key);
   }
   return fingerprints;
 }
@@ -51,7 +51,7 @@ std::string keysText(const std::vector<std::string> &keys, uint32_t minSignature
   return std::to_string(minSignatures) + " of " + std::to_string(keys.size()) + " (" + fingerprintsText(keys) + ")";
 }
 
-std::string recoveryText(const pp::AccountRecovery &r) {
+std::string recoveryText(const pp::ledger::AccountRecovery &r) {
   if (!r.hasSet()) {
     return "";
   }
@@ -59,7 +59,7 @@ std::string recoveryText(const pp::AccountRecovery &r) {
          " recovery keys; new keys wait " + aboutTime(r.delaySeconds) + " at least, to an epoch start";
 }
 
-std::string announcedText(const pp::AccountRecovery &r, uint64_t tipEpoch, uint64_t epochSeconds,
+std::string announcedText(const pp::ledger::AccountRecovery &r, uint64_t tipEpoch, uint64_t epochSeconds,
                           const std::string &advice) {
   if (!r.pending) {
     return "";

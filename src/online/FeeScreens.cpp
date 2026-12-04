@@ -4,8 +4,8 @@
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/BinaryPack.hpp"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 
 #include <ctime>
 #include <filesystem>
@@ -16,7 +16,7 @@
 
 namespace apps::online {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -135,12 +135,12 @@ void RoundsScreen::willShow() {
   auto balance = std::make_shared<std::string>();
   online_.withChain(
       [balance](net::ChainLink &link) -> std::string {
-        auto fee = link.account(pp::AccountIds::ID_FEE);
+        auto fee = link.account(pp::ledger::AccountIds::ID_FEE);
         if (!fee) {
           return fee.error().message;
         }
         const auto &balances = fee.value().wallet.mBalances;
-        const auto native = balances.find(pp::AccountIds::ID_GENESIS);
+        const auto native = balances.find(pp::ledger::AccountIds::ID_GENESIS);
         *balance = formatAmount(native == balances.end() || native->second < 0 ? 0
                                                                                : static_cast<uint64_t>(native->second));
         return "";
@@ -767,16 +767,16 @@ void PayoutsScreen::makePayouts(ui::DataModelHandle, ui::Event &, const ui::Vari
   make(
       [round](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
               const std::string &notes) -> pp::Roe<op::Operation> {
-        auto signers = link.signersOf(pp::AccountIds::ID_FEE);
+        auto signers = link.signersOf(pp::ledger::AccountIds::ID_FEE);
         if (!signers) {
           return signers.error();
         }
-        auto fee = link.account(pp::AccountIds::ID_FEE);
+        auto fee = link.account(pp::ledger::AccountIds::ID_FEE);
         if (!fee) {
           return fee.error();
         }
         const auto &balances = fee.value().wallet.mBalances;
-        const auto native = balances.find(pp::AccountIds::ID_GENESIS);
+        const auto native = balances.find(pp::ledger::AccountIds::ID_GENESIS);
         const uint64_t balance =
             native == balances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second);
         return net::makePayouts(chain, signers.value(), balance, round, {nowSeconds(), validFor, notes});
@@ -813,15 +813,15 @@ void compareWithRounds(Online &online, FeeDesk &desk, const op::Operation &opera
     online.compare(operation, std::move(done));
     return;
   }
-  std::vector<pp::Ledger::TxDefault> transfers;
+  std::vector<pp::ledger::Ledger::TxDefault> transfers;
   for (const auto *record : [&] {
-         std::vector<const pp::Ledger::Record *> all{&operation.record};
+         std::vector<const pp::ledger::Ledger::Record *> all{&operation.record};
          for (const auto &more : operation.moreRecords) {
            all.push_back(&more);
          }
          return all;
        }()) {
-    auto tx = pp::utl::binaryUnpack<pp::Ledger::TxDefault>(record->data);
+    auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(record->data);
     if (!tx) {
       done({{"Cannot compare", "a transfer does not decode"}});
       return;
@@ -829,7 +829,7 @@ void compareWithRounds(Online &online, FeeDesk &desk, const op::Operation &opera
     transfers.push_back(tx.value());
   }
   const auto mark = fees::parseRoundMeta(transfers.front().meta);
-  if (transfers.front().fromWalletId != pp::AccountIds::ID_FEE || !mark) {
+  if (transfers.front().fromWalletId != pp::ledger::AccountIds::ID_FEE || !mark) {
     online.compare(operation, std::move(done));
     return;
   }

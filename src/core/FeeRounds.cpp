@@ -2,7 +2,7 @@
 
 #include "core/MulDiv.h"
 
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
 
 #include <algorithm>
@@ -347,7 +347,7 @@ pp::Roe<void> check(const Rules &rules) {
 }
 
 std::string rulesHash(const Rules &rules) {
-  return pp::utl::hexEncode(pp::utl::sha256Raw(pp::common::io::objectToJsonString(*rulesObject(rules))));
+  return pp::ledger::utl::hexEncode(pp::ledger::utl::sha256Raw(pp::common::io::objectToJsonString(*rulesObject(rules))));
 }
 
 std::vector<std::string> shareTitles() {
@@ -439,7 +439,7 @@ std::string roundDigest(const Report &report, const Rules &rules, const Table &t
   root.set("report", *reportObject(report));
   root.set("rules", *rulesObject(rules));
   root.set("table", *tableObject(table));
-  return pp::utl::hexEncode(pp::utl::sha256Raw(pp::common::io::objectToJsonString(root)));
+  return pp::ledger::utl::hexEncode(pp::ledger::utl::sha256Raw(pp::common::io::objectToJsonString(root)));
 }
 
 std::string roundMeta(const Round &round) {

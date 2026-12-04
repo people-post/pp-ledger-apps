@@ -3,8 +3,8 @@
 // reads pp-specs' frozen vectors (relay_certificate_vectors.json) with the verdict and outcome each case names, as
 // pp-browser, pp-node and the relay read them.
 
-#include "foundation/crypto/RelayId.h"
-#include "lib/net/certificate/RelayCertificate.h"
+#include "core/crypto/RelayId.h"
+#include "core/net/certificate/RelayCertificate.h"
 
 #include <common/Value.h>
 #include <common/ValueJson.h>
@@ -45,24 +45,24 @@ std::map<std::string, const Object*> ByName(const Array& cases) {
 }
 
 /** The verdict, and what a client does with the certificate asked at `asked_origin`, holding `held_b64`. */
-std::pair<std::string, std::string> Read(const std::string& certificate_b64, const pbr::RelayId& pinned,
+std::pair<std::string, std::string> Read(const std::string& certificate_b64, const pp::core::RelayId& pinned,
                                          const std::string& asked_origin, const std::string& held_b64) {
-  const pbr::RelayCertificateCheck check = pbr::ReceiveRelayCertificateB64(certificate_b64, pinned, kNowMs);
-  const std::string verdict(pbr::RelayCertificateVerdictName(check.verdict));
+  const pp::core::RelayCertificateCheck check = pp::core::ReceiveRelayCertificateB64(certificate_b64, pinned, kNowMs);
+  const std::string verdict(pp::core::RelayCertificateVerdictName(check.verdict));
   if (!check.accepted()) {
     return {verdict, "refused"};
   }
   if (!check.certificate->Lists(asked_origin)) {
     return {verdict, "origin_not_listed"};
   }
-  std::optional<pbr::RelayCertificate> held;
+  std::optional<pp::core::RelayCertificate> held;
   if (!held_b64.empty()) {
-    pbr::RelayCertificateCheck held_check = pbr::ReceiveRelayCertificateB64(held_b64, pinned, kNowMs);
+    pp::core::RelayCertificateCheck held_check = pp::core::ReceiveRelayCertificateB64(held_b64, pinned, kNowMs);
     EXPECT_TRUE(held_check.accepted()) << held_check.detail;
     held = std::move(held_check.certificate);
   }
-  return {verdict, std::string(pbr::RelayCertificateOfferName(
-                       pbr::CompareRelayCertificates(held ? &*held : nullptr, *check.certificate)))};
+  return {verdict, std::string(pp::core::RelayCertificateOfferName(
+                       pp::core::CompareRelayCertificates(held ? &*held : nullptr, *check.certificate)))};
 }
 
 TEST(OperatorRelayCertificateVectorsTest, EveryCaseReadsAsItSays) {
@@ -73,8 +73,8 @@ TEST(OperatorRelayCertificateVectorsTest, EveryCaseReadsAsItSays) {
   const auto by_name = ByName(*cases);
   int accepted = 0;
   for (const auto& [name, row] : by_name) {
-    const pbr::RelayId pinned =
-        pbr::RelayId::Parse(row->getString("pinned_relay_id").value_or("")).value_or(pbr::RelayId{});
+    const pp::core::RelayId pinned =
+        pp::core::RelayId::Parse(row->getString("pinned_relay_id").value_or("")).value_or(pp::core::RelayId{});
     std::string held_b64;
     if (const auto held = row->getString("held")) {
       ASSERT_TRUE(by_name.contains(*held)) << name;

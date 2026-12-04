@@ -2,21 +2,21 @@
 #include "net/WalletChain.h"
 
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/BinaryPack.hpp"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
 #include <map>
 
 using namespace apps;
 using namespace apps::net;
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
-constexpr uint64_t kMine = pp::AccountIds::ID_FIRST_USER + 7;
-constexpr uint64_t kSafe = pp::AccountIds::ID_FIRST_USER + 8;
-constexpr uint64_t kToken = pp::AccountIds::ID_FIRST_ISSUED + 3;
+constexpr uint64_t kMine = pp::ledger::AccountIds::ID_FIRST_USER + 7;
+constexpr uint64_t kSafe = pp::ledger::AccountIds::ID_FIRST_USER + 8;
+constexpr uint64_t kToken = pp::ledger::AccountIds::ID_FIRST_ISSUED + 3;
 
 ChainInfo chain() {
   ChainInfo info;
@@ -33,14 +33,14 @@ VerifiedAccount proven(std::map<uint64_t, int64_t> balances) {
   VerifiedAccount a;
   a.id = kMine;
   a.exists = true;
-  a.wallet.publicKeys = {pp::utl::mlDsaGenerate().value().publicKey, pp::utl::mlDsaGenerate().value().publicKey};
+  a.wallet.publicKeys = {pp::ledger::utl::mlDsaGenerate().value().publicKey, pp::ledger::utl::mlDsaGenerate().value().publicKey};
   a.wallet.minSignatures = 2;
   a.wallet.mBalances = std::move(balances);
   return a;
 }
 
-pp::UserAccount stateOf(const VerifiedAccount &a) {
-  pp::UserAccount state;
+pp::ledger::UserAccount stateOf(const VerifiedAccount &a) {
+  pp::ledger::UserAccount state;
   state.wallet = a.wallet;
   return state;
 }
@@ -63,7 +63,7 @@ TEST(WalletChainTest, MovingEverythingTakesEachTokenAndTheNativeLessFees) {
   auto single = makeMoveAll(chain(), signersOf(native), stateOf(native), kSafe, making());
   ASSERT_TRUE(single) << single.error().message;
   EXPECT_EQ(single.value().kind, op::Kind::Transfer);
-  auto tx = pp::utl::binaryUnpack<pp::Ledger::TxDefault>(single.value().record.data).value();
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(single.value().record.data).value();
   EXPECT_EQ(tx.amount + tx.fee, 1000u);
   EXPECT_EQ(tx.toWalletId, kSafe);
 
@@ -73,8 +73,8 @@ TEST(WalletChainTest, MovingEverythingTakesEachTokenAndTheNativeLessFees) {
   ASSERT_TRUE(batch) << batch.error().message;
   EXPECT_EQ(batch.value().kind, op::Kind::Batch);
   ASSERT_EQ(batch.value().moreRecords.size(), 1u);
-  auto first = pp::utl::binaryUnpack<pp::Ledger::TxDefault>(batch.value().record.data).value();
-  auto last = pp::utl::binaryUnpack<pp::Ledger::TxDefault>(batch.value().moreRecords[0].data).value();
+  auto first = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(batch.value().record.data).value();
+  auto last = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(batch.value().moreRecords[0].data).value();
   EXPECT_EQ(first.tokenId, kToken);
   EXPECT_EQ(first.amount, 40u);
   EXPECT_EQ(last.tokenId, 0u);

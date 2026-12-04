@@ -12,8 +12,8 @@ namespace apps {
 
 /** Key `id` of `vault` as a key backup under `passphrase` (its label inside, sealed). */
 pp::Roe<std::string> exportKeyBackup(const Vault &vault, const std::string &id, std::string_view passphrase,
-                                     const pp::operation::KeyBackupLimits &limits =
-                                         pp::operation::KeyBackupLimits::sensitive());
+                                     const pp::ledger::operation::KeyBackupLimits &limits =
+                                         pp::ledger::operation::KeyBackupLimits::sensitive());
 /** A key backup's key, decrypted with `passphrase`, kept in `vault` for `role`. */
 pp::Roe<KeyInfo> importKeyBackup(Vault &vault, const std::string &json, std::string_view passphrase, Role role);
 

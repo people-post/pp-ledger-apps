@@ -3,7 +3,7 @@
 #include "core/KeyCard.h"
 #include "TempDir.h"
 
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
 
@@ -11,7 +11,7 @@ using namespace apps;
 
 TEST(KeyCardTest, ACardReadsBackAndAChangedOneIsRefused) {
   test::TempDir dir;
-  KeyCard card{"Alice", Role::Recovery, pp::utl::mlDsaGenerate().value().publicKey};
+  KeyCard card{"Alice", Role::Recovery, pp::ledger::utl::mlDsaGenerate().value().publicKey};
   ASSERT_TRUE(saveKeyCard(card, dir / "alice.card.json"));
   EXPECT_FALSE(saveKeyCard(card, dir / "alice.card.json"));
   auto back = loadKeyCard(dir / "alice.card.json");
@@ -20,8 +20,8 @@ TEST(KeyCardTest, ACardReadsBackAndAChangedOneIsRefused) {
 
   // Another key under Alice's fingerprint: refused.
   std::string json = toJson(card);
-  const std::string otherHex = pp::utl::hexEncode(pp::utl::mlDsaGenerate().value().publicKey);
-  json.replace(json.find(pp::utl::hexEncode(card.publicKey)), otherHex.size(), otherHex);
+  const std::string otherHex = pp::ledger::utl::hexEncode(pp::ledger::utl::mlDsaGenerate().value().publicKey);
+  json.replace(json.find(pp::ledger::utl::hexEncode(card.publicKey)), otherHex.size(), otherHex);
   EXPECT_FALSE(keyCardFromJson(json));
   EXPECT_FALSE(keyCardFromJson("{\"format\": \"something else\"}"));
 }
@@ -30,8 +30,8 @@ TEST(KeyCardTest, TheAddressBookKeepsNamesInTheVault) {
   test::TempDir dir;
   Vault vault(dir / "vault", KdfLimits::minimum());
   ASSERT_TRUE(vault.create("correct horse battery"));
-  const std::string alice = pp::utl::mlDsaGenerate().value().publicKey;
-  const std::string bob = pp::utl::mlDsaGenerate().value().publicKey;
+  const std::string alice = pp::ledger::utl::mlDsaGenerate().value().publicKey;
+  const std::string bob = pp::ledger::utl::mlDsaGenerate().value().publicKey;
   auto book = AddressBook::load(vault);
   ASSERT_TRUE(book);
   EXPECT_TRUE(book.value().cards().empty());

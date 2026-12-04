@@ -2,7 +2,7 @@
 
 #include "net/AdminOperations.h"
 #include "common/io/Json.h"
-#include "ledger/lib/common/BinaryPack.hpp"
+#include "ledger/common/BinaryPack.hpp"
 
 #include <chrono>
 #include <memory>
@@ -10,7 +10,7 @@
 
 namespace apps::online {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -42,8 +42,8 @@ void Online::compare(const op::Operation &operation,
         }
         const auto &now = chain.value().meta;
         if (operation.kind == op::Kind::ConfigUpdate) {
-          auto tx = pp::utl::binaryUnpack<pp::Ledger::TxConfig>(operation.record.data);
-          pp::GenesisAccountMeta next;
+          auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxConfig>(operation.record.data);
+          pp::ledger::GenesisAccountMeta next;
           if (!tx || !next.ltsFromString(tx.value().meta)) {
             return "The update does not decode";
           }
@@ -66,8 +66,8 @@ void Online::compare(const op::Operation &operation,
                                                      op::groupDigits(now.pending.activationEpoch) + ")");
           }
         } else if (operation.kind == op::Kind::BeaconCertificate) {
-          auto tx = pp::utl::binaryUnpack<pp::Ledger::TxBeaconCert>(operation.record.data);
-          pp::BeaconCertificate cert;
+          auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxBeaconCert>(operation.record.data);
+          pp::ledger::BeaconCertificate cert;
           if (!tx || !cert.ltsFromString(tx.value().meta)) {
             return "The certificate does not decode";
           }
