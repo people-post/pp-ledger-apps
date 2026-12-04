@@ -2,14 +2,14 @@
 
 #include "core/Amounts.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/BinaryPack.hpp"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 
 #include <memory>
 
 namespace apps::online {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 void TransferScreen::bind(ui::DataModelConstructor &model) {
   bindForm(model);
@@ -42,17 +42,17 @@ void TransferScreen::willShow() {
           return account.error().message;
         }
         const auto &wallet = account.value().wallet;
-        const auto native = wallet.mBalances.find(pp::AccountIds::ID_GENESIS);
+        const auto native = wallet.mBalances.find(pp::ledger::AccountIds::ID_GENESIS);
         *balance = formatAmount(native == wallet.mBalances.end() || native->second < 0
                                     ? 0
                                     : static_cast<uint64_t>(native->second));
         *signers = std::to_string(wallet.minSignatures) + " of " + std::to_string(wallet.publicKeys.size());
         // A plain transfer's least fee (no metadata): what the form starts from.
-        pp::Ledger::TxDefault probe;
+        pp::ledger::Ledger::TxDefault probe;
         probe.fromWalletId = from;
-        pp::Ledger::Record record;
-        record.type = pp::Ledger::T_DEFAULT;
-        record.data = pp::utl::binaryPack(probe);
+        pp::ledger::Ledger::Record record;
+        record.type = pp::ledger::Ledger::T_DEFAULT;
+        record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = link.minimumFee(record)) {
           *fee = formatAmount(least.value());
         }

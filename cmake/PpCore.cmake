@@ -1,9 +1,7 @@
-# people-post/pp-cpp-core (pp-browser projects/capability-repos CR027): the capabilities apps share. The operator app
-# takes the relay certificate code from it (projects/operator-app OP008): net's pp_lib_net_certificate, which links no
-# network code (the Signer's check, AD005), with what it builds on, people and base. Fetched at its pin (cmake/PpPins.cmake) or found at -DPP_CPP_CORE_SOURCE_DIR, never added as a
-# project: its cmake/ joins the module path after this tree's, and the three folders are added here. Their targets
-# build only as far as something here links them (EXCLUDE_FROM_ALL), with pp-cpp-amp and pp-cpp-mesh, which base needs
-# at configure.
+# people-post/pp-cpp-core: the relay certificate codec (operator-app OP008), network-free, and what it builds on
+# (error, crypto, people, base). Fetched at its pin (cmake/PpPins.cmake) or a local checkout
+# (-DPP_CPP_CORE_SOURCE_DIR, -DPP_SIBLINGS_DIR). Not added as a project: its cmake/ joins the module path
+# after this tree's, and only the modules the certificate links are added here (EXCLUDE_FROM_ALL).
 include_guard(GLOBAL)
 include(PpPins)
 
@@ -11,22 +9,28 @@ pp_pin_make_available(pp-cpp-core FILES_ONLY)
 pp_pin_source_dir(pp-cpp-core PP_CPP_CORE_DIR)
 list(APPEND CMAKE_MODULE_PATH "${PP_CPP_CORE_DIR}/cmake")
 
-# Core's build settings: headless (core draws nothing), its tests not built here (its own CI runs them), its -Werror
-# following ours.
-set(PP_BROWSER_HEADLESS ON CACHE BOOL "pp-cpp-core's capabilities: headless" FORCE)
-set(PP_BROWSER_BUILD_TESTS OFF CACHE BOOL "pp-cpp-core's own tests (its CI runs them)" FORCE)
-set(PP_BROWSER_WARNINGS_AS_ERRORS ${PP_APPS_WARNINGS_AS_ERRORS})
-# The app's root, where an app target's own src/ is (core's lib helpers; none here uses them).
+# Headless: the certificate codec draws nothing. Core's own tests run in its CI.
+# Names are pp-cpp-core v2's (PP_HEADLESS, PP_BUILD_TESTS, PP_WARNINGS_AS_ERRORS).
+set(PP_HEADLESS ON CACHE BOOL "pp-cpp-core modules built here are headless" FORCE)
+set(PP_BUILD_TESTS OFF CACHE BOOL "pp-cpp-core's own tests (its CI runs them)" FORCE)
+set(PP_WARNINGS_AS_ERRORS ${PP_APPS_WARNINGS_AS_ERRORS})
 set(PP_APP_ROOT "${PROJECT_SOURCE_DIR}")
-include(Platform)
-include(PpBrowserWarnings)
-include(PpBrowserCapability)
+
+include(PpCoreWarnings)
+include(PpCoreCapability)
+include(PpCoreBase)
 include(PpCppAmp)
 include(PpCppMesh)
 include(PpCoreDependencies)
-find_package(Threads REQUIRED)
 
-foreach(_pp_cap base people net)
-  add_subdirectory("${PP_CPP_CORE_DIR}/capabilities/${_pp_cap}" "${PROJECT_BINARY_DIR}/capabilities/${_pp_cap}"
-                   EXCLUDE_FROM_ALL)
+# src/core/<module>/, only as far as pp_core_net_cert links (its CMakeLists is under net/certificate).
+set(_pp_core_modules types base error crypto people)
+foreach(_pp_mod IN LISTS _pp_core_modules)
+  add_subdirectory("${PP_CORE_ROOT}/src/core/${_pp_mod}" "${PROJECT_BINARY_DIR}/core/${_pp_mod}" EXCLUDE_FROM_ALL)
 endforeach()
+add_subdirectory("${PP_CORE_ROOT}/src/core/net/certificate" "${PROJECT_BINARY_DIR}/core/net/certificate"
+                 EXCLUDE_FROM_ALL)
+
+if(NOT TARGET pp_core_net_cert)
+  message(FATAL_ERROR "pp-cpp-core did not define pp_core_net_cert (the relay certificate codec)")
+endif()

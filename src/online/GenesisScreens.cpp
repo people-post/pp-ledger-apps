@@ -17,7 +17,7 @@
 
 namespace apps::online {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -191,7 +191,7 @@ void GenesisPlanScreen::willShow() {
   if (minerKeys_.size() != miners.size()) {
     miners_.clear();
     minerKeys_.clear();
-    const std::string stake = formatAmount(pp::chain_genesis::defaultMinerStake(miners.size()));
+    const std::string stake = formatAmount(pp::ledger::chain_genesis::defaultMinerStake(miners.size()));
     for (const auto &[name, key] : miners) {
       miners_.push_back({name, op::fingerprint(key), true, stake});
       minerKeys_.push_back(key);
@@ -199,12 +199,12 @@ void GenesisPlanScreen::willShow() {
   }
   if (!filled_) {
     filled_ = true;
-    const auto config = pp::chain_genesis::defaultConfig("");
+    const auto config = pp::ledger::chain_genesis::defaultConfig("");
     for (const auto &field : net::genesisFields()) {
       settings_.push_back({field.name, field.title, formatAmount(field.get(config))});
     }
-    recoveryDelay_ = formatAmount(pp::chain_genesis::defaultRecoveryDelayEpochs(config));
-    const auto names = pp::chain_genesis::defaultSystemNames();
+    recoveryDelay_ = formatAmount(pp::ledger::chain_genesis::defaultRecoveryDelayEpochs(config));
+    const auto names = pp::ledger::chain_genesis::defaultSystemNames();
     names_ = {{"genesis", "Genesis — the native token's symbol", names.genesis},
               {"reserve", "Reserve", names.reserve},
               {"registrar", "Registrar", names.registrar},
@@ -228,7 +228,7 @@ std::vector<std::string> GenesisPlanScreen::chosenKeys(size_t section) const {
 
 void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   net::GenesisForm form;
-  form.config = pp::chain_genesis::defaultConfig(networkId_);
+  form.config = pp::ledger::chain_genesis::defaultConfig(networkId_);
   for (const auto &setting : settings_) {
     auto value = parseAmount(setting.value);
     if (!value) {
@@ -343,7 +343,7 @@ void RecoveryScreen::bind(ui::DataModelConstructor &model) {
 
 void RecoveryScreen::willShow() {
   say("", "Reading the chain's authority…");
-  auto meta = std::make_shared<pp::GenesisAccountMeta>();
+  auto meta = std::make_shared<pp::ledger::GenesisAccountMeta>();
   online_.withChain(
       [meta](net::ChainLink &link) -> std::string {
         auto chain = link.info();

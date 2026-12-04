@@ -1,8 +1,8 @@
 #include "core/CertificateOperation.h"
 
 #include "core/AtomicFile.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "ledger/lib/common/Utilities.h"
+#include "core/crypto/TypedBlob.h"
+#include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
 #include "crypto/SodiumUtil.h"
 
@@ -17,12 +17,12 @@ using pp::common::Value;
 
 namespace {
 
-pbr::ByteVector bytesOf(const std::string &text) { return pbr::ByteVector(text.begin(), text.end()); }
-std::string stringOf(const pbr::ByteVector &bytes) { return std::string(bytes.begin(), bytes.end()); }
+pp::core::ByteVector bytesOf(const std::string &text) { return pp::core::ByteVector(text.begin(), text.end()); }
+std::string stringOf(const pp::core::ByteVector &bytes) { return std::string(bytes.begin(), bytes.end()); }
 
-std::string toBase64(const std::string &bytes) { return pp::Base64Encode(bytesOf(bytes)); }
+std::string toBase64(const std::string &bytes) { return pp::crypto::Base64Encode(bytesOf(bytes)); }
 std::optional<std::string> fromBase64(const std::string &text) {
-  auto bytes = pp::Base64Decode(text);
+  auto bytes = pp::crypto::Base64Decode(text);
   if (!bytes || bytes.value().empty()) {
     return std::nullopt;
   }
@@ -30,11 +30,11 @@ std::optional<std::string> fromBase64(const std::string &text) {
 }
 
 /** The raw ML-DSA-65 keys of an operator set (its typed keys, in the set's order). */
-pp::Roe<std::vector<std::string>> rawKeys(const pbr::OperatorSet &set) {
+pp::Roe<std::vector<std::string>> rawKeys(const pp::core::OperatorSet &set) {
   std::vector<std::string> out;
   for (const auto &typed : set.keys) {
-    const pbr::TypedRead read = pbr::ReadTypedBlob(pp::BlobKind::kSignaturePublicKey, typed, "operator key");
-    if (!read.ok() || read.raw.size() != pp::utl::kMlDsaPublicKeyBytes) {
+    const pp::core::TypedRead read = pp::core::ReadTypedBlob(pp::crypto::BlobKind::kSignaturePublicKey, typed, "operator key");
+    if (!read.ok() || read.raw.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
       return pp::Error("An operator key is not an ML-DSA-65 key this app signs with");
     }
     out.push_back(stringOf(read.raw));
@@ -42,7 +42,7 @@ pp::Roe<std::vector<std::string>> rawKeys(const pbr::OperatorSet &set) {
   return out;
 }
 
-const pbr::OperatorSet &setInForce(const pbr::RelayCertificateBody &body) {
+const pp::core::OperatorSet &setInForce(const pp::core::RelayCertificateBody &body) {
   return body.changes.empty() ? body.founding : body.changes.back().new_set;
 }
 
@@ -53,16 +53,16 @@ int64_t nowSeconds() {
 
 } // namespace
 
-pp::Roe<CertificateOperation> newRelayCertificateOperation(const pbr::RelayCertificateBody &body,
+pp::Roe<CertificateOperation> newRelayCertificateOperation(const pp::core::RelayCertificateBody &body,
                                                            const std::string &serviceName, const std::string &notes,
                                                            int64_t now) {
-  const pbr::ByteVector encoded = pbr::EncodeRelayCertificateBody(body);
-  auto decoded = pbr::DecodeRelayCertificateBody(encoded);
+  const pp::core::ByteVector encoded = pp::core::EncodeRelayCertificateBody(body);
+  auto decoded = pp::core::DecodeRelayCertificateBody(encoded);
   if (!decoded || !(decoded.value() == body)) {
     return pp::Error("The certificate's fields do not make a body its readers parse" +
                      (decoded ? std::string() : ": " + decoded.error().message));
   }
-  const pbr::OperatorSet &set = setInForce(body);
+  const pp::core::OperatorSet &set = setInForce(body);
   auto keys = rawKeys(set);
   if (!keys) {
     return keys.error();
@@ -138,7 +138,7 @@ pp::Roe<CertificateOperation> certificateOperationFromJson(const std::string &js
     for (const auto &value : keys->elements) {
       const auto encoded = pp::common::asString(value);
       const auto key = encoded ? fromBase64(*encoded) : std::nullopt;
-      if (!key || key->size() != pp::utl::kMlDsaPublicKeyBytes) {
+      if (!key || key->size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
         return damaged;
       }
       operation.publicKeys.push_back(*key);
@@ -184,7 +184,7 @@ pp::Roe<CertificateReview> reviewCertificateOperation(const CertificateOperation
   if (operation.kind != kRelayCertificateKind) {
     return pp::Error("A certificate operation of a kind this app does not read (" + operation.kind + ")");
   }
-  auto body = pbr::DecodeRelayCertificateBody(bytesOf(operation.body));
+  auto body = pp::core::DecodeRelayCertificateBody(bytesOf(operation.body));
   if (!body) {
     return pp::Error("The certificate body does not parse: " + body.error().message);
   }
@@ -196,7 +196,7 @@ pp::Roe<CertificateReview> reviewCertificateOperation(const CertificateOperation
     return pp::Error("The file names relay " + operation.serviceId + ", but its body is relay " +
                      review.relayId.ToString() + "'s: it was changed, or mixed with another operation");
   }
-  const pbr::OperatorSet &set = setInForce(review.certificate);
+  const pp::core::OperatorSet &set = setInForce(review.certificate);
   auto keys = rawKeys(set);
   if (!keys) {
     return keys.error();
@@ -209,7 +209,7 @@ pp::Roe<CertificateReview> reviewCertificateOperation(const CertificateOperation
   std::set<uint32_t> verified;
   for (const auto &signature : operation.signatures) {
     if (signature.index >= operation.publicKeys.size() ||
-        !pp::utl::mlDsaVerify(operation.publicKeys[signature.index], message, signature.signature)) {
+        !pp::ledger::utl::mlDsaVerify(operation.publicKeys[signature.index], message, signature.signature)) {
       return pp::Error("The file carries a signature by no signer: it was changed, or mixed with another "
                        "operation. Ask for a fresh copy");
     }
@@ -234,12 +234,12 @@ pp::Roe<CertificateReview> openCertificateOperation(const std::string &path) {
 }
 
 std::string certificateSigningMessage(const CertificateReview &review) {
-  return stringOf(pbr::RelayCertificateSignedBytes(review.certificate));
+  return stringOf(pp::core::RelayCertificateSignedBytes(review.certificate));
 }
 
 uint64_t certificateSequence(const CertificateReview &review) { return review.certificate.sequence; }
 
-std::string certificateDigest(const CertificateOperation &operation) { return pp::utl::sha256(operation.body); }
+std::string certificateDigest(const CertificateOperation &operation) { return pp::ledger::utl::sha256(operation.body); }
 
 std::vector<KeyInfo> certificateKeysToSign(const CertificateReview &review, const std::vector<KeyInfo> &vaultKeys) {
   std::vector<KeyInfo> out;
@@ -321,29 +321,29 @@ pp::Roe<size_t> addCertificateCopies(CertificateReview &review, const std::vecto
   return review.signedBy.size() - before;
 }
 
-pp::Roe<pbr::RelayCertificate> combineRelayCertificate(const CertificateReview &review, int64_t nowMs) {
+pp::Roe<pp::core::RelayCertificate> combineRelayCertificate(const CertificateReview &review, int64_t nowMs) {
   if (!review.complete()) {
     return pp::Error("Signed by " + std::to_string(review.signedBy.size()) + " of the " +
                      std::to_string(review.operation.threshold) + " operators it needs");
   }
-  std::vector<pbr::OperatorSignature> signatures;
+  std::vector<pp::core::OperatorSignature> signatures;
   for (const uint32_t index : review.signedBy) {
     if (signatures.size() == review.operation.threshold) {
       break;
     }
     const auto it = std::find_if(review.operation.signatures.begin(), review.operation.signatures.end(),
                                  [&](const CertificateSignature &s) { return s.index == index; });
-    auto typed = pbr::TypedSignature(bytesOf(it->signature));
+    auto typed = pp::core::TypedSignature(bytesOf(it->signature));
     if (!typed) {
       return typed.error();
     }
     signatures.push_back({.signer_index = static_cast<uint8_t>(index), .signature = typed.value()});
   }
-  const pbr::ByteVector blob = pbr::EncodeRelayCertificate(review.certificate, signatures);
-  pbr::RelayCertificateCheck check = pbr::ReceiveRelayCertificate(blob, review.relayId, nowMs);
+  const pp::core::ByteVector blob = pp::core::EncodeRelayCertificate(review.certificate, signatures);
+  pp::core::RelayCertificateCheck check = pp::core::ReceiveRelayCertificate(blob, review.relayId, nowMs);
   if (!check.accepted()) {
     return pp::Error("The certificate does not read as its readers read it (" +
-                     std::string(pbr::RelayCertificateVerdictName(check.verdict)) + "): " + check.detail);
+                     std::string(pp::core::RelayCertificateVerdictName(check.verdict)) + "): " + check.detail);
   }
   return std::move(*check.certificate);
 }

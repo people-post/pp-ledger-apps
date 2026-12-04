@@ -33,7 +33,7 @@ pp::Roe<uint64_t> payoutFee(const ChainInfo &chain, const std::string &meta);
  * batch, or a transfer when it pays one account. Refused when they and their fees pass
  * `balanceNow`, or a fee is below the least.
  */
-pp::Roe<pp::operation::Operation> makePayouts(const ChainInfo &chain, const pp::operation::SignerSet &feeAccount,
+pp::Roe<pp::ledger::operation::Operation> makePayouts(const ChainInfo &chain, const pp::ledger::operation::SignerSet &feeAccount,
                                               uint64_t balanceNow, const fees::Round &round, const Making &making);
 
 } // namespace apps::net

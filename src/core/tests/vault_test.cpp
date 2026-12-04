@@ -2,7 +2,7 @@
 #include "core/Vault.h"
 #include "TempDir.h"
 
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
 
@@ -52,11 +52,11 @@ TEST(VaultTest, KeysStayInTheVaultEncryptedAndSign) {
   auto key = vault.generateKey("Alice reserve", Role::Reserve);
   ASSERT_TRUE(key) << key.error().message;
   EXPECT_EQ(key.value().id.size(), 16u);
-  EXPECT_EQ(key.value().publicKey.size(), pp::utl::kMlDsaPublicKeyBytes);
+  EXPECT_EQ(key.value().publicKey.size(), pp::ledger::utl::kMlDsaPublicKeyBytes);
 
   auto signature = vault.sign(key.value().id, "message");
   ASSERT_TRUE(signature);
-  EXPECT_TRUE(pp::utl::mlDsaVerify(key.value().publicKey, "message", signature.value()));
+  EXPECT_TRUE(pp::ledger::utl::mlDsaVerify(key.value().publicKey, "message", signature.value()));
 
   // On disk: owner-only, and neither the label nor the private key in clear.
   const std::string path = dir / ("vault/keys/" + key.value().id + ".key");
@@ -95,15 +95,15 @@ TEST(VaultTest, ImportTakesOnlyAKeyPair) {
   test::TempDir dir;
   Vault vault(dir / "vault", KdfLimits::minimum());
   ASSERT_TRUE(vault.create(kPassphrase));
-  auto pair = pp::utl::mlDsaGenerate().value();
-  auto other = pp::utl::mlDsaGenerate().value();
+  auto pair = pp::ledger::utl::mlDsaGenerate().value();
+  auto other = pp::ledger::utl::mlDsaGenerate().value();
   EXPECT_FALSE(vault.importKey("mismatch", Role::Admin, pair.privateKey, other.publicKey));
   auto imported = vault.importKey("keygen", Role::Admin, pair.privateKey, pair.publicKey);
   ASSERT_TRUE(imported) << imported.error().message;
   EXPECT_FALSE(vault.importKey("again", Role::Admin, pair.privateKey, pair.publicKey));
   auto signature = vault.sign(imported.value().id, "m");
   ASSERT_TRUE(signature);
-  EXPECT_TRUE(pp::utl::mlDsaVerify(pair.publicKey, "m", signature.value()));
+  EXPECT_TRUE(pp::ledger::utl::mlDsaVerify(pair.publicKey, "m", signature.value()));
 }
 
 TEST(VaultTest, ChangingThePassphraseKeepsTheKeys) {
@@ -139,7 +139,7 @@ TEST(VaultTest, ABackupRestoresKeysAndFilesOnAnotherMachine) {
   EXPECT_EQ(added.value()[0].label, "Admin 1");
   auto signature = restored.sign(key.id, "m");
   ASSERT_TRUE(signature);
-  EXPECT_TRUE(pp::utl::mlDsaVerify(key.publicKey, "m", signature.value()));
+  EXPECT_TRUE(pp::ledger::utl::mlDsaVerify(key.publicKey, "m", signature.value()));
   EXPECT_EQ(restored.readFile("address-book.json").value(), "{\"cards\": []}");
   // Again: nothing new.
   EXPECT_TRUE(restored.importBackup(dir / "backup.bin", "the backup passphrase").value().empty());

@@ -1,6 +1,6 @@
 #include "core/WalletBook.h"
 
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
 
 #include <memory>
@@ -19,7 +19,7 @@ std::shared_ptr<Object> cardObject(const NetworkCard &card) {
   o->set("format", kNetworkCardFormat);
   o->setJsonUInt("version", kCardVersion);
   o->set("networkId", card.networkId);
-  o->set("genesisHash", pp::utl::hexEncode(card.genesisHash));
+  o->set("genesisHash", pp::ledger::utl::hexEncode(card.genesisHash));
   std::vector<Value> nodes;
   for (const auto &node : card.nodes) {
     nodes.emplace_back(node);
@@ -42,7 +42,7 @@ pp::Roe<NetworkCard> readCard(const Object &o) {
   if (hex.rfind("0x", 0) == 0) {
     hex = hex.substr(2);
   }
-  card.genesisHash = pp::utl::hexDecode(hex);
+  card.genesisHash = pp::ledger::utl::hexDecode(hex);
   if (card.networkId.empty() || card.genesisHash.size() != 32) {
     return pp::Error("The network card names no network, or no 32-byte genesis hash");
   }
@@ -74,7 +74,7 @@ pp::Roe<NetworkCard> networkCardFromJson(const std::string &json) {
 }
 
 std::string hashForPeople(const std::string &hash) {
-  const std::string hex = pp::utl::hexEncode(hash);
+  const std::string hex = pp::ledger::utl::hexEncode(hash);
   std::string out;
   for (size_t i = 0; i < hex.size(); i += 8) {
     out += (i ? " " : "") + hex.substr(i, 8);

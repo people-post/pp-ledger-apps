@@ -1,7 +1,7 @@
 #include "core/KeyCard.h"
 
 #include "core/AtomicFile.h"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 #include "ledger/operation/Operation.h"
 #include "common/io/Json.h"
 
@@ -15,8 +15,8 @@ std::string toJson(const KeyCard &card) {
   root.setJsonUInt("version", kKeyCardVersion);
   root.set("name", card.name);
   root.set("role", roleName(card.role));
-  root.set("publicKey", pp::utl::hexEncode(card.publicKey));
-  root.set("fingerprint", pp::operation::fingerprint(card.publicKey));
+  root.set("publicKey", pp::ledger::utl::hexEncode(card.publicKey));
+  root.set("fingerprint", pp::ledger::operation::fingerprint(card.publicKey));
   return pp::common::io::objectToJsonString(root, 2) + "\n";
 }
 
@@ -31,12 +31,12 @@ pp::Roe<KeyCard> keyCardFromJson(const std::string &json) {
   KeyCard card;
   card.name = root.getString("name").value_or("");
   const auto role = roleFromName(root.getString("role").value_or(""));
-  card.publicKey = pp::utl::hexDecode(root.getString("publicKey").value_or(""));
-  if (card.name.empty() || !role || card.publicKey.size() != pp::utl::kMlDsaPublicKeyBytes) {
+  card.publicKey = pp::ledger::utl::hexDecode(root.getString("publicKey").value_or(""));
+  if (card.name.empty() || !role || card.publicKey.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
     return pp::Error("The key card is damaged");
   }
   card.role = *role;
-  if (root.getString("fingerprint") != pp::operation::fingerprint(card.publicKey)) {
+  if (root.getString("fingerprint") != pp::ledger::operation::fingerprint(card.publicKey)) {
     return pp::Error("The key card's fingerprint is not its key's: it was changed");
   }
   return card;

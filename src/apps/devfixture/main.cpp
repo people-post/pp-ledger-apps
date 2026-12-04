@@ -19,7 +19,7 @@
 #include "ledger/chain/Genesis.h"
 #include "ledger/client/AccountIds.h"
 #include "ledger/operation/Operation.h"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -29,7 +29,7 @@
 #include <iostream>
 
 using namespace apps;
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 int main(int argc, char **argv) {
   if (argc == 4 && std::string(argv[1]) == "verify") {
@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
     }
     for (int i = 5; i < argc; ++i) {
       const std::filesystem::path keyPath = argv[i];
-      auto privateKey = pp::utl::readPrivateKey(keyPath.string(), "");
+      auto privateKey = pp::ledger::utl::readPrivateKey(keyPath.string(), "");
       std::ifstream pubFile(std::filesystem::path(keyPath).replace_extension(".pub"));
       std::string pubHex;
       pubFile >> pubHex;
@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
         std::cerr << keyPath << ": " << privateKey.error().message << "\n";
         return 1;
       }
-      auto key = vault.importKey(keyPath.stem().string(), *role, privateKey.value(), pp::utl::hexDecode(pubHex));
+      auto key = vault.importKey(keyPath.stem().string(), *role, privateKey.value(), pp::ledger::utl::hexDecode(pubHex));
       if (!key) {
         std::cerr << keyPath << ": " << key.error().message << "\n";
         return 1;
@@ -81,7 +81,7 @@ int main(int argc, char **argv) {
       std::cerr << "bad role\n";
       return 1;
     }
-    if (auto saved = saveKeyCard({argv[3], *role, pp::utl::hexDecode(pubHex)}, argv[5]); !saved) {
+    if (auto saved = saveKeyCard({argv[3], *role, pp::ledger::utl::hexDecode(pubHex)}, argv[5]); !saved) {
       std::cerr << saved.error().message << "\n";
       return 1;
     }
@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
       std::cerr << book.error().message << "\n";
       return 1;
     }
-    book.value().put({argv[5], *role, pp::utl::hexDecode(pubHex)});
+    book.value().put({argv[5], *role, pp::ledger::utl::hexDecode(pubHex)});
     if (auto saved = book.value().save(vault); !saved) {
       std::cerr << saved.error().message << "\n";
       return 1;
@@ -121,8 +121,8 @@ int main(int argc, char **argv) {
   }
   auto mine = vault.generateKey("Hongwei — reserve", Role::Reserve).value();
   auto myAdmin = vault.generateKey("Hongwei — admin", Role::Admin).value();
-  const auto alice = pp::utl::mlDsaGenerate().value();
-  const auto bob = pp::utl::mlDsaGenerate().value();
+  const auto alice = pp::ledger::utl::mlDsaGenerate().value();
+  const auto bob = pp::ledger::utl::mlDsaGenerate().value();
   AddressBook book;
   book.put({"Alice Chen", Role::Reserve, alice.publicKey});
   book.put({"Bob Okafor", Role::Reserve, bob.publicKey});
@@ -135,21 +135,21 @@ int main(int argc, char **argv) {
   op::Common common;
   common.networkId = "pp-mainnet";
   common.genesisHash = std::string(32, '\x42');
-  common.signers.account = pp::AccountIds::ID_RESERVE;
+  common.signers.account = pp::ledger::AccountIds::ID_RESERVE;
   common.signers.minSignatures = 2;
   common.signers.publicKeys = {alice.publicKey, mine.publicKey, bob.publicKey};
   common.window = op::windowFrom(now, 86400);
   common.notes = "Monthly top-up of the registrar, as agreed on Monday.";
   common.createdAt = now;
-  const auto unsignedTransfer = op::transfer(common, pp::AccountIds::ID_REGISTRAR, 5'000'000, 1).value();
+  const auto unsignedTransfer = op::transfer(common, pp::ledger::AccountIds::ID_REGISTRAR, 5'000'000, 1).value();
   auto transfer = unsignedTransfer;
   op::sign(transfer, alice.privateKey).value();
   auto bobsCopy = unsignedTransfer;
   op::sign(bobsCopy, bob.privateKey).value();
 
   // A genesis plan, as pp-beacon --plan-genesis makes it.
-  auto key = [] { return pp::utl::mlDsaGenerate().value().publicKey; };
-  pp::chain_genesis::Plan plan;
+  auto key = [] { return pp::ledger::utl::mlDsaGenerate().value().publicKey; };
+  pp::ledger::chain_genesis::Plan plan;
   plan.config.networkId = "pp-mainnet";
   plan.config.genesisTime = now + 86400;
   plan.config.slotDuration = 7;
@@ -168,13 +168,13 @@ int main(int argc, char **argv) {
   plan.keys.registrar = {{key()}, 0};
   plan.keys.fee = {{key()}, 0};
   plan.keys.recycle = {{key()}, 0};
-  plan.miners = {{pp::AccountIds::ID_FIRST_ISSUED, {key()}, 1, 10'000}};
+  plan.miners = {{pp::ledger::AccountIds::ID_FIRST_ISSUED, {key()}, 1, 10'000}};
   plan.authority.recovery.publicKeys = {key(), key(), key()};
   plan.authority.recovery.minSignatures = 2;
   plan.authority.recovery.delayEpochs = 200;
   plan.authority.beacon.generation = 1;
   plan.authority.beacon.publicKey = key();
-  auto records = pp::chain_genesis::records(plan);
+  auto records = pp::ledger::chain_genesis::records(plan);
   if (!records) {
     std::cerr << records.error().message << "\n";
     return 1;

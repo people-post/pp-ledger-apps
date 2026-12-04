@@ -6,7 +6,7 @@
 #include "core/Amounts.h"
 #include "core/KeyCard.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 
 #include <sodium.h>
 
@@ -17,7 +17,7 @@
 
 namespace apps::online {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -37,7 +37,7 @@ pp::Roe<std::string> domainOf(const std::string &typed) {
   if (text.empty()) {
     return std::string();
   }
-  auto name = pp::chain_domain::normalize(text);
+  auto name = pp::ledger::chain_domain::normalize(text);
   if (!name || name->size() < 4) {
     return pp::Error("An issued account's domain is 4 to 7 letters A-Z");
   }
@@ -103,12 +103,12 @@ void RegistrarScreen::willShow() {
   auto signers = std::make_shared<std::string>();
   online_.withChain(
       [balance, signers](net::ChainLink &link) -> std::string {
-        auto account = link.account(pp::AccountIds::ID_REGISTRAR);
+        auto account = link.account(pp::ledger::AccountIds::ID_REGISTRAR);
         if (!account) {
           return account.error().message;
         }
         const auto &wallet = account.value().wallet;
-        const auto native = wallet.mBalances.find(pp::AccountIds::ID_GENESIS);
+        const auto native = wallet.mBalances.find(pp::ledger::AccountIds::ID_GENESIS);
         *balance = formatAmount(native == wallet.mBalances.end() || native->second < 0
                                     ? 0
                                     : static_cast<uint64_t>(native->second));
@@ -127,11 +127,11 @@ void RegistrarScreen::pickId(ui::DataModelHandle, ui::Event &, const ui::Variant
   say("", "Looking for a free number…");
   online_.withChain(
       [picked](net::ChainLink &link) -> std::string {
-        constexpr uint64_t kSpan = pp::AccountIds::ID_FIRST_USER - pp::AccountIds::ID_FIRST_ISSUED;
+        constexpr uint64_t kSpan = pp::ledger::AccountIds::ID_FIRST_USER - pp::ledger::AccountIds::ID_FIRST_ISSUED;
         for (int attempt = 0; attempt < 8; ++attempt) {
           uint64_t r = 0;
           randombytes_buf(&r, sizeof(r));
-          const uint64_t id = pp::AccountIds::ID_FIRST_ISSUED + r % kSpan;
+          const uint64_t id = pp::ledger::AccountIds::ID_FIRST_ISSUED + r % kSpan;
           if (!link.account(id)) { // not on chain: free
             *picked = id;
             return "";
@@ -180,8 +180,8 @@ void RegistrarScreen::addPub(ui::DataModelHandle, ui::Event &, const ui::Variant
     auto text = readFile(*path);
     std::string hex = text ? text.value() : "";
     hex.erase(std::remove_if(hex.begin(), hex.end(), [](unsigned char c) { return std::isspace(c); }), hex.end());
-    const std::string key = pp::utl::hexDecode(hex);
-    if (key.size() != pp::utl::kMlDsaPublicKeyBytes) {
+    const std::string key = pp::ledger::utl::hexDecode(hex);
+    if (key.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
       say(std::filesystem::path(*path).filename().string() + " is not a public key file (pp-client keygen).");
       return;
     }
@@ -239,8 +239,8 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
   auto amount = parseAmount(amount_);
   auto fee = parseAmount(fee_);
   if (!id || !net::isIssuedId(id.value())) {
-    say("Type the account's number (from " + formatAmount(pp::AccountIds::ID_FIRST_ISSUED) + " to " +
-        formatAmount(pp::AccountIds::ID_FIRST_USER - 1) + "), or pick a free one.");
+    say("Type the account's number (from " + formatAmount(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+        formatAmount(pp::ledger::AccountIds::ID_FIRST_USER - 1) + "), or pick a free one.");
     return;
   }
   if (keyBytes_.empty()) {
@@ -281,7 +281,7 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
             return free.error();
           }
         }
-        auto registrar = link.signersOf(pp::AccountIds::ID_REGISTRAR);
+        auto registrar = link.signersOf(pp::ledger::AccountIds::ID_REGISTRAR);
         if (!registrar) {
           return registrar.error();
         }
@@ -314,7 +314,7 @@ void RegistrarScreen::makeAssignment(ui::DataModelHandle, ui::Event &, const ui:
         if (auto free = checkFree(link, named); !free) {
           return free.error();
         }
-        auto registrar = link.signersOf(pp::AccountIds::ID_REGISTRAR);
+        auto registrar = link.signersOf(pp::ledger::AccountIds::ID_REGISTRAR);
         if (!registrar) {
           return registrar.error();
         }

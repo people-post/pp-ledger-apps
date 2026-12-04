@@ -216,7 +216,7 @@ private:
  * Session::compare for the fee app: payouts from the fee account checked against the round kept in
  * the vault that their metadata names; anything else as the other apps compare it.
  */
-void compareWithRounds(Online &online, FeeDesk &desk, const pp::operation::Operation &operation,
+void compareWithRounds(Online &online, FeeDesk &desk, const pp::ledger::operation::Operation &operation,
                        std::function<void(std::vector<std::pair<std::string, std::string>>)> done);
 
 /** Where a round's file goes beside its operation file: "payouts-3.json" → "payouts-3.round.json". */

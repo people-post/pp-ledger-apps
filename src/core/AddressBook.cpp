@@ -1,6 +1,6 @@
 #include "core/AddressBook.h"
 
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
 
 #include <algorithm>
@@ -29,8 +29,8 @@ pp::Roe<AddressBook> AddressBook::load(const Vault &vault) {
       const auto role = entry ? roleFromName(entry->getString("role").value_or("")) : std::nullopt;
       KeyCard card;
       card.name = entry ? entry->getString("name").value_or("") : "";
-      card.publicKey = entry ? pp::utl::hexDecode(entry->getString("publicKey").value_or("")) : "";
-      if (!role || card.name.empty() || card.publicKey.size() != pp::utl::kMlDsaPublicKeyBytes) {
+      card.publicKey = entry ? pp::ledger::utl::hexDecode(entry->getString("publicKey").value_or("")) : "";
+      if (!role || card.name.empty() || card.publicKey.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
         return pp::Error("The address book is damaged");
       }
       card.role = *role;
@@ -46,7 +46,7 @@ pp::Roe<void> AddressBook::save(Vault &vault) const {
     auto entry = std::make_shared<Object>();
     entry->set("name", card.name);
     entry->set("role", roleName(card.role));
-    entry->set("publicKey", pp::utl::hexEncode(card.publicKey));
+    entry->set("publicKey", pp::ledger::utl::hexEncode(card.publicKey));
     cards.emplace_back(std::move(entry));
   }
   Object root;

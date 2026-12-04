@@ -6,8 +6,8 @@
 #include "core/KeyCard.h"
 #include "core/Operations.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/Utilities.h"
-#include "ledger/lib/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
 #include "common/io/Json.h"
 
 #include <algorithm>
@@ -15,7 +15,7 @@
 
 namespace apps::online {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -36,7 +36,7 @@ std::string signed64(int64_t value) {
 
 /** The issuer's account and its signers, read from the chain. */
 struct Held {
-  pp::UserAccount state;
+  pp::ledger::UserAccount state;
   op::SignerSet signers;
 };
 
@@ -142,7 +142,7 @@ void TokenOverviewScreen::willShow() {
         }
         auto transactions = link.transactions(id);
         auto read = net::tokenOverview(chain.value(), id, state.value(),
-                                       transactions ? transactions.value() : std::vector<pp::Ledger::Record>{});
+                                       transactions ? transactions.value() : std::vector<pp::ledger::Ledger::Record>{});
         if (!read) {
           return read.error().message;
         }
@@ -195,8 +195,8 @@ void TokenOverviewScreen::saveAccount(ui::DataModelHandle, ui::Event &, const ui
   }
   auto id = parseAmount(account_);
   if (!id || !net::isIssuedId(id.value())) {
-    say("Type the issuer account's number (from " + formatAmount(pp::AccountIds::ID_FIRST_ISSUED) + " to " +
-        formatAmount(pp::AccountIds::ID_FIRST_USER - 1) + ").");
+    say("Type the issuer account's number (from " + formatAmount(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+        formatAmount(pp::ledger::AccountIds::ID_FIRST_USER - 1) + ").");
     return;
   }
   busy_ = true;
@@ -268,12 +268,12 @@ void IssueScreen::willShow() {
         }
         *supply = formatAmount(overview.value().supply);
         // An issue's least fee (a plain transfer's: no metadata): what the form starts from.
-        pp::Ledger::TxDefault probe;
+        pp::ledger::Ledger::TxDefault probe;
         probe.tokenId = id;
         probe.fromWalletId = id;
-        pp::Ledger::Record record;
-        record.type = pp::Ledger::T_DEFAULT;
-        record.data = pp::utl::binaryPack(probe);
+        pp::ledger::Ledger::Record record;
+        record.type = pp::ledger::Ledger::T_DEFAULT;
+        record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = link.minimumFee(record)) {
           *fee = formatAmount(least.value());
         }
@@ -374,15 +374,15 @@ void SendScreen::willShow() {
             continue; // its own: issued (Issue)
           }
           text += (text.empty() ? "" : " · ") +
-                  (token == pp::AccountIds::ID_GENESIS ? std::string("native") : "token " + formatAmount(token)) +
+                  (token == pp::ledger::AccountIds::ID_GENESIS ? std::string("native") : "token " + formatAmount(token)) +
                   " " + signed64(balance);
         }
         *holdings = text.empty() ? "nothing" : text;
-        pp::Ledger::TxDefault probe;
+        pp::ledger::Ledger::TxDefault probe;
         probe.fromWalletId = id;
-        pp::Ledger::Record record;
-        record.type = pp::Ledger::T_DEFAULT;
-        record.data = pp::utl::binaryPack(probe);
+        pp::ledger::Ledger::Record record;
+        record.type = pp::ledger::Ledger::T_DEFAULT;
+        record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = link.minimumFee(record)) {
           *fee = formatAmount(least.value());
         }
@@ -403,7 +403,7 @@ void SendScreen::makeSend(ui::DataModelHandle, ui::Event &, const ui::VariantLis
     say(kNoIssuer);
     return;
   }
-  uint64_t token = pp::AccountIds::ID_GENESIS;
+  uint64_t token = pp::ledger::AccountIds::ID_GENESIS;
   if (!token_.empty()) {
     auto typed = parseAmount(token_);
     if (!typed) {
@@ -514,7 +514,7 @@ void SignersScreen::willShow() {
     return;
   }
   say("", "Reading the keys in force…");
-  auto wallet = std::make_shared<pp::Wallet>();
+  auto wallet = std::make_shared<pp::ledger::Wallet>();
   // The epoch's length and the epoch now, by the chain's clock: when an announced recovery applies.
   auto epochs = std::make_shared<std::pair<uint64_t, uint64_t>>(0, 0);
   const uint64_t id = *account;

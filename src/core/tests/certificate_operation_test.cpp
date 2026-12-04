@@ -4,7 +4,7 @@
 #include "core/CertificateOperation.h"
 #include "TempDir.h"
 
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 #include "common/ValueJson.h"
 #include "crypto/MlDsa.h"
 #include "crypto/SodiumUtil.h"
@@ -41,11 +41,11 @@ const pp::common::Object *vectorCase(const pp::common::Object &file, const std::
 }
 
 /** An operator's key pair from the vector file's seed (one repeated byte). */
-pp::MlDsaKeyPair operatorKey(uint8_t seed) {
-  return pp::MlDsa::GenerateKeyPairFromSeed(pp::ByteVector(pp::kMlDsa65SeedBytes, seed)).value();
+pp::crypto::MlDsaKeyPair operatorKey(uint8_t seed) {
+  return pp::crypto::MlDsa::GenerateKeyPairFromSeed(pp::crypto::ByteVector(pp::crypto::kMlDsa65SeedBytes, seed)).value();
 }
 
-std::string text(const pp::ByteVector &bytes) { return std::string(bytes.begin(), bytes.end()); }
+std::string text(const pp::crypto::ByteVector &bytes) { return std::string(bytes.begin(), bytes.end()); }
 
 /** Three holders, each with their operator key (operators 1, 2, 3) in a vault of their own. */
 struct Holders {
@@ -57,7 +57,7 @@ struct Holders {
   Holders() {
     for (int i = 0; i < 3; ++i) {
       EXPECT_TRUE(vaults[i].create("a passphrase for holder " + std::to_string(i)));
-      const pp::MlDsaKeyPair pair = operatorKey(static_cast<uint8_t>(i + 1));
+      const pp::crypto::MlDsaKeyPair pair = operatorKey(static_cast<uint8_t>(i + 1));
       keyIds[i] = vaults[i]
                       .importKey("Operator " + std::to_string(i + 1), Role::Operator, text(pair.secret_key),
                                  text(pair.public_key))
@@ -68,21 +68,21 @@ struct Holders {
 };
 
 /** The body of vector case `name` (an accepted certificate). */
-pbr::RelayCertificateBody vectorBody(const std::string &name) {
+pp::core::RelayCertificateBody vectorBody(const std::string &name) {
   const auto file = vectors();
   const auto *row = vectorCase(file, name);
   EXPECT_NE(row, nullptr) << "the vector file has case " << name;
   const auto check =
-      pbr::ReceiveRelayCertificateB64(row ? row->getString("certificate_b64").value_or("") : "", pbr::RelayId{}, kNowMs);
+      pp::core::ReceiveRelayCertificateB64(row ? row->getString("certificate_b64").value_or("") : "", pp::core::RelayId{}, kNowMs);
   EXPECT_TRUE(check.accepted()) << check.detail;
   return check.certificate->body;
 }
 
 /** The vector file's first certificate: sequence 1, the founding set (operators 1, 2, 3; 2 of them). */
-pbr::RelayCertificateBody firstBody() { return vectorBody("certificate_1"); }
+pp::core::RelayCertificateBody firstBody() { return vectorBody("certificate_1"); }
 
 TEST(CertificateOperationTest, ANewOperationNamesTheBodysRelayAndItsSetInForce) {
-  const pbr::RelayCertificateBody body = firstBody();
+  const pp::core::RelayCertificateBody body = firstBody();
   auto operation = newRelayCertificateOperation(body, "Org relay — test", "first certificate", 1700000000);
   ASSERT_TRUE(operation) << operation.error().message;
   EXPECT_EQ(operation->kind, "relay-certificate");
@@ -91,7 +91,7 @@ TEST(CertificateOperationTest, ANewOperationNamesTheBodysRelayAndItsSetInForce) 
   ASSERT_EQ(operation->publicKeys.size(), body.founding.keys.size());
   EXPECT_TRUE(operation->signatures.empty());
   // The file holds the body's own bytes, and comes back from its JSON the same.
-  EXPECT_EQ(operation->body, text(pbr::EncodeRelayCertificateBody(body)));
+  EXPECT_EQ(operation->body, text(pp::core::EncodeRelayCertificateBody(body)));
   auto again = certificateOperationFromJson(toJson(*operation));
   ASSERT_TRUE(again) << again.error().message;
   EXPECT_EQ(toJson(*again), toJson(*operation));
@@ -103,14 +103,14 @@ TEST(CertificateOperationTest, WhatIsSignedIsWhatTheReadersCheck) {
   ASSERT_NE(row, nullptr);
   auto review = reviewCertificateOperation(newRelayCertificateOperation(firstBody(), "relay", "", 0).value());
   ASSERT_TRUE(review) << review.error().message;
-  EXPECT_EQ(pp::utl::sha256(certificateSigningMessage(*review)), row->getString("signed_bytes_sha256").value_or(""));
+  EXPECT_EQ(pp::ledger::utl::sha256(certificateSigningMessage(*review)), row->getString("signed_bytes_sha256").value_or(""));
   EXPECT_EQ(certificateSequence(*review), 1u);
   EXPECT_FALSE(review->complete());
 }
 
 TEST(CertificateOperationTest, HoldersSignApartTheCopiesMergeAndTheCertificateReadsAccepted) {
   Holders holders;
-  const pbr::RelayCertificateBody body = firstBody();
+  const pp::core::RelayCertificateBody body = firstBody();
   const CertificateOperation made = newRelayCertificateOperation(body, "Org relay — test", "", 0).value();
   const std::string path = holders.dir / "certificate.json";
   ASSERT_TRUE(saveCertificateOperation(made, path));
@@ -144,7 +144,7 @@ TEST(CertificateOperationTest, HoldersSignApartTheCopiesMergeAndTheCertificateRe
   ASSERT_TRUE(certificate) << certificate.error().message;
   EXPECT_EQ(certificate->relay_id.ToString(), made.serviceId);
   EXPECT_EQ(certificate->body, body);
-  const auto read = pbr::ReceiveRelayCertificateB64(certificate->ToBase64(), certificate->relay_id, kNowMs);
+  const auto read = pp::core::ReceiveRelayCertificateB64(certificate->ToBase64(), certificate->relay_id, kNowMs);
   EXPECT_TRUE(read.accepted()) << read.detail;
 }
 
@@ -154,11 +154,11 @@ TEST(CertificateOperationTest, AfterASetChangeTheSetInForceSigns) {
   test::TempDir dir;
   Vault fourth{dir / "four", KdfLimits::minimum()};
   ASSERT_TRUE(fourth.create("operator four's passphrase"));
-  const pp::MlDsaKeyPair four = operatorKey(4);
+  const pp::crypto::MlDsaKeyPair four = operatorKey(4);
   const std::string fourId =
       fourth.importKey("Operator 4", Role::Operator, text(four.secret_key), text(four.public_key)).value().id;
 
-  const pbr::RelayCertificateBody body = vectorBody("with_set_change");
+  const pp::core::RelayCertificateBody body = vectorBody("with_set_change");
   ASSERT_EQ(body.changes.size(), 1u);
   auto review = reviewCertificateOperation(newRelayCertificateOperation(body, "relay", "", 0).value());
   ASSERT_TRUE(review) << review.error().message;
@@ -192,7 +192,7 @@ TEST(CertificateOperationTest, AChangedFileIsRefused) {
 
   // The service it names must be the body's relay.
   CertificateOperation service = signedOne;
-  service.serviceId = pbr::RelayId::OfOperatorSet(pbr::ByteVector{1, 2, 3}).ToString();
+  service.serviceId = pp::core::RelayId::OfOperatorSet(pp::core::ByteVector{1, 2, 3}).ToString();
   EXPECT_FALSE(reviewCertificateOperation(service));
 
   // The signers must be the body's set in force.
@@ -225,13 +225,13 @@ TEST(CertificateOperationTest, AKeyThatIsNoSignerOrHasSignedCannotSign) {
 
 TEST(CertificateOperationTest, ASecondBodyAtASequenceThisVaultSignedIsRefused) {
   Holders holders;
-  const pbr::RelayCertificateBody body = firstBody();
+  const pp::core::RelayCertificateBody body = firstBody();
   auto first = reviewCertificateOperation(newRelayCertificateOperation(body, "relay", "", 0).value());
   ASSERT_TRUE(first);
   ASSERT_TRUE(signCertificateOperation(holders.vaults[0], holders.keyIds[0], *first));
 
   // The same sequence with another body (a later issued_at): readers would keep the first, so signing refuses.
-  pbr::RelayCertificateBody other = body;
+  pp::core::RelayCertificateBody other = body;
   other.issued_at += 1000;
   auto second = reviewCertificateOperation(newRelayCertificateOperation(other, "relay", "", 0).value());
   ASSERT_TRUE(second);
@@ -246,7 +246,7 @@ TEST(CertificateOperationTest, ASecondBodyAtASequenceThisVaultSignedIsRefused) {
   EXPECT_EQ(SigningLog::load(holders.vaults[0]).value().entries().size(), 1u);
 
   // The next sequence is a new body: allowed.
-  pbr::RelayCertificateBody next = other;
+  pp::core::RelayCertificateBody next = other;
   next.sequence = 2;
   auto later = reviewCertificateOperation(newRelayCertificateOperation(next, "relay", "", 0).value());
   ASSERT_TRUE(later);

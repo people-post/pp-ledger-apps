@@ -3,18 +3,18 @@
 #include "net/FeeOperations.h"
 
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/BinaryPack.hpp"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
 
 using namespace apps;
 using namespace apps::net;
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
-std::string key() { return pp::utl::mlDsaGenerate().value().publicKey; }
+std::string key() { return pp::ledger::utl::mlDsaGenerate().value().publicKey; }
 
 ChainInfo chain() {
   ChainInfo info;
@@ -30,7 +30,7 @@ ChainInfo chain() {
 
 op::SignerSet feeHolders() {
   op::SignerSet s;
-  s.account = pp::AccountIds::ID_FEE;
+  s.account = pp::ledger::AccountIds::ID_FEE;
   s.publicKeys = {key(), key(), key()};
   s.minSignatures = 2;
   return s;
@@ -43,7 +43,7 @@ fees::Round roundPaying(size_t payees) {
   r.report.period = {10, 500, 20, 990};
   r.report.feeBalance = 1'000'000;
   for (size_t i = 0; i < payees; ++i) {
-    r.report.miners.push_back({pp::AccountIds::ID_FIRST_ISSUED + i, 10 + i, 0, 0, true});
+    r.report.miners.push_back({pp::ledger::AccountIds::ID_FIRST_ISSUED + i, 10 + i, 0, 0, true});
   }
   r.rules.minersByBlocks = fees::kWhole;
   // The metadata's length does not depend on the digest: its fee is known before the table.
@@ -67,9 +67,9 @@ TEST(FeeOperationsTest, ARoundIsOneBatchFromTheFeeAccount) {
   ASSERT_EQ(made.value().moreRecords.size(), 2u);
   uint64_t total = 0;
   for (const auto *record : {&made.value().record, &made.value().moreRecords[0], &made.value().moreRecords[1]}) {
-    auto tx = pp::utl::binaryUnpack<pp::Ledger::TxDefault>(record->data);
+    auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(record->data);
     ASSERT_TRUE(tx);
-    EXPECT_EQ(tx.value().fromWalletId, pp::AccountIds::ID_FEE);
+    EXPECT_EQ(tx.value().fromWalletId, pp::ledger::AccountIds::ID_FEE);
     EXPECT_EQ(tx.value().fee, r.table.feeEach);
     auto mark = fees::parseRoundMeta(tx.value().meta);
     ASSERT_TRUE(mark) << tx.value().meta;
@@ -86,7 +86,7 @@ TEST(FeeOperationsTest, OnePayoutIsATransferAndTheBalanceMustCoverAll) {
   auto single = makePayouts(chain(), feeHolders(), 1'000'000, roundPaying(1), making());
   ASSERT_TRUE(single) << single.error().message;
   EXPECT_EQ(single.value().kind, op::Kind::Transfer);
-  EXPECT_TRUE(fees::parseRoundMeta(pp::utl::binaryUnpack<pp::Ledger::TxDefault>(single.value().record.data).value().meta));
+  EXPECT_TRUE(fees::parseRoundMeta(pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(single.value().record.data).value().meta));
 
   const fees::Round r = roundPaying(3);
   EXPECT_FALSE(makePayouts(chain(), feeHolders(), r.table.total + r.table.fees - 1, r, making())); // spent meanwhile
@@ -98,6 +98,6 @@ TEST(FeeOperationsTest, OnePayoutIsATransferAndTheBalanceMustCoverAll) {
   cheap.digest = fees::roundDigest(cheap.report, cheap.rules, cheap.table);
   EXPECT_FALSE(makePayouts(chain(), feeHolders(), 1'000'000, cheap, making())); // fee below the least
   op::SignerSet reserve = feeHolders();
-  reserve.account = pp::AccountIds::ID_RESERVE;
+  reserve.account = pp::ledger::AccountIds::ID_RESERVE;
   EXPECT_FALSE(makePayouts(chain(), reserve, 1'000'000, r, making()));
 }

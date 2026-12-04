@@ -7,8 +7,8 @@
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/client/AccountAttachment.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/Crypto.h"
-#include "ledger/lib/common/BinaryPack.hpp"
+#include "ledger/common/Crypto.h"
+#include "ledger/common/BinaryPack.hpp"
 
 #include <sodium.h>
 
@@ -16,21 +16,21 @@
 
 namespace apps::net {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
-ConfigField field(std::string name, std::string title, uint64_t pp::BlockChainConfig::*member) {
-  return {std::move(name), std::move(title), [member](const pp::BlockChainConfig &c) { return c.*member; },
-          [member](pp::BlockChainConfig &c, uint64_t v) { c.*member = v; }};
+ConfigField field(std::string name, std::string title, uint64_t pp::ledger::BlockChainConfig::*member) {
+  return {std::move(name), std::move(title), [member](const pp::ledger::BlockChainConfig &c) { return c.*member; },
+          [member](pp::ledger::BlockChainConfig &c, uint64_t v) { c.*member = v; }};
 }
 
 ConfigField feeCoefficient(size_t index, std::string title) {
   return {"minFeeCoefficients." + std::to_string(index), std::move(title),
-          [index](const pp::BlockChainConfig &c) -> uint64_t {
+          [index](const pp::ledger::BlockChainConfig &c) -> uint64_t {
             return index < c.minFeeCoefficients.size() ? c.minFeeCoefficients[index] : 0;
           },
-          [index](pp::BlockChainConfig &c, uint64_t v) {
+          [index](pp::ledger::BlockChainConfig &c, uint64_t v) {
             if (c.minFeeCoefficients.size() <= index) {
               c.minFeeCoefficients.resize(index + 1, 0);
             }
@@ -43,7 +43,7 @@ op::Common adminCommon(const ChainInfo &chain, const Making &making) {
   op::Common common;
   common.networkId = chain.networkId;
   common.genesisHash = chain.genesisHash;
-  common.signers.account = pp::AccountIds::ID_GENESIS;
+  common.signers.account = pp::ledger::AccountIds::ID_GENESIS;
   common.signers.publicKeys = chain.meta.genesis.wallet.publicKeys;
   common.signers.minSignatures = chain.meta.genesis.wallet.minSignatures;
   common.window = op::windowFrom(making.now, making.validForSeconds);
@@ -79,7 +79,7 @@ std::string grouped(uint64_t value) { return op::groupDigits(value); }
 } // namespace
 
 const std::vector<ConfigField> &configFields() {
-  using C = pp::BlockChainConfig;
+  using C = pp::ledger::BlockChainConfig;
   static const std::vector<ConfigField> fields = {
       field("maxTransactionsPerBlock", "Transactions per block, most", &C::maxTransactionsPerBlock),
       field("maxBlockBytes", "Block bytes, most", &C::maxBlockBytes),
@@ -110,7 +110,7 @@ const std::vector<ConfigField> &configFields() {
   return fields;
 }
 
-std::vector<ConfigChange> configChanges(const pp::BlockChainConfig &before, const pp::BlockChainConfig &after) {
+std::vector<ConfigChange> configChanges(const pp::ledger::BlockChainConfig &before, const pp::ledger::BlockChainConfig &after) {
   std::vector<ConfigChange> changes;
   for (const auto &f : configFields()) {
     if (f.get(before) != f.get(after)) {
@@ -140,15 +140,15 @@ pp::Roe<op::Operation> makeMint(const ChainInfo &chain, uint64_t amount, uint64_
     return mint.error();
   }
   auto typed = mint.value().record.decode();
-  auto least = typed ? pp::minimumFeeFor(chain.meta.config, typed.value()) : pp::chain_tx::Roe<uint64_t>(0);
+  auto least = typed ? pp::ledger::minimumFeeFor(chain.meta.config, typed.value()) : pp::ledger::chain_tx::Roe<uint64_t>(0);
   if (least && fee < least.value()) {
     return pp::Error("The fee must be at least " + grouped(least.value()));
   }
   return mint;
 }
 
-pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::BlockChainConfig &config,
-                                        const std::optional<pp::Wallet> &admins, const Making &making) {
+pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::ledger::BlockChainConfig &config,
+                                        const std::optional<pp::ledger::Wallet> &admins, const Making &making) {
   if (auto ok = checkValidity(chain, making); !ok) {
     return ok.error();
   }
@@ -157,27 +157,27 @@ pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::BlockC
     return pp::Error("A config update is pending already (from epoch " + grouped(chain.meta.pending.activationEpoch) +
                      "): one at a time");
   }
-  if (auto frozen = pp::chain_tx::requireAdminSetNotFrozen(chain.meta.authority, "A config update"); !frozen) {
+  if (auto frozen = pp::ledger::chain_tx::requireAdminSetNotFrozen(chain.meta.authority, "A config update"); !frozen) {
     return pp::Error(frozen.error().message);
   }
   if (config.networkId != now.networkId || config.genesisTime != now.genesisTime ||
       config.slotDuration != now.slotDuration || config.slotsPerEpoch != now.slotsPerEpoch) {
     return pp::Error("The network, genesis time and slot timing are fixed at genesis");
   }
-  if (auto liveness = pp::chain_tx::validateLivenessSettings(config); !liveness) {
+  if (auto liveness = pp::ledger::chain_tx::validateLivenessSettings(config); !liveness) {
     return pp::Error(liveness.error().message);
   }
-  if (auto limits = pp::chain_tx::validateBlockLimits(config); !limits) {
+  if (auto limits = pp::ledger::chain_tx::validateBlockLimits(config); !limits) {
     return pp::Error(limits.error().message);
   }
-  pp::GenesisAccountMeta next = chain.meta;
+  pp::ledger::GenesisAccountMeta next = chain.meta;
   next.config = config;
   next.hasPending = false;
   next.pending = {};
   if (admins) {
     next.genesis.wallet.publicKeys = admins->publicKeys;
     next.genesis.wallet.minSignatures = admins->minSignatures;
-    if (auto shape = pp::chain_tx::validateGenesisWalletShape(next.genesis.wallet); !shape) {
+    if (auto shape = pp::ledger::chain_tx::validateGenesisWalletShape(next.genesis.wallet); !shape) {
       return pp::Error("The admin set: " + shape.error().message);
     }
   }
@@ -187,13 +187,13 @@ pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::BlockC
     return pp::Error("Nothing changes");
   }
   const op::Common common = adminCommon(chain, making);
-  pp::Ledger::TxConfig tx;
+  pp::ledger::Ledger::TxConfig tx;
   tx.fee = 0;
   tx.meta = next.ltsToString();
   stamp(tx, common);
-  pp::Ledger::Record record;
-  record.type = pp::Ledger::T_CONFIG;
-  record.data = pp::utl::binaryPack(tx);
+  pp::ledger::Ledger::Record record;
+  record.type = pp::ledger::Ledger::T_CONFIG;
+  record.data = pp::ledger::utl::binaryPack(tx);
   return op::wrap(common, record);
 }
 
@@ -203,49 +203,49 @@ pp::Roe<op::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::
     return ok.error();
   }
   const auto &authority = chain.meta.authority;
-  if (auto frozen = pp::chain_tx::requireAdminSetNotFrozen(authority, "A beacon certificate"); !frozen) {
+  if (auto frozen = pp::ledger::chain_tx::requireAdminSetNotFrozen(authority, "A beacon certificate"); !frozen) {
     return pp::Error(frozen.error().message);
   }
-  pp::BeaconCertificate cert;
+  pp::ledger::BeaconCertificate cert;
   cert.networkId = chain.networkId;
   cert.generation = authority.beacon.generation + 1;
   cert.publicKey = publicKey;
-  cert.cutoverHeight = pp::BeaconCertificate::kNoCutover;
+  cert.cutoverHeight = pp::ledger::BeaconCertificate::kNoCutover;
   cert.dialHints = dialHints;
-  if (auto hints = pp::chain_tx::validateCertificateHints(cert); !hints) {
+  if (auto hints = pp::ledger::chain_tx::validateCertificateHints(cert); !hints) {
     return pp::Error(hints.error().message);
   }
-  if (auto valid = pp::chain_tx::validateNextBeaconCertificate(cert, authority, chain.meta.genesis.wallet,
+  if (auto valid = pp::ledger::chain_tx::validateNextBeaconCertificate(cert, authority, chain.meta.genesis.wallet,
                                                                 chain.networkId, std::nullopt);
       !valid) {
     return pp::Error(valid.error().message);
   }
   const op::Common common = adminCommon(chain, making);
-  pp::Ledger::TxBeaconCert tx;
+  pp::ledger::Ledger::TxBeaconCert tx;
   tx.fee = 0;
   tx.meta = cert.ltsToString();
   stamp(tx, common);
-  pp::Ledger::Record record;
-  record.type = pp::Ledger::T_BEACON_CERT;
-  record.data = pp::utl::binaryPack(tx);
+  pp::ledger::Ledger::Record record;
+  record.type = pp::ledger::Ledger::T_BEACON_CERT;
+  record.data = pp::ledger::utl::binaryPack(tx);
   return op::wrap(common, record);
 }
 
 bool isIssuedId(uint64_t id) {
-  return id >= pp::AccountIds::ID_FIRST_ISSUED && id < pp::AccountIds::ID_FIRST_USER;
+  return id >= pp::ledger::AccountIds::ID_FIRST_ISSUED && id < pp::ledger::AccountIds::ID_FIRST_USER;
 }
 
 namespace {
 
-pp::UserAccount ownerAccount(const std::vector<std::string> &keys, uint32_t minSignatures, uint64_t amount,
+pp::ledger::UserAccount ownerAccount(const std::vector<std::string> &keys, uint32_t minSignatures, uint64_t amount,
                              const std::string &domain) {
-  pp::UserAccount account;
+  pp::ledger::UserAccount account;
   account.wallet.domain = domain;
   account.wallet.publicKeys = keys;
   account.wallet.minSignatures = static_cast<uint8_t>(minSignatures);
-  account.wallet.keyType = pp::Crypto::TK_ML_DSA_65;
-  account.wallet.mBalances[pp::AccountIds::ID_GENESIS] = static_cast<int64_t>(amount);
-  account.meta = pp::AccountAttachment::emptySerialized();
+  account.wallet.keyType = pp::ledger::Crypto::TK_ML_DSA_65;
+  account.wallet.mBalances[pp::ledger::AccountIds::ID_GENESIS] = static_cast<int64_t>(amount);
+  account.meta = pp::ledger::AccountAttachment::emptySerialized();
   return account;
 }
 
@@ -253,11 +253,11 @@ pp::UserAccount ownerAccount(const std::vector<std::string> &keys, uint32_t minS
 
 pp::Roe<uint64_t> newAccountFee(const ChainInfo &chain, const std::vector<std::string> &keys, uint32_t minSignatures,
                                 const std::string &domain) {
-  pp::Ledger::TxNewUser probe;
-  probe.fromWalletId = pp::AccountIds::ID_REGISTRAR;
+  pp::ledger::Ledger::TxNewUser probe;
+  probe.fromWalletId = pp::ledger::AccountIds::ID_REGISTRAR;
   probe.meta = ownerAccount(keys, minSignatures, 0, domain).ltsToString();
   // The metadata fee and the config's flat newAccountFee (pp-ledger's rule).
-  auto fee = pp::minimumFeeFor(chain.meta.config, pp::Ledger::TypedTx(probe));
+  auto fee = pp::ledger::minimumFeeFor(chain.meta.config, pp::ledger::Ledger::TypedTx(probe));
   if (!fee) {
     return pp::Error(fee.error().message);
   }
@@ -272,14 +272,14 @@ pp::Roe<op::Operation> makeIssuedAccount(const ChainInfo &chain, const op::Signe
     return ok.error();
   }
   if (!isIssuedId(id)) {
-    return pp::Error("Issued account numbers run from " + grouped(pp::AccountIds::ID_FIRST_ISSUED) + " to " +
-                     grouped(pp::AccountIds::ID_FIRST_USER - 1));
+    return pp::Error("Issued account numbers run from " + grouped(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+                     grouped(pp::ledger::AccountIds::ID_FIRST_USER - 1));
   }
   if (keys.empty()) {
     return pp::Error("Add the owner's key");
   }
   for (const auto &k : keys) {
-    if (k.size() != pp::utl::kMlDsaPublicKeyBytes) {
+    if (k.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
       return pp::Error("An owner key is not an ML-DSA-65 public key");
     }
     if (std::count(keys.begin(), keys.end(), k) > 1) {
@@ -289,11 +289,11 @@ pp::Roe<op::Operation> makeIssuedAccount(const ChainInfo &chain, const op::Signe
   if (minSignatures == 0 || minSignatures > keys.size() || minSignatures > 255) {
     return pp::Error("Signatures needed: between 1 and the owner's keys");
   }
-  if (registrar.account != pp::AccountIds::ID_REGISTRAR) {
+  if (registrar.account != pp::ledger::AccountIds::ID_REGISTRAR) {
     return pp::Error("Issued accounts are created by the registrar");
   }
   if (!domain.empty()) {
-    if (auto valid = pp::chain_domain::validateFor(domain, id); !valid) {
+    if (auto valid = pp::ledger::chain_domain::validateFor(domain, id); !valid) {
       return pp::Error(valid.error().message);
     }
   }
@@ -315,12 +315,12 @@ pp::Roe<op::Operation> makeIssuedAccount(const ChainInfo &chain, const op::Signe
 }
 
 pp::Roe<op::Operation> makeDomainAssignment(const ChainInfo &chain, const op::SignerSet &registrar, uint64_t id,
-                                            const pp::UserAccount &state, const std::string &domain,
+                                            const pp::ledger::UserAccount &state, const std::string &domain,
                                             const Making &making) {
   if (auto ok = checkValidity(chain, making); !ok) {
     return ok.error();
   }
-  if (registrar.account != pp::AccountIds::ID_REGISTRAR) {
+  if (registrar.account != pp::ledger::AccountIds::ID_REGISTRAR) {
     return pp::Error("The registrar gives domains");
   }
   if (!isIssuedId(id)) {
@@ -329,7 +329,7 @@ pp::Roe<op::Operation> makeDomainAssignment(const ChainInfo &chain, const op::Si
   if (!state.wallet.domain.empty()) {
     return pp::Error("Account " + grouped(id) + " has its domain already: " + state.wallet.domain);
   }
-  if (auto valid = pp::chain_domain::validateFor(domain, id); !valid) {
+  if (auto valid = pp::ledger::chain_domain::validateFor(domain, id); !valid) {
     return pp::Error(valid.error().message);
   }
   op::Common common;
@@ -347,7 +347,7 @@ pp::Roe<op::Operation> makeDomainAssignment(const ChainInfo &chain, const op::Si
   if (!typed) {
     return pp::Error("The assignment does not decode: " + typed.error().message);
   }
-  auto least = pp::minimumFeeFor(chain.meta.config, typed.value());
+  auto least = pp::ledger::minimumFeeFor(chain.meta.config, typed.value());
   if (!least) {
     return pp::Error("Cannot work out the fee: " + least.error().message);
   }
@@ -362,12 +362,12 @@ pp::Roe<op::Operation> makeRecovery(const ChainInfo &chain, const std::vector<st
   if (minSignatures > 255) {
     return pp::Error("At most 255 signatures");
   }
-  pp::RecoveryAnnouncement announcement;
+  pp::ledger::RecoveryAnnouncement announcement;
   announcement.networkId = chain.networkId;
   announcement.adminPublicKeys = adminKeys;
   announcement.adminMinSignatures = static_cast<uint8_t>(minSignatures);
   const auto &authority = chain.meta.authority;
-  if (auto valid = pp::chain_tx::validateRecoveryAnnouncement(announcement, authority, chain.networkId); !valid) {
+  if (auto valid = pp::ledger::chain_tx::validateRecoveryAnnouncement(announcement, authority, chain.networkId); !valid) {
     return pp::Error(valid.error().message);
   }
   op::Common common;
@@ -378,18 +378,18 @@ pp::Roe<op::Operation> makeRecovery(const ChainInfo &chain, const std::vector<st
   common.window = op::windowFrom(making.now, making.validForSeconds);
   common.notes = making.notes;
   common.createdAt = making.now;
-  pp::Ledger::TxRecovery tx;
+  pp::ledger::Ledger::TxRecovery tx;
   tx.fee = 0;
   tx.meta = announcement.ltsToString();
   stamp(tx, common);
-  pp::Ledger::Record record;
-  record.type = pp::Ledger::T_RECOVERY;
-  record.data = pp::utl::binaryPack(tx);
+  pp::ledger::Ledger::Record record;
+  record.type = pp::ledger::Ledger::T_RECOVERY;
+  record.data = pp::ledger::utl::binaryPack(tx);
   return op::wrap(common, record);
 }
 
 const std::vector<ConfigField> &genesisFields() {
-  using C = pp::BlockChainConfig;
+  using C = pp::ledger::BlockChainConfig;
   static const std::vector<ConfigField> fields = [] {
     std::vector<ConfigField> all = {field("slotDuration", "Slot (seconds)", &C::slotDuration),
                                     field("slotsPerEpoch", "Slots per epoch", &C::slotsPerEpoch)};
@@ -408,19 +408,19 @@ pp::Roe<op::Operation> makeGenesisPlan(const GenesisForm &form, const std::strin
   if (form.config.genesisTime <= 0) {
     return pp::Error("Set when the network starts");
   }
-  if (form.beaconKey.size() != pp::utl::kMlDsaPublicKeyBytes) {
+  if (form.beaconKey.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
     return pp::Error("Choose the beacon's key (its operator's key card)");
   }
-  if (auto liveness = pp::chain_tx::validateLivenessSettings(form.config); !liveness) {
+  if (auto liveness = pp::ledger::chain_tx::validateLivenessSettings(form.config); !liveness) {
     return pp::Error(liveness.error().message);
   }
-  if (auto limits = pp::chain_tx::validateBlockLimits(form.config); !limits) {
+  if (auto limits = pp::ledger::chain_tx::validateBlockLimits(form.config); !limits) {
     return pp::Error(limits.error().message);
   }
   auto keys = [](const PlanKeys &k) {
-    return pp::chain_genesis::AccountKeys{k.publicKeys, static_cast<uint8_t>(std::min<uint32_t>(k.minSignatures, 255))};
+    return pp::ledger::chain_genesis::AccountKeys{k.publicKeys, static_cast<uint8_t>(std::min<uint32_t>(k.minSignatures, 255))};
   };
-  pp::chain_genesis::Plan plan;
+  pp::ledger::chain_genesis::Plan plan;
   plan.config = form.config;
   plan.keys.genesis = keys(form.admin);
   plan.keys.reserve = keys(form.reserve);
@@ -433,7 +433,7 @@ pp::Roe<op::Operation> makeGenesisPlan(const GenesisForm &form, const std::strin
       return pp::Error("Every account and the recovery set need keys, and between 1 and that many to sign");
     }
   }
-  uint64_t id = pp::AccountIds::ID_FIRST_ISSUED;
+  uint64_t id = pp::ledger::AccountIds::ID_FIRST_ISSUED;
   for (const auto &[publicKey, stake] : form.miners) {
     plan.miners.push_back({id++, {publicKey}, 1, stake});
   }
@@ -443,7 +443,7 @@ pp::Roe<op::Operation> makeGenesisPlan(const GenesisForm &form, const std::strin
   plan.authority.beacon.generation = 1;
   plan.authority.beacon.publicKey = form.beaconKey;
   plan.authority.beacon.cutoverHeight = 0;
-  auto records = pp::chain_genesis::records(plan);
+  auto records = pp::ledger::chain_genesis::records(plan);
   if (!records) {
     return pp::Error(records.error().message);
   }

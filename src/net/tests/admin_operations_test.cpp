@@ -4,17 +4,17 @@
 #include "ledger/chain/Genesis.h"
 
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/BinaryPack.hpp"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
 
 using namespace apps::net;
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
-std::string key() { return pp::utl::mlDsaGenerate().value().publicKey; }
+std::string key() { return pp::ledger::utl::mlDsaGenerate().value().publicKey; }
 
 /** A chain as a node would show it: 2 of 3 admins, a recovery set, beacon generation 1. */
 ChainInfo chain() {
@@ -65,14 +65,14 @@ TEST(AdminOperationsTest, AMintGoesToTheReserveWithinTheCap) {
   auto mint = makeMint(info, 999'999, 1, making());
   ASSERT_TRUE(mint) << mint.error().message;
   EXPECT_EQ(mint.value().kind, op::Kind::Mint);
-  EXPECT_EQ(mint.value().signers.account, pp::AccountIds::ID_GENESIS);
+  EXPECT_EQ(mint.value().signers.account, pp::ledger::AccountIds::ID_GENESIS);
   EXPECT_EQ(mint.value().signers.publicKeys, info.meta.genesis.wallet.publicKeys);
   EXPECT_EQ(mint.value().genesisHash, info.genesisHash);
 }
 
 TEST(AdminOperationsTest, AConfigUpdateChangesSettingsTheChainAllows) {
   const ChainInfo info = chain();
-  pp::BlockChainConfig next = info.meta.config;
+  pp::ledger::BlockChainConfig next = info.meta.config;
   EXPECT_FALSE(makeConfigUpdate(info, next, std::nullopt, making())); // nothing changes
 
   next.slotDuration = 5;
@@ -93,8 +93,8 @@ TEST(AdminOperationsTest, AConfigUpdateChangesSettingsTheChainAllows) {
   EXPECT_EQ(changes[0].before, "1,000,000");
   EXPECT_EQ(changes[0].after, "2,000,000");
   // The record carries the whole next meta: the authority unchanged, nothing pending.
-  auto tx = pp::utl::binaryUnpack<pp::Ledger::TxConfig>(update.value().record.data).value();
-  pp::GenesisAccountMeta carried;
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxConfig>(update.value().record.data).value();
+  pp::ledger::GenesisAccountMeta carried;
   ASSERT_TRUE(carried.ltsFromString(tx.meta));
   EXPECT_EQ(carried.config.maxIssuancePerEpoch, 2'000'000u);
   EXPECT_EQ(carried.authority, info.meta.authority);
@@ -110,19 +110,19 @@ TEST(AdminOperationsTest, AConfigUpdateChangesSettingsTheChainAllows) {
 
 TEST(AdminOperationsTest, RotatingTheAdminSetKeepsItsShape) {
   const ChainInfo info = chain();
-  pp::Wallet two;
+  pp::ledger::Wallet two;
   two.publicKeys = {key(), key()};
   two.minSignatures = 2;
   EXPECT_FALSE(makeConfigUpdate(info, info.meta.config, two, making())); // at least 3 keys
-  pp::Wallet fresh;
+  pp::ledger::Wallet fresh;
   fresh.publicKeys = {key(), key(), key(), key()};
   fresh.minSignatures = 3;
   auto rotation = makeConfigUpdate(info, info.meta.config, fresh, making());
   ASSERT_TRUE(rotation) << rotation.error().message;
   // Signed by the admin set in force; carries the next one.
   EXPECT_EQ(rotation.value().signers.publicKeys, info.meta.genesis.wallet.publicKeys);
-  auto tx = pp::utl::binaryUnpack<pp::Ledger::TxConfig>(rotation.value().record.data).value();
-  pp::GenesisAccountMeta carried;
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxConfig>(rotation.value().record.data).value();
+  pp::ledger::GenesisAccountMeta carried;
   ASSERT_TRUE(carried.ltsFromString(tx.meta));
   EXPECT_EQ(carried.genesis.wallet.publicKeys, fresh.publicKeys);
   EXPECT_EQ(carried.genesis.wallet.minSignatures, 3u);
@@ -136,8 +136,8 @@ TEST(AdminOperationsTest, TheNextBeaconCertificateIsTheNextGeneration) {
   auto cert = makeBeaconCertificate(info, beacon, {"/dns4/beacon.example/udp/8517"}, making());
   ASSERT_TRUE(cert) << cert.error().message;
   EXPECT_EQ(cert.value().kind, op::Kind::BeaconCertificate);
-  auto tx = pp::utl::binaryUnpack<pp::Ledger::TxBeaconCert>(cert.value().record.data).value();
-  pp::BeaconCertificate carried;
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxBeaconCert>(cert.value().record.data).value();
+  pp::ledger::BeaconCertificate carried;
   ASSERT_TRUE(carried.ltsFromString(tx.meta));
   EXPECT_EQ(carried.generation, 2u);
   EXPECT_EQ(carried.publicKey, beacon);
@@ -153,16 +153,16 @@ TEST(AdminOperationsTest, TheRegistrarCreatesIssuedAccountsAndPaysTheNewAccountF
   ChainInfo info = chain();
   info.meta.config.newAccountFee = 50;
   op::SignerSet registrar;
-  registrar.account = pp::AccountIds::ID_REGISTRAR;
+  registrar.account = pp::ledger::AccountIds::ID_REGISTRAR;
   registrar.publicKeys = {key(), key()};
   registrar.minSignatures = 2;
   const std::vector<std::string> owner = {key()};
-  const uint64_t id = pp::AccountIds::ID_FIRST_ISSUED + 7;
+  const uint64_t id = pp::ledger::AccountIds::ID_FIRST_ISSUED + 7;
   auto least = newAccountFee(info, owner, 1);
   ASSERT_TRUE(least) << least.error().message;
   EXPECT_GE(least.value(), 51u); // base fee 1 + flat 50
 
-  EXPECT_FALSE(makeIssuedAccount(info, registrar, pp::AccountIds::ID_FIRST_USER, owner, 1, 100, least.value(), making()));
+  EXPECT_FALSE(makeIssuedAccount(info, registrar, pp::ledger::AccountIds::ID_FIRST_USER, owner, 1, 100, least.value(), making()));
   EXPECT_FALSE(makeIssuedAccount(info, registrar, 4, owner, 1, 100, least.value(), making()));
   EXPECT_FALSE(makeIssuedAccount(info, registrar, id, {}, 1, 100, least.value(), making()));
   EXPECT_FALSE(makeIssuedAccount(info, registrar, id, owner, 2, 100, least.value(), making()));
@@ -171,8 +171,8 @@ TEST(AdminOperationsTest, TheRegistrarCreatesIssuedAccountsAndPaysTheNewAccountF
   ASSERT_TRUE(created) << created.error().message;
   EXPECT_EQ(created.value().kind, op::Kind::NewAccount);
   EXPECT_EQ(created.value().signers, registrar);
-  auto tx = pp::utl::binaryUnpack<pp::Ledger::TxNewUser>(created.value().record.data).value();
-  EXPECT_EQ(tx.fromWalletId, pp::AccountIds::ID_REGISTRAR);
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxNewUser>(created.value().record.data).value();
+  EXPECT_EQ(tx.fromWalletId, pp::ledger::AccountIds::ID_REGISTRAR);
   EXPECT_EQ(tx.toWalletId, id);
   EXPECT_EQ(tx.amount, 100u);
 }
@@ -180,36 +180,36 @@ TEST(AdminOperationsTest, TheRegistrarCreatesIssuedAccountsAndPaysTheNewAccountF
 TEST(AdminOperationsTest, TheRegistrarGivesIssuedAccountsTheirDomains) {
   ChainInfo info = chain();
   op::SignerSet registrar;
-  registrar.account = pp::AccountIds::ID_REGISTRAR;
+  registrar.account = pp::ledger::AccountIds::ID_REGISTRAR;
   registrar.publicKeys = {key(), key()};
   registrar.minSignatures = 2;
   const std::vector<std::string> owner = {key()};
-  const uint64_t id = pp::AccountIds::ID_FIRST_ISSUED + 7;
+  const uint64_t id = pp::ledger::AccountIds::ID_FIRST_ISSUED + 7;
   auto least = newAccountFee(info, owner, 1, "ACME");
   ASSERT_TRUE(least) << least.error().message;
   EXPECT_FALSE(makeIssuedAccount(info, registrar, id, owner, 1, 100, least.value(), making(), "ABC")); // 1-3: system
   EXPECT_FALSE(makeIssuedAccount(info, registrar, id, owner, 1, 100, least.value(), making(), "acme"));
   auto created = makeIssuedAccount(info, registrar, id, owner, 1, 100, least.value(), making(), "ACME");
   ASSERT_TRUE(created) << created.error().message;
-  pp::UserAccount account;
-  ASSERT_TRUE(account.ltsFromString(pp::utl::binaryUnpack<pp::Ledger::TxNewUser>(created.value().record.data).value().meta));
+  pp::ledger::UserAccount account;
+  ASSERT_TRUE(account.ltsFromString(pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxNewUser>(created.value().record.data).value().meta));
   EXPECT_EQ(account.wallet.domain, "ACME");
 
   // Given later, to an issued account with none.
-  pp::UserAccount plain;
+  pp::ledger::UserAccount plain;
   plain.wallet.publicKeys = owner;
   plain.wallet.minSignatures = 1;
   auto assigned = makeDomainAssignment(info, registrar, id, plain, "SHOPCO", making());
   ASSERT_TRUE(assigned) << assigned.error().message;
   EXPECT_EQ(assigned.value().kind, op::Kind::DomainAssign);
   EXPECT_EQ(assigned.value().signers, registrar);
-  auto tx = pp::utl::binaryUnpack<pp::Ledger::TxDomainAssign>(assigned.value().record.data).value();
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDomainAssign>(assigned.value().record.data).value();
   EXPECT_EQ(tx.domain, "SHOPCO");
   EXPECT_GT(tx.fee, 0u);
   EXPECT_FALSE(makeDomainAssignment(info, registrar, id, account, "SHOPCO", making())); // it has one
-  EXPECT_FALSE(makeDomainAssignment(info, registrar, pp::AccountIds::ID_FIRST_USER, plain, "SHOPCO", making()));
+  EXPECT_FALSE(makeDomainAssignment(info, registrar, pp::ledger::AccountIds::ID_FIRST_USER, plain, "SHOPCO", making()));
   op::SignerSet other = registrar;
-  other.account = pp::AccountIds::ID_RESERVE;
+  other.account = pp::ledger::AccountIds::ID_RESERVE;
   EXPECT_FALSE(makeDomainAssignment(info, other, id, plain, "SHOPCO", making()));
 }
 
@@ -227,7 +227,7 @@ TEST(AdminOperationsTest, TheRecoverySetNamesANewAdminSet) {
 
 TEST(AdminOperationsTest, AGenesisPlanIsBlockZeroForTheAdminSetToSign) {
   GenesisForm form;
-  form.config = pp::chain_genesis::defaultConfig("new-net");
+  form.config = pp::ledger::chain_genesis::defaultConfig("new-net");
   form.config.genesisTime = 1'900'000'000;
   auto set = [](size_t n, uint32_t min) {
     PlanKeys k;
@@ -243,8 +243,8 @@ TEST(AdminOperationsTest, AGenesisPlanIsBlockZeroForTheAdminSetToSign) {
   form.fee = set(1, 1);
   form.recycle = set(1, 1);
   form.recovery = set(3, 2);
-  form.recoveryDelayEpochs = pp::chain_genesis::defaultRecoveryDelayEpochs(form.config);
-  form.miners = {{key(), pp::chain_genesis::defaultMinerStake(1)}};
+  form.recoveryDelayEpochs = pp::ledger::chain_genesis::defaultRecoveryDelayEpochs(form.config);
+  form.miners = {{key(), pp::ledger::chain_genesis::defaultMinerStake(1)}};
   EXPECT_FALSE(makeGenesisPlan(form, "", 1'800'000'000)); // no beacon key yet
   form.beaconKey = key();
   auto plan = makeGenesisPlan(form, "launch", 1'800'000'000);
@@ -263,7 +263,7 @@ TEST(AdminOperationsTest, AGenesisPlanIsBlockZeroForTheAdminSetToSign) {
   EXPECT_TRUE(symbol);
   form.names.fee = "TOOLONG";
   EXPECT_FALSE(makeGenesisPlan(form, "", 1'800'000'000)); // 1-3 letters
-  form.names = pp::chain_genesis::defaultSystemNames();
+  form.names = pp::ledger::chain_genesis::defaultSystemNames();
 
   form.admin = set(2, 2); // the admin set needs at least 3 keys
   EXPECT_FALSE(makeGenesisPlan(form, "", 1'800'000'000));

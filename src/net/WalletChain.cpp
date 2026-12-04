@@ -6,7 +6,7 @@
 #include "ledger/chain/Domains.h"
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/BinaryPack.hpp"
+#include "ledger/common/BinaryPack.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -21,7 +21,7 @@ constexpr uint64_t kMaxBlocksUnderTip = 64;
 
 } // namespace
 
-pp::Roe<pp::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
+pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
   if (genesis_) {
     return *genesis_;
   }
@@ -29,14 +29,14 @@ pp::Roe<pp::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
   if (!block) {
     return block.error();
   }
-  if (auto ok = pp::verify::checkGenesis(block.value(), card_.genesisHash); !ok) {
+  if (auto ok = pp::ledger::verify::checkGenesis(block.value(), card_.genesisHash); !ok) {
     return pp::Error(ok.error().message + ": this node serves another chain");
   }
   // Its network: the genesis record's config.
   const auto &records = block.value().block.records;
-  auto tx = records.empty() ? pp::Roe<pp::Ledger::TxGenesis>(pp::Error("no genesis record"))
-                            : pp::utl::binaryUnpack<pp::Ledger::TxGenesis>(records.front().data);
-  pp::GenesisAccountMeta meta;
+  auto tx = records.empty() ? pp::Roe<pp::ledger::Ledger::TxGenesis>(pp::Error("no genesis record"))
+                            : pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxGenesis>(records.front().data);
+  pp::ledger::GenesisAccountMeta meta;
   if (!tx || !meta.ltsFromString(tx.value().meta) || meta.config.networkId != card_.networkId) {
     return pp::Error("Block 0 is not network " + card_.networkId + "'s");
   }
@@ -44,7 +44,7 @@ pp::Roe<pp::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
   return *genesis_;
 }
 
-pp::Roe<std::pair<VerifiedTip, std::vector<pp::Ledger::ChainNode>>>
+pp::Roe<std::pair<VerifiedTip, std::vector<pp::ledger::Ledger::ChainNode>>>
 Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   auto zero = genesis(link);
   if (!zero) {
@@ -57,12 +57,12 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   if (!signedTip.value()) {
     return pp::Error("The node holds no tip the beacon signed");
   }
-  const pp::Client::SignedTip tip = *signedTip.value();
+  const pp::ledger::Client::SignedTip tip = *signedTip.value();
   const uint64_t bottom = downTo.value_or(tip.height);
   if (bottom > tip.height || tip.height - bottom > kMaxBlocksUnderTip) {
     return pp::Error("The node's state is not near its signed tip: ask again");
   }
-  std::vector<pp::Ledger::ChainNode> blocks;
+  std::vector<pp::ledger::Ledger::ChainNode> blocks;
   for (uint64_t id = tip.height + 1; id-- > bottom;) {
     auto block = link.block(id);
     if (!block) {
@@ -74,7 +74,7 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   if (!proof) {
     return proof.error();
   }
-  auto trail = pp::verify::authorityAt(zero.value(), card_.genesisHash, proof.value(), tip.height,
+  auto trail = pp::ledger::verify::authorityAt(zero.value(), card_.genesisHash, proof.value(), tip.height,
                                        blocks.front().block.epoch);
   if (!trail) {
     return pp::Error("The beacon authority does not follow from block 0: " + trail.error().message);
@@ -82,7 +82,7 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   if (auto ok = trail.value().verifyTip(tip); !ok) {
     return pp::Error("The tip is not the beacon's: " + ok.error().message);
   }
-  if (auto ok = pp::verify::checkBlocksUnderTip(tip, blocks); !ok) {
+  if (auto ok = pp::ledger::verify::checkBlocksUnderTip(tip, blocks); !ok) {
     return pp::Error(ok.error().message);
   }
   VerifiedTip verified;
@@ -115,7 +115,7 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
       why = checked.error().message;
       continue;
     }
-    auto proven = pp::verify::checkAccountProof(checked.value().second.back().block, proof.value(), id);
+    auto proven = pp::ledger::verify::checkAccountProof(checked.value().second.back().block, proof.value(), id);
     if (!proven) {
       return pp::Error("The node's account proof does not hold: " + proven.error().message);
     }
@@ -134,7 +134,7 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
 }
 
 pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typed) {
-  auto name = pp::chain_domain::normalize(typed);
+  auto name = pp::ledger::chain_domain::normalize(typed);
   if (!name) {
     return pp::Error("Not a domain: 1 to 7 letters A-Z");
   }
@@ -150,7 +150,7 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
       why = checked.error().message;
       continue;
     }
-    auto proven = pp::verify::checkDomainProof(checked.value().second.back().block, proof.value(), *name);
+    auto proven = pp::ledger::verify::checkDomainProof(checked.value().second.back().block, proof.value(), *name);
     if (!proven) {
       return pp::Error("The node's domain proof does not hold: " + proven.error().message);
     }
@@ -188,15 +188,15 @@ pp::Roe<uint64_t> Verifier::accountOf(ChainLink &link, const std::string &typed)
   return *found.value().accountId;
 }
 
-pp::operation::SignerSet signersOf(const VerifiedAccount &account) {
-  pp::operation::SignerSet signers;
+pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account) {
+  pp::ledger::operation::SignerSet signers;
   signers.account = account.id;
   signers.publicKeys = account.wallet.publicKeys;
   signers.minSignatures = account.wallet.minSignatures;
   return signers;
 }
 
-pp::Roe<pp::UserAccount> provenState(ChainLink &link, const VerifiedAccount &account) {
+pp::Roe<pp::ledger::UserAccount> provenState(ChainLink &link, const VerifiedAccount &account) {
   if (!account.exists) {
     return pp::Error("Account " + std::to_string(account.id) + " does not exist");
   }
@@ -204,55 +204,55 @@ pp::Roe<pp::UserAccount> provenState(ChainLink &link, const VerifiedAccount &acc
   if (!state) {
     return state.error();
   }
-  if (pp::AccountBuffer::attachmentHashOf(state.value().meta) != account.attachmentHash) {
+  if (pp::ledger::AccountBuffer::attachmentHashOf(state.value().meta) != account.attachmentHash) {
     return pp::Error("The node's copy of the account's attachment is not the proven one");
   }
-  pp::UserAccount out;
+  pp::ledger::UserAccount out;
   out.wallet = account.wallet;
   out.meta = state.value().meta;
   return out;
 }
 
-pp::Roe<pp::operation::Operation> makeMoveAll(const ChainInfo &chain, const pp::operation::SignerSet &from,
-                                              const pp::UserAccount &state, uint64_t to, const Making &making) {
+pp::Roe<pp::ledger::operation::Operation> makeMoveAll(const ChainInfo &chain, const pp::ledger::operation::SignerSet &from,
+                                              const pp::ledger::UserAccount &state, uint64_t to, const Making &making) {
   if (!from.account || *from.account == to) {
     return pp::Error("Move it to another account");
   }
   if (auto ok = checkNotFrozen(state); !ok) {
     return ok.error();
   }
-  pp::Ledger::TxDefault probe;
+  pp::ledger::Ledger::TxDefault probe;
   probe.fromWalletId = *from.account;
-  auto least = pp::minimumFeeFor(chain.meta.config, pp::Ledger::TypedTx(probe));
+  auto least = pp::ledger::minimumFeeFor(chain.meta.config, pp::ledger::Ledger::TypedTx(probe));
   if (!least) {
     return pp::Error("Cannot work out the fee: " + least.error().message);
   }
   const uint64_t fee = least.value();
-  std::vector<pp::operation::Payment> payments;
+  std::vector<pp::ledger::operation::Payment> payments;
   for (const auto &[token, amount] : state.wallet.mBalances) {
-    if (token != pp::AccountIds::ID_GENESIS && token != *from.account && amount > 0) {
+    if (token != pp::ledger::AccountIds::ID_GENESIS && token != *from.account && amount > 0) {
       payments.push_back({to, static_cast<uint64_t>(amount), token});
     }
   }
-  const auto native = state.wallet.mBalances.find(pp::AccountIds::ID_GENESIS);
+  const auto native = state.wallet.mBalances.find(pp::ledger::AccountIds::ID_GENESIS);
   const uint64_t held = native == state.wallet.mBalances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second);
   const uint64_t fees = fee * (payments.size() + 1);
   if (held <= fees) {
-    return pp::Error("The account holds " + pp::operation::groupDigits(held) + " of the native token: not enough for " +
-                     std::to_string(payments.size() + 1) + " transfers' fees (" + pp::operation::groupDigits(fees) + ")");
+    return pp::Error("The account holds " + pp::ledger::operation::groupDigits(held) + " of the native token: not enough for " +
+                     std::to_string(payments.size() + 1) + " transfers' fees (" + pp::ledger::operation::groupDigits(fees) + ")");
   }
   payments.push_back({to, held - fees, 0});
-  pp::operation::Common common;
+  pp::ledger::operation::Common common;
   common.networkId = chain.networkId;
   common.genesisHash = chain.genesisHash;
   common.signers = from;
-  common.window = pp::operation::windowFrom(making.now, making.validForSeconds);
+  common.window = pp::ledger::operation::windowFrom(making.now, making.validForSeconds);
   common.notes = making.notes;
   common.createdAt = making.now;
   if (payments.size() == 1) {
-    return pp::operation::transfer(common, to, payments.front().amount, fee);
+    return pp::ledger::operation::transfer(common, to, payments.front().amount, fee);
   }
-  return pp::operation::transfers(common, payments, fee);
+  return pp::ledger::operation::transfers(common, payments, fee);
 }
 
 std::vector<NodeView> checkNodes(const wallet::NetworkCard &card) {

@@ -2,8 +2,8 @@
 
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/client/Client.h"
-#include "ledger/lib/common/BinaryPack.hpp"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 #include "ledger/network/LedgerAmpRuntime.h"
 #include "ledger/network/amp/AmpIdentity.h"
 
@@ -11,11 +11,11 @@
 
 namespace apps::net {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 struct ChainLink::State {
-  pp::network::LedgerAmpRuntime runtime;
-  pp::Client client;
+  pp::ledger::network::LedgerAmpRuntime runtime;
+  pp::ledger::Client client;
   bool started{false};
   ~State() {
     if (started) {
@@ -37,11 +37,11 @@ pp::Roe<void> ChainLink::connect(const std::string &multiaddr) {
     return pp::Error("Not a node address: it starts with /ip4/ or /dns4/ and ends with /p2p/…");
   }
   // An identity of its own each time: nodes need not know the app.
-  auto identity = pp::utl::mlDsaGenerate();
+  auto identity = pp::ledger::utl::mlDsaGenerate();
   if (!identity) {
     return pp::Error("Cannot make a network identity: " + identity.error().message);
   }
-  auto config = pp::network::LedgerAmpConfigFromPrivateKey(identity.value().privateKey, 0);
+  auto config = pp::ledger::network::LedgerAmpConfigFromPrivateKey(identity.value().privateKey, 0);
   if (!config) {
     return pp::Error("Cannot set up the network: " + config.error().message);
   }
@@ -85,7 +85,7 @@ pp::Roe<ChainInfo> ChainLink::info() {
   return info;
 }
 
-pp::Roe<pp::UserAccount> ChainLink::account(uint64_t id) {
+pp::Roe<pp::ledger::UserAccount> ChainLink::account(uint64_t id) {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
@@ -108,7 +108,7 @@ pp::Roe<op::SignerSet> ChainLink::signersOf(uint64_t id) {
   return signers;
 }
 
-pp::Roe<pp::Ledger::ChainNode> ChainLink::block(uint64_t id) {
+pp::Roe<pp::ledger::Ledger::ChainNode> ChainLink::block(uint64_t id) {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
@@ -119,7 +119,7 @@ pp::Roe<pp::Ledger::ChainNode> ChainLink::block(uint64_t id) {
   return found.value();
 }
 
-pp::Roe<std::optional<pp::Client::SignedTip>> ChainLink::signedTip() {
+pp::Roe<std::optional<pp::ledger::Client::SignedTip>> ChainLink::signedTip() {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
@@ -130,7 +130,7 @@ pp::Roe<std::optional<pp::Client::SignedTip>> ChainLink::signedTip() {
   return status.value().signedTip;
 }
 
-pp::Roe<pp::Client::AuthorityProof> ChainLink::authorityProof(uint64_t upTo) {
+pp::Roe<pp::ledger::Client::AuthorityProof> ChainLink::authorityProof(uint64_t upTo) {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
@@ -141,7 +141,7 @@ pp::Roe<pp::Client::AuthorityProof> ChainLink::authorityProof(uint64_t upTo) {
   return proof.value();
 }
 
-pp::Roe<pp::Client::AccountProof> ChainLink::accountProof(uint64_t id) {
+pp::Roe<pp::ledger::Client::AccountProof> ChainLink::accountProof(uint64_t id) {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
@@ -152,7 +152,7 @@ pp::Roe<pp::Client::AccountProof> ChainLink::accountProof(uint64_t id) {
   return proof.value();
 }
 
-pp::Roe<pp::Client::DomainProof> ChainLink::domainProof(const std::string &domain) {
+pp::Roe<pp::ledger::Client::DomainProof> ChainLink::domainProof(const std::string &domain) {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
@@ -163,7 +163,7 @@ pp::Roe<pp::Client::DomainProof> ChainLink::domainProof(const std::string &domai
   return proof.value();
 }
 
-pp::Roe<pp::Client::ProducerStatsResponse> ChainLink::producerStats(uint64_t from, uint64_t to) {
+pp::Roe<pp::ledger::Client::ProducerStatsResponse> ChainLink::producerStats(uint64_t from, uint64_t to) {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
@@ -174,11 +174,11 @@ pp::Roe<pp::Client::ProducerStatsResponse> ChainLink::producerStats(uint64_t fro
   return stats.value();
 }
 
-pp::Roe<std::vector<pp::Ledger::Record>> ChainLink::transactions(uint64_t id) {
+pp::Roe<std::vector<pp::ledger::Ledger::Record>> ChainLink::transactions(uint64_t id) {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
-  pp::Client::TxGetByWalletRequest request;
+  pp::ledger::Client::TxGetByWalletRequest request;
   request.walletId = id;
   auto found = state_->client.fetchTransactionsByWallet(request);
   if (!found) {
@@ -187,7 +187,7 @@ pp::Roe<std::vector<pp::Ledger::Record>> ChainLink::transactions(uint64_t id) {
   return std::move(found.value().transactions);
 }
 
-pp::Roe<uint64_t> ChainLink::minimumFee(const pp::Ledger::Record &record) {
+pp::Roe<uint64_t> ChainLink::minimumFee(const pp::ledger::Ledger::Record &record) {
   auto chain = info();
   if (!chain) {
     return chain.error();
@@ -196,7 +196,7 @@ pp::Roe<uint64_t> ChainLink::minimumFee(const pp::Ledger::Record &record) {
   if (!typed) {
     return pp::Error("The transaction does not decode: " + typed.error().message);
   }
-  auto fee = pp::minimumFeeFor(chain.value().meta.config, typed.value());
+  auto fee = pp::ledger::minimumFeeFor(chain.value().meta.config, typed.value());
   if (!fee) {
     return pp::Error("Cannot work out the fee: " + fee.error().message);
   }
@@ -249,8 +249,8 @@ pp::Roe<bool> ChainLink::included(const op::Operation &operation) {
   }
   if (operation.kind == op::Kind::Recovery) {
     // No account pays it: in a block once the chain holds its announcement, pending or applied.
-    auto tx = pp::utl::binaryUnpack<pp::Ledger::TxRecovery>(operation.record.data);
-    pp::RecoveryAnnouncement announcement;
+    auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxRecovery>(operation.record.data);
+    pp::ledger::RecoveryAnnouncement announcement;
     if (!tx || !announcement.ltsFromString(tx.value().meta)) {
       return pp::Error("The recovery does not decode");
     }
@@ -271,22 +271,22 @@ pp::Roe<bool> ChainLink::included(const op::Operation &operation) {
   if (!payer) {
     return pp::Error("This kind of operation is not followed into a block");
   }
-  std::vector<const pp::Ledger::Record *> wanted{&operation.record};
+  std::vector<const pp::ledger::Ledger::Record *> wanted{&operation.record};
   for (const auto &more : operation.moreRecords) {
     wanted.push_back(&more);
   }
   // The payer's latest transactions, page by page back (a page is a few dozen blocks): a batch's
   // transfers may spread over several.
-  pp::Client::TxGetByWalletRequest request;
+  pp::ledger::Client::TxGetByWalletRequest request;
   request.walletId = *payer;
   for (int page = 0; page < kIncludedPages && !wanted.empty(); ++page) {
     auto found = state_->client.fetchTransactionsByWallet(request);
     if (!found) {
       return pp::Error("Cannot read the account's transactions: " + found.error().message);
     }
-    std::erase_if(wanted, [&found](const pp::Ledger::Record *record) {
+    std::erase_if(wanted, [&found](const pp::ledger::Ledger::Record *record) {
       return std::any_of(found.value().transactions.begin(), found.value().transactions.end(),
-                         [record](const pp::Ledger::Record &r) { return r.type == record->type && r.data == record->data; });
+                         [record](const pp::ledger::Ledger::Record &r) { return r.type == record->type && r.data == record->data; });
     });
     if (found.value().nextBlockId == 0 || found.value().nextBlockId == request.beforeBlockId) {
       break; // the start of the chain

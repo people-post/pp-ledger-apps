@@ -6,7 +6,7 @@
 
 #include "core/SigningLog.h"
 #include "core/Vault.h"
-#include "lib/net/certificate/RelayCertificate.h"
+#include "core/net/certificate/RelayCertificate.h"
 
 #include "common/Error.h"
 
@@ -50,8 +50,8 @@ struct CertificateOperation {
 struct CertificateReview {
   CertificateOperation operation;
   /** Decoded from `operation.body`. */
-  pbr::RelayCertificateBody certificate;
-  pbr::RelayId relayId;
+  pp::core::RelayCertificateBody certificate;
+  pp::core::RelayId relayId;
   /** The keys (indices into `operation.publicKeys`) whose signature verifies, each once, in index order. */
   std::vector<uint32_t> signedBy;
   /** Whether `signedBy` reaches the threshold. */
@@ -62,7 +62,7 @@ struct CertificateReview {
  * A new operation for relay certificate `body` (its founding set, any set changes, the hot keys and origins): the
  * signers are the set in force; no signature yet. Refused: a body that does not encode and decode back the same.
  */
-pp::Roe<CertificateOperation> newRelayCertificateOperation(const pbr::RelayCertificateBody &body,
+pp::Roe<CertificateOperation> newRelayCertificateOperation(const pp::core::RelayCertificateBody &body,
                                                            const std::string &serviceName, const std::string &notes,
                                                            int64_t now);
 
@@ -106,6 +106,6 @@ pp::Roe<size_t> addCertificateCopies(CertificateReview &review, const std::vecto
  * The certificate the signatures make (`threshold` of them, in index order), read as its readers read it at `nowMs`:
  * pinned to the body's relay id, its rules checked. Refused with the readers' verdict.
  */
-pp::Roe<pbr::RelayCertificate> combineRelayCertificate(const CertificateReview &review, int64_t nowMs);
+pp::Roe<pp::core::RelayCertificate> combineRelayCertificate(const CertificateReview &review, int64_t nowMs);
 
 } // namespace apps

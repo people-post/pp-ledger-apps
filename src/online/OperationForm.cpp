@@ -9,7 +9,7 @@
 
 namespace apps::online {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 const std::vector<ui_host::FileFilter> kOperations = {{"Operation files", "json"}};
@@ -21,15 +21,15 @@ int64_t nowSeconds() {
 
 std::string accountTitle(uint64_t id) {
   switch (id) {
-  case pp::AccountIds::ID_GENESIS:
+  case pp::ledger::AccountIds::ID_GENESIS:
     return "Genesis (admin)";
-  case pp::AccountIds::ID_RESERVE:
+  case pp::ledger::AccountIds::ID_RESERVE:
     return "Reserve";
-  case pp::AccountIds::ID_REGISTRAR:
+  case pp::ledger::AccountIds::ID_REGISTRAR:
     return "Registrar";
-  case pp::AccountIds::ID_FEE:
+  case pp::ledger::AccountIds::ID_FEE:
     return "Fee";
-  case pp::AccountIds::ID_RECYCLE:
+  case pp::ledger::AccountIds::ID_RECYCLE:
     return "Recycle";
   default:
     return "account " + formatAmount(id);

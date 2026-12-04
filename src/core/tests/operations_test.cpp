@@ -8,7 +8,7 @@
 #include <gtest/gtest.h>
 
 using namespace apps;
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
@@ -30,11 +30,11 @@ struct Holders {
   std::string transferFile(const std::string &name) {
     op::Common common;
     common.networkId = "test-net";
-    common.signers.account = pp::AccountIds::ID_RESERVE;
+    common.signers.account = pp::ledger::AccountIds::ID_RESERVE;
     common.signers.minSignatures = 2;
     common.signers.publicKeys = {aliceKey.publicKey, bobKey.publicKey};
     common.window = op::windowFrom(1'800'000'000, 86400);
-    auto transfer = op::transfer(common, pp::AccountIds::ID_REGISTRAR, 1'000'000, 1);
+    auto transfer = op::transfer(common, pp::ledger::AccountIds::ID_REGISTRAR, 1'000'000, 1);
     EXPECT_TRUE(transfer);
     EXPECT_TRUE(op::save(transfer.value(), dir / name));
     return dir / name;
@@ -108,7 +108,7 @@ TEST(OperationsTest, SignersAreNamedFromTheAddressBookThenTheVault) {
   const auto bobKeys = h.bob.keys().value();
   EXPECT_EQ(signerName(h.aliceKey.publicKey, book, bobKeys).rfind("Alice A. (Reserve, ", 0), 0u);
   EXPECT_EQ(signerName(h.bobKey.publicKey, book, bobKeys).rfind("Bob (your key, ", 0), 0u);
-  const std::string stranger = pp::utl::mlDsaGenerate().value().publicKey;
+  const std::string stranger = pp::ledger::utl::mlDsaGenerate().value().publicKey;
   EXPECT_EQ(signerName(stranger, book, bobKeys), op::fingerprint(stranger));
 }
 

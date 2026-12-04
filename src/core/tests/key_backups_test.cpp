@@ -2,7 +2,7 @@
 #include "core/KeyBackups.h"
 #include "TempDir.h"
 
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
 
@@ -17,10 +17,10 @@ TEST(KeyBackupsTest, AKeyMovesBetweenVaultsThroughABackup) {
   auto key = from.generateKey("savings", Role::Owner);
   ASSERT_TRUE(key);
 
-  EXPECT_FALSE(exportKeyBackup(from, key.value().id, "short", pp::operation::KeyBackupLimits::minimum()));
-  auto json = exportKeyBackup(from, key.value().id, "a backup passphrase", pp::operation::KeyBackupLimits::minimum());
+  EXPECT_FALSE(exportKeyBackup(from, key.value().id, "short", pp::ledger::operation::KeyBackupLimits::minimum()));
+  auto json = exportKeyBackup(from, key.value().id, "a backup passphrase", pp::ledger::operation::KeyBackupLimits::minimum());
   ASSERT_TRUE(json) << json.error().message;
-  EXPECT_EQ(pp::operation::keyBackupPublicKey(json.value()).value(), key.value().publicKey);
+  EXPECT_EQ(pp::ledger::operation::keyBackupPublicKey(json.value()).value(), key.value().publicKey);
 
   EXPECT_FALSE(importKeyBackup(to, json.value(), "not the passphrase", Role::Owner));
   auto imported = importKeyBackup(to, json.value(), "a backup passphrase", Role::Owner);
@@ -30,5 +30,5 @@ TEST(KeyBackupsTest, AKeyMovesBetweenVaultsThroughABackup) {
   // The same key: what one vault signs, the other's key verifies — and the other signs too.
   auto signature = to.sign(imported.value().id, "message");
   ASSERT_TRUE(signature);
-  EXPECT_TRUE(pp::utl::mlDsaVerify(key.value().publicKey, "message", signature.value()));
+  EXPECT_TRUE(pp::ledger::utl::mlDsaVerify(key.value().publicKey, "message", signature.value()));
 }

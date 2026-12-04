@@ -7,7 +7,7 @@
 
 namespace apps::net {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 pp::Roe<uint64_t> blockAt(ChainLink &link, const ChainInfo &chain, int64_t unixTime) {
   const auto &config = chain.meta.config;
@@ -78,21 +78,21 @@ pp::Roe<fees::Report> readPeriod(ChainLink &link, uint64_t from, uint64_t to,
     m.registered = state && state.value().wallet.miner.registered; // an ended account is not
     report.miners.push_back(m);
   }
-  auto fee = link.account(pp::AccountIds::ID_FEE);
+  auto fee = link.account(pp::ledger::AccountIds::ID_FEE);
   if (!fee) {
     return fee.error();
   }
   const auto &balances = fee.value().wallet.mBalances;
-  const auto native = balances.find(pp::AccountIds::ID_GENESIS);
+  const auto native = balances.find(pp::ledger::AccountIds::ID_GENESIS);
   report.feeBalance = native == balances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second);
   return report;
 }
 
 pp::Roe<uint64_t> payoutFee(const ChainInfo &chain, const std::string &meta) {
-  pp::Ledger::TxDefault probe;
-  probe.fromWalletId = pp::AccountIds::ID_FEE;
+  pp::ledger::Ledger::TxDefault probe;
+  probe.fromWalletId = pp::ledger::AccountIds::ID_FEE;
   probe.meta = meta;
-  auto fee = pp::minimumFeeFor(chain.meta.config, pp::Ledger::TypedTx(probe));
+  auto fee = pp::ledger::minimumFeeFor(chain.meta.config, pp::ledger::Ledger::TypedTx(probe));
   if (!fee) {
     return pp::Error("Cannot work out the payouts' fee: " + fee.error().message);
   }
@@ -105,7 +105,7 @@ pp::Roe<op::Operation> makePayouts(const ChainInfo &chain, const op::SignerSet &
   if (making.validForSeconds <= 0 || (longest > 0 && static_cast<uint64_t>(making.validForSeconds) > longest)) {
     return pp::Error("The chain lets an operation wait at most " + std::to_string(longest / 3600) + " hours");
   }
-  if (feeAccount.account != pp::AccountIds::ID_FEE) {
+  if (feeAccount.account != pp::ledger::AccountIds::ID_FEE) {
     return pp::Error("Payouts come from the fee account");
   }
   const auto &payouts = round.table.payouts;

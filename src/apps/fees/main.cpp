@@ -32,7 +32,7 @@ int main(int argc, char **argv) {
   Online online(app, session);
   FeeDesk desk(session);
   // Payouts are checked against the round they name; anything else as the other apps do.
-  session.compare = [&](const pp::operation::Operation &operation,
+  session.compare = [&](const pp::ledger::operation::Operation &operation,
                         std::function<void(std::vector<std::pair<std::string, std::string>>)> done) {
     compareWithRounds(online, desk, operation, std::move(done));
   };

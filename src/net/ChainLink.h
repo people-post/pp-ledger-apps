@@ -21,7 +21,7 @@ struct ChainInfo {
   std::string genesisHash;
   uint64_t nextBlockId{0};
   /** The config in force (and any update pending), the admin keys, the authority. */
-  pp::GenesisAccountMeta meta;
+  pp::ledger::GenesisAccountMeta meta;
 };
 
 class ChainLink {
@@ -37,34 +37,34 @@ public:
   const std::string &address() const { return address_; }
 
   pp::Roe<ChainInfo> info();
-  pp::Roe<pp::UserAccount> account(uint64_t id);
+  pp::Roe<pp::ledger::UserAccount> account(uint64_t id);
   /** Account `id`'s keys and threshold: who signs for it. */
-  pp::Roe<pp::operation::SignerSet> signersOf(uint64_t id);
+  pp::Roe<pp::ledger::operation::SignerSet> signersOf(uint64_t id);
   /** Block `id` (its header and records). */
-  pp::Roe<pp::Ledger::ChainNode> block(uint64_t id);
+  pp::Roe<pp::ledger::Ledger::ChainNode> block(uint64_t id);
   /** The beacon's latest signed tip as the node holds it (STATUS); none when it holds none. */
-  pp::Roe<std::optional<pp::Client::SignedTip>> signedTip();
+  pp::Roe<std::optional<pp::ledger::Client::SignedTip>> signedTip();
   /** AUTHORITY_PROOF up to block `upTo`: the records that changed the beacon authority. */
-  pp::Roe<pp::Client::AuthorityProof> authorityProof(uint64_t upTo);
+  pp::Roe<pp::ledger::Client::AuthorityProof> authorityProof(uint64_t upTo);
   /** ACCOUNT_PROOF: account `id` in the node's tip state, with its Merkle path. */
-  pp::Roe<pp::Client::AccountProof> accountProof(uint64_t id);
+  pp::Roe<pp::ledger::Client::AccountProof> accountProof(uint64_t id);
   /** DOMAIN_GET: `domain` (capital letters) in the node's tip state, with its Merkle path. */
-  pp::Roe<pp::Client::DomainProof> domainProof(const std::string &domain);
+  pp::Roe<pp::ledger::Client::DomainProof> domainProof(const std::string &domain);
   /** One page of PRODUCER_STATS for blocks [from, to) (the node caps a page). */
-  pp::Roe<pp::Client::ProducerStatsResponse> producerStats(uint64_t from, uint64_t to);
+  pp::Roe<pp::ledger::Client::ProducerStatsResponse> producerStats(uint64_t from, uint64_t to);
   /** Account `id`'s latest transactions (latest first; as many as the node returns in one page). */
-  pp::Roe<std::vector<pp::Ledger::Record>> transactions(uint64_t id);
+  pp::Roe<std::vector<pp::ledger::Ledger::Record>> transactions(uint64_t id);
   /** The least fee `record` may carry under the config in force. */
-  pp::Roe<uint64_t> minimumFee(const pp::Ledger::Record &record);
+  pp::Roe<uint64_t> minimumFee(const pp::ledger::Ledger::Record &record);
 
   /**
    * Send a complete operation: refused when short of its quorum, or made for another network or
    * another chain of it (its genesis hash). Sending again is harmless (OPERATION_FILE.md). A batch
    * goes transfer by transfer; refused when any is (the others are sent).
    */
-  pp::Roe<void> submit(const pp::operation::Operation &operation);
+  pp::Roe<void> submit(const pp::ledger::operation::Operation &operation);
   /** Whether the operation's transactions are all in blocks (looked for among their payer's latest). */
-  pp::Roe<bool> included(const pp::operation::Operation &operation);
+  pp::Roe<bool> included(const pp::ledger::operation::Operation &operation);
 
 private:
   /** Pages of the payer's transactions looked through for an operation's (about 32 blocks each). */

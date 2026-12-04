@@ -5,7 +5,7 @@
 
 namespace apps {
 
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 pp::Roe<Review> openOperation(const std::string &path) {
   auto operation = op::load(path);

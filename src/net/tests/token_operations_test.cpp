@@ -2,20 +2,20 @@
 #include "net/TokenOperations.h"
 
 #include "ledger/client/AccountIds.h"
-#include "ledger/lib/common/BinaryPack.hpp"
-#include "ledger/lib/common/Utilities.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
 
 using namespace apps::net;
-namespace op = pp::operation;
+namespace op = pp::ledger::operation;
 
 namespace {
 
-constexpr uint64_t kIssuer = pp::AccountIds::ID_FIRST_ISSUED + 50;
-constexpr uint64_t kHolder = pp::AccountIds::ID_FIRST_USER + 7;
+constexpr uint64_t kIssuer = pp::ledger::AccountIds::ID_FIRST_ISSUED + 50;
+constexpr uint64_t kHolder = pp::ledger::AccountIds::ID_FIRST_USER + 7;
 
-std::string key() { return pp::utl::mlDsaGenerate().value().publicKey; }
+std::string key() { return pp::ledger::utl::mlDsaGenerate().value().publicKey; }
 
 ChainInfo chain() {
   ChainInfo info;
@@ -31,19 +31,19 @@ ChainInfo chain() {
 }
 
 /** The issuer: 2 of 3 keys, `native` to pay with, `issued` of its token out. */
-pp::UserAccount issuer(int64_t native, int64_t issued = 0) {
-  pp::UserAccount account;
+pp::ledger::UserAccount issuer(int64_t native, int64_t issued = 0) {
+  pp::ledger::UserAccount account;
   account.wallet.publicKeys = {key(), key(), key()};
   account.wallet.minSignatures = 2;
   account.wallet.keyType = 1;
-  account.wallet.mBalances[pp::AccountIds::ID_GENESIS] = native;
+  account.wallet.mBalances[pp::ledger::AccountIds::ID_GENESIS] = native;
   if (issued != 0) {
     account.wallet.mBalances[kIssuer] = -issued;
   }
   return account;
 }
 
-op::SignerSet signersOf(uint64_t id, const pp::UserAccount &account) {
+op::SignerSet signersOf(uint64_t id, const pp::ledger::UserAccount &account) {
   op::SignerSet signers;
   signers.account = id;
   signers.publicKeys = account.wallet.publicKeys;
@@ -53,10 +53,10 @@ op::SignerSet signersOf(uint64_t id, const pp::UserAccount &account) {
 
 Making making() { return {1'800'000'000, 86400, "as agreed"}; }
 
-pp::Ledger::Record recordOf(const pp::Ledger::TxDefault &tx) {
-  pp::Ledger::Record record;
-  record.type = pp::Ledger::T_DEFAULT;
-  record.data = pp::utl::binaryPack(tx);
+pp::ledger::Ledger::Record recordOf(const pp::ledger::Ledger::TxDefault &tx) {
+  pp::ledger::Ledger::Record record;
+  record.type = pp::ledger::Ledger::T_DEFAULT;
+  record.data = pp::ledger::utl::binaryPack(tx);
   return record;
 }
 
@@ -64,16 +64,16 @@ pp::Ledger::Record recordOf(const pp::Ledger::TxDefault &tx) {
 
 TEST(TokenOperationsTest, TheOverviewReadsTheSupplyAndWatchesTheRenewal) {
   const ChainInfo info = chain();
-  pp::UserAccount account = issuer(1'000'000, 2500);
+  pp::ledger::UserAccount account = issuer(1'000'000, 2500);
   account.wallet.mBalances[kIssuer + 1] = 40; // another issuer's token, held
-  pp::Ledger::TxDefault issued;
+  pp::ledger::Ledger::TxDefault issued;
   issued.tokenId = kIssuer;
   issued.fromWalletId = kIssuer;
   issued.toWalletId = kHolder;
   issued.amount = 2500;
   issued.fee = 3;
-  pp::Ledger::TxDefault funded;
-  funded.fromWalletId = pp::AccountIds::ID_REGISTRAR;
+  pp::ledger::Ledger::TxDefault funded;
+  funded.fromWalletId = pp::ledger::AccountIds::ID_REGISTRAR;
   funded.toWalletId = kIssuer;
   funded.amount = 5000;
   auto overview = tokenOverview(info, kIssuer, account, {recordOf(issued), recordOf(funded)});
@@ -102,12 +102,12 @@ TEST(TokenOperationsTest, TheOverviewReadsTheSupplyAndWatchesTheRenewal) {
 
 TEST(TokenOperationsTest, IssuingIsATransferOfTheIssuersOwnToken) {
   const ChainInfo info = chain();
-  const pp::UserAccount account = issuer(1000);
+  const pp::ledger::UserAccount account = issuer(1000);
   const auto signers = signersOf(kIssuer, account);
   auto issue = makeIssue(info, signers, account, kHolder, 700, 10, making());
   ASSERT_TRUE(issue) << issue.error().message;
   EXPECT_EQ(issue.value().kind, op::Kind::Transfer);
-  auto tx = pp::utl::binaryUnpack<pp::Ledger::TxDefault>(issue.value().record.data);
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(issue.value().record.data);
   ASSERT_TRUE(tx);
   EXPECT_EQ(tx.value().tokenId, kIssuer);
   EXPECT_EQ(tx.value().fromWalletId, kIssuer);
@@ -127,7 +127,7 @@ TEST(TokenOperationsTest, IssuingIsATransferOfTheIssuersOwnToken) {
 
 TEST(TokenOperationsTest, SendingStaysWithinWhatTheAccountHolds) {
   const ChainInfo info = chain();
-  pp::UserAccount account = issuer(1000);
+  pp::ledger::UserAccount account = issuer(1000);
   account.wallet.mBalances[kIssuer + 1] = 40;
   const auto signers = signersOf(kIssuer, account);
   auto native = makeSend(info, signers, account, kHolder, 0, 900, 10, making());
@@ -139,12 +139,12 @@ TEST(TokenOperationsTest, SendingStaysWithinWhatTheAccountHolds) {
   // Its own token: issued, whatever it holds of it.
   auto own = makeSend(info, signers, account, kHolder, kIssuer, 5000, 10, making());
   ASSERT_TRUE(own) << own.error().message;
-  EXPECT_EQ(pp::utl::binaryUnpack<pp::Ledger::TxDefault>(own.value().record.data).value().tokenId, kIssuer);
+  EXPECT_EQ(pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(own.value().record.data).value().tokenId, kIssuer);
 }
 
 TEST(TokenOperationsTest, AKeyReplacementIsSignedByTheKeysInForce) {
   const ChainInfo info = chain();
-  const pp::UserAccount account = issuer(1000, 300);
+  const pp::ledger::UserAccount account = issuer(1000, 300);
   const auto signers = signersOf(kIssuer, account);
   const std::vector<std::string> next = {key(), key()};
   auto least = keyReplacementFee(info, signers, account, next, 2);
@@ -154,9 +154,9 @@ TEST(TokenOperationsTest, AKeyReplacementIsSignedByTheKeysInForce) {
   ASSERT_TRUE(replaced) << replaced.error().message;
   EXPECT_EQ(replaced.value().kind, op::Kind::AccountUpdate);
   EXPECT_EQ(replaced.value().signers.publicKeys, account.wallet.publicKeys); // the keys in force sign
-  auto tx = pp::utl::binaryUnpack<pp::Ledger::TxUserUpdate>(replaced.value().record.data);
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxUserUpdate>(replaced.value().record.data);
   ASSERT_TRUE(tx);
-  pp::UserAccount after;
+  pp::ledger::UserAccount after;
   ASSERT_TRUE(after.ltsFromString(tx.value().meta));
   EXPECT_EQ(after.wallet.publicKeys, next);
   EXPECT_EQ(after.wallet.minSignatures, 2u);
@@ -183,16 +183,16 @@ TEST(TokenOperationsTest, TheAccountNamesItsFirstRecoverySetThenTheSetActsAndAnA
   EXPECT_FALSE(delaySecondsFor(info, 1));
   info.meta.config.slotsPerEpoch = 720;
 
-  pp::UserAccount account = issuer(1000, 300);
+  pp::ledger::UserAccount account = issuer(1000, 300);
   const auto signers = signersOf(kIssuer, account);
   const std::vector<std::string> guardians = {key(), key(), key()};
   auto set = makeRecoverySet(info, signers, account, guardians, 2, week.value(), making());
   ASSERT_TRUE(set) << set.error().message;
   EXPECT_EQ(set.value().kind, op::Kind::AccountUpdate);
   EXPECT_EQ(set.value().signers.publicKeys, account.wallet.publicKeys); // the keys in force name it
-  pp::UserAccount after;
+  pp::ledger::UserAccount after;
   ASSERT_TRUE(after.ltsFromString(
-      pp::utl::binaryUnpack<pp::Ledger::TxUserUpdate>(set.value().record.data).value().meta));
+      pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxUserUpdate>(set.value().record.data).value().meta));
   EXPECT_EQ(after.wallet.recovery.publicKeys, guardians);
   EXPECT_EQ(after.wallet.recovery.minSignatures, 2u);
   EXPECT_EQ(after.wallet.recovery.delaySeconds, 7u * 86400);
@@ -200,7 +200,7 @@ TEST(TokenOperationsTest, TheAccountNamesItsFirstRecoverySetThenTheSetActsAndAnA
   EXPECT_FALSE(makeRecoverySet(info, signers, account, guardians, 4, week.value(), making()));
   EXPECT_FALSE(makeRecoverySet(info, signers, account, {account.wallet.publicKeys[0]}, 1, week.value(), making()));
   EXPECT_FALSE(makeRecoverySet(info, signers, issuer(0), guardians, 2, week.value(), making())); // cannot pay
-  EXPECT_FALSE(makeRecoverySet(info, signersOf(pp::AccountIds::ID_RESERVE, account), account, guardians, 2,
+  EXPECT_FALSE(makeRecoverySet(info, signersOf(pp::ledger::AccountIds::ID_RESERVE, account), account, guardians, 2,
                                week.value(), making())); // a system account
 
   // Named, it is the set's: the account's keys do not change it; the set does, signing itself.
