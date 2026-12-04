@@ -21,7 +21,6 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-
 /** "2026-10-20 12:00" (local time) or "+N" hours from now; nullopt when neither. */
 std::optional<int64_t> parseStart(const std::string &text, int64_t now) {
   if (!text.empty() && text.front() == '+') {

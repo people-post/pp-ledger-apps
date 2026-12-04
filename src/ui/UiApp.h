@@ -44,8 +44,11 @@ struct FileFilter {
   std::string pattern;
 };
 
-/** Files to open: `.ppcard` / `.ppop`, and the `.json` ones saved before them (pp-specs contracts/sharing/FILES.md). */
-inline const std::vector<FileFilter> kKeyCardFiles = {{"Key cards", "ppcard;json"}};
+/**
+ * Files to open (pp-specs contracts/sharing/FILES.md): key cards, `.ppcard` (one saved before them is refused when
+ * read); operation files, `.ppop` and the `.json` ones saved before them (still read).
+ */
+inline const std::vector<FileFilter> kKeyCardFiles = {{"Key cards", "ppcard"}};
 inline const std::vector<FileFilter> kOperationFiles = {{"Operation files", "ppop;json"}};
 /** Operation files to save. */
 inline const std::vector<FileFilter> kNewOperationFiles = {{"Operation files", "ppop"}};

@@ -22,6 +22,7 @@ namespace {
 
 const std::vector<FileFilter> kKeyBackups = {{"Key backups", "ppkey"}};
 
+const char *kKeyNameRule = "A key's name is 1 to 64 characters, with no line break: it is its key card's name.";
 const std::vector<FileFilter> kKeyFiles = {{"Private keys (pp-client keygen)", "key"}};
 const std::vector<FileFilter> kBackups = {{"Vault backups", "ppbackup"}};
 
@@ -107,6 +108,10 @@ void KeysScreen::generate(ui::DataModelHandle, ui::Event &, const ui::VariantLis
     say("Name the key (whose it is, what for) and choose its role.");
     return;
   }
+  if (!isKeyCardName(newLabel_)) {
+    say(kKeyNameRule);
+    return;
+  }
   auto key = session_.vault.generateKey(newLabel_, *role);
   if (!key) {
     say(key.error().message);
@@ -140,6 +145,10 @@ void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantLi
     }
     std::string secret = std::move(privateKey.value());
     const std::string label = newLabel_.empty() ? keyPath.stem().string() : newLabel_;
+    if (!isKeyCardName(label)) {
+      say(kKeyNameRule);
+      return;
+    }
     auto key = session_.vault.importKey(label, role, secret, pp::ledger::utl::hexDecode(trimmed(pubText.value())));
     sodium_memzero(secret.data(), secret.size());
     if (!key) {
@@ -161,6 +170,10 @@ void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
   auto key = session_.vault.key(keys_[static_cast<size_t>(index)].id);
   if (!key) {
     say(key.error().message);
+    return;
+  }
+  if (!isKeyCardName(key.value().label)) {
+    say("This key's name is not one a key card can carry (1 to 64 characters, no line break): the card is not made.");
     return;
   }
   KeyCard card{key.value().label, key.value().role, key.value().publicKey};

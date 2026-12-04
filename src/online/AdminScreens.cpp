@@ -19,7 +19,6 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-
 net::Making making(int64_t validFor, const std::string &notes) { return {nowSeconds(), validFor, notes}; }
 
 /** Names for keys, from the address book and the vault. */

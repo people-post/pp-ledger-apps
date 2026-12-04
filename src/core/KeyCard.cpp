@@ -21,11 +21,28 @@ int64_t nowMs() {
 
 ByteVector bytesOf(const std::string &s) { return ByteVector(s.begin(), s.end()); }
 
+/** Why the reader dropped the card's keys, as " (entry 1 (ledger-key): …)"; empty when it dropped none. */
+std::string droppedKeys(const std::vector<pp::core::CardDropped> &dropped) {
+  std::string out;
+  for (const auto &d : dropped) {
+    if (d.type != pp::core::kCardEntryLedgerKey) {
+      continue;
+    }
+    out += (out.empty() ? " (" : "; ") + std::string("entry ") + std::to_string(d.index + 1) + " (" + d.type +
+           "): " + d.why;
+  }
+  return out.empty() ? out : out + ")";
+}
+
 /** The card's ledger keys for a role these apps use, as KeyCards. */
 pp::Roe<std::vector<KeyCard>> ledgerKeys(const pp::core::Card &card) {
   std::vector<KeyCard> keys;
   for (const auto &entry : card.entries) {
     const auto *key = std::get_if<pp::core::CardLedgerKey>(&entry);
+    if (key && !key->SignedByHolder()) {
+      return pp::Error("A key card saved before .ppcard files, its key not signed by its holder: ask them for a new "
+                       "one (Keys, Save key card…)");
+    }
     const auto role = key ? roleFromName(key->role) : std::nullopt;
     if (!role) {
       continue;
@@ -40,6 +57,8 @@ pp::Roe<std::vector<KeyCard>> ledgerKeys(const pp::core::Card &card) {
 }
 
 } // namespace
+
+bool isKeyCardName(const std::string &label) { return pp::core::IsCardName(label); }
 
 pp::Roe<std::string> keyCardJson(const KeyCard &card, const KeyCardSignFn &sign, int64_t nowMs) {
   auto typed = pp::core::TypedSigningPublicKey(bytesOf(card.publicKey));
@@ -80,7 +99,8 @@ pp::Roe<KeyCard> keyCardFromJson(const std::string &json, int64_t nowMs, std::op
     std::erase_if(keys.value(), [&](const KeyCard &key) { return key.role != *role; });
   }
   if (keys.value().empty()) {
-    return pp::Error(role ? "The card holds no " + roleTitle(*role) + " key" : "The card holds no key these apps use");
+    return pp::Error((role ? "The card holds no " + roleTitle(*role) + " key" : "The card holds no key these apps use") +
+                     droppedKeys(read.value().dropped));
   }
   if (keys.value().size() > 1) {
     return pp::Error("The card holds more than one key" + (role ? " for " + roleTitle(*role) : std::string()));

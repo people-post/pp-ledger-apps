@@ -54,15 +54,37 @@ TEST(KeyCardTest, ACardRenamedOrSignedByAnotherKeyHoldsNoKey) {
   EXPECT_FALSE(keyCardJson(card, mallory.sign(), kNowMs));
 }
 
-TEST(KeyCardTest, AKeyCardSavedBeforeThePpcardStillReads) {
+TEST(KeyCardTest, AKeyCardSavedBeforeThePpcardIsRefused) {
   Holder bob;
   const std::string json = "{\"format\": \"pp-ledger-apps-keycard\", \"version\": 1, \"name\": \"Bob\", "
                            "\"role\": \"beacon\", \"publicKey\": \"" +
                            pp::ledger::utl::hexEncode(bob.pair.publicKey) +
                            "\", \"fingerprint\": \"0000-0000-0000-0000\"}";
   auto back = keyCardFromJson(json, kNowMs, Role::Beacon);
-  ASSERT_TRUE(back) << back.error().message;
-  EXPECT_EQ(back.value(), (KeyCard{"Bob", Role::Beacon, bob.pair.publicKey}));
+  ASSERT_FALSE(back);
+  EXPECT_NE(back.error().message.find("not signed by its holder"), std::string::npos);
+}
+
+TEST(KeyCardTest, ACardWhoseKeyIsDroppedSaysWhy) {
+  Holder alice;
+  auto json = keyCardJson({"Alice", Role::Owner, alice.pair.publicKey}, alice.sign(), kNowMs);
+  ASSERT_TRUE(json);
+  // Renamed after signing, beside an entry that still holds: the key is dropped, and the reason given.
+  std::string renamed = json.value();
+  renamed.replace(renamed.find("\"Alice\""), 7, "\"Alica\"");
+  const std::string account = R"({"type": "ledger-account", "network_id": "pp-testnet-1", "account": "7"},)";
+  renamed.insert(renamed.find('{', renamed.find("\"entries\"")), account);
+  auto read = keyCardFromJson(renamed, kNowMs);
+  ASSERT_FALSE(read);
+  EXPECT_EQ(read.error().message,
+            "The card holds no key these apps use (entry 2 (ledger-key): the signature does not verify)");
+}
+
+TEST(KeyCardTest, AKeysNameIsOneACardCanCarry) {
+  EXPECT_TRUE(isKeyCardName("Alice — reserve"));
+  EXPECT_FALSE(isKeyCardName(""));
+  EXPECT_FALSE(isKeyCardName(std::string(65, 'a')));
+  EXPECT_FALSE(isKeyCardName("Alice\nreserve"));
 }
 
 TEST(KeyCardTest, TheAddressBookKeepsNamesInTheVault) {
