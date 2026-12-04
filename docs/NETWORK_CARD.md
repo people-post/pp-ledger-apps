@@ -18,7 +18,7 @@ UTF-8 JSON, one object:
 ```json
 {"format": "pp-ledger-network-card", "version": 1, "networkId": "pp-main",
  "genesisHash": "981f509600a16c2081a2f112d2cf0d2f91bf3a0dffc3b5849d86f14597aa71a1",
- "nodes": ["/dns4/relay1.example.org/udp/8519/adp/1.0.0/p2p/Qm…"], "notes": "published 2026-10"}
+ "nodes": ["/dns4/relay1.example.org/udp/8519/adp/2/p2p/Qm…"], "notes": "published 2026-10"}
 ```
 
 **Publishing one:** the hash is block 0's (`pp-client -b --host <node> block 0` prints it). Publish
