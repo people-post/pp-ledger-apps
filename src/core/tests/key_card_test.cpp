@@ -78,6 +78,14 @@ TEST(KeyCardTest, ACardWhoseKeyIsDroppedSaysWhy) {
   ASSERT_FALSE(read);
   EXPECT_EQ(read.error().message,
             "The card holds no key these apps use (entry 2 (ledger-key): the signature does not verify)");
+
+  // Its only entry dropped, the card itself is refused, with the same why (pp-cpp-core's reader).
+  std::string alone = json.value();
+  alone.replace(alone.find("\"Alice\""), 7, "\"Alica\"");
+  auto refused = keyCardFromJson(alone, kNowMs);
+  ASSERT_FALSE(refused);
+  EXPECT_NE(refused.error().message.find("entry 1 (ledger-key): the signature does not verify"), std::string::npos)
+      << refused.error().message;
 }
 
 TEST(KeyCardTest, AKeysNameIsOneACardCanCarry) {

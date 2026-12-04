@@ -4,7 +4,9 @@
 #include "core/crypto/TypedBlob.h"
 #include "core/people/card/Card.h"
 
+#include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <variant>
 #include <vector>
 
@@ -23,15 +25,10 @@ ByteVector bytesOf(const std::string &s) { return ByteVector(s.begin(), s.end())
 
 /** Why the reader dropped the card's keys, as " (entry 1 (ledger-key): …)"; empty when it dropped none. */
 std::string droppedKeys(const std::vector<pp::core::CardDropped> &dropped) {
-  std::string out;
-  for (const auto &d : dropped) {
-    if (d.type != pp::core::kCardEntryLedgerKey) {
-      continue;
-    }
-    out += (out.empty() ? " (" : "; ") + std::string("entry ") + std::to_string(d.index + 1) + " (" + d.type +
-           "): " + d.why;
-  }
-  return out.empty() ? out : out + ")";
+  std::vector<pp::core::CardDropped> keys;
+  std::copy_if(dropped.begin(), dropped.end(), std::back_inserter(keys),
+               [](const pp::core::CardDropped &d) { return d.type == pp::core::kCardEntryLedgerKey; });
+  return keys.empty() ? std::string() : " (" + pp::core::DescribeCardDropped(keys) + ")";
 }
 
 /** The card's ledger keys for a role these apps use, as KeyCards. */
