@@ -12,6 +12,7 @@
 #include <sodium.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <filesystem>
 #include <memory>
@@ -23,6 +24,11 @@ namespace {
 const std::vector<FileFilter> kKeyBackups = {{"Key backups", "ppkey"}};
 
 const char *kKeyNameRule = "A key's name is 1 to 64 characters, with no line break: it is its key card's name.";
+int64_t nowMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+      .count();
+}
+
 const std::vector<FileFilter> kKeyFiles = {{"Private keys (pp-client keygen)", "key"}};
 const std::vector<FileFilter> kBackups = {{"Vault backups", "ppbackup"}};
 
@@ -47,8 +53,19 @@ void KeysScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("role", &CardRow::role);
     row.RegisterMember("fingerprint", &CardRow::fingerprint);
   }
+  if (auto row = model.RegisterStruct<PreviewLine>()) {
+    row.RegisterMember("what", &PreviewLine::what);
+    row.RegisterMember("fingerprint", &PreviewLine::fingerprint);
+    row.RegisterMember("usable", &PreviewLine::usable);
+  }
   model.RegisterArray<std::vector<KeyRow>>();
   model.RegisterArray<std::vector<CardRow>>();
+  model.RegisterArray<std::vector<PreviewLine>>();
+  model.Bind("previewing", &previewing_);
+  model.Bind("preview_can_add", &previewCanAdd_);
+  model.Bind("preview_name", &previewName_);
+  model.Bind("preview_problem", &previewProblem_);
+  model.Bind("preview_lines", &previewLines_);
   model.Bind("keys", &keys_);
   model.Bind("cards", &cards_);
   model.Bind("new_label", &newLabel_);
@@ -61,6 +78,8 @@ void KeysScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("keys_import", &KeysScreen::importKey, this);
   model.BindEventCallback("keys_export_card", &KeysScreen::exportCard, this);
   model.BindEventCallback("keys_add_card", &KeysScreen::addCard, this);
+  model.BindEventCallback("keys_confirm_card", &KeysScreen::confirmCard, this);
+  model.BindEventCallback("keys_cancel_card", &KeysScreen::cancelCard, this);
   model.BindEventCallback("keys_export_backup", &KeysScreen::exportKeyBackup, this);
   model.BindEventCallback("keys_import_backup", &KeysScreen::importKeyBackup, this);
   model.BindEventCallback("keys_remove_card", &KeysScreen::removeCard, this);
@@ -200,25 +219,58 @@ void KeysScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList
     if (!path) {
       return;
     }
-    auto card = loadKeyCard(*path);
-    if (!card) {
-      say(card.error().message);
+    auto text = readFile(*path);
+    auto preview = text ? previewKeyCard(text.value(), nowMs()) : pp::Roe<KeyCardPreview>(text.error());
+    if (!preview) {
+      say(*path + ": " + preview.error().message);
       return;
     }
-    auto book = AddressBook::load(session_.vault);
-    if (!book) {
-      say(book.error().message);
-      return;
+    // Shown first: nothing is added until the person compares the fingerprint and confirms.
+    previewing_ = true;
+    previewName_ = preview.value().name.empty() ? "This card" : preview.value().name;
+    previewLines_.clear();
+    for (const auto &line : preview.value().lines) {
+      previewLines_.push_back({line.what, line.fingerprint, line.usable});
     }
-    book.value().put(card.value());
-    if (auto saved = book.value().save(session_.vault); !saved) {
-      say(saved.error().message);
-      return;
-    }
-    reload();
-    say("", "Added " + card.value().name + " (" + pp::ledger::operation::fingerprint(card.value().publicKey) +
-                "). Check the fingerprint with them.");
+    previewKey_ = preview.value().key;
+    previewCanAdd_ = previewKey_.has_value();
+    previewProblem_ = preview.value().problem;
+    say("", "");
   });
+}
+
+void KeysScreen::confirmCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (!previewKey_) {
+    return;
+  }
+  const KeyCard card = *previewKey_;
+  auto book = AddressBook::load(session_.vault);
+  if (!book) {
+    say(book.error().message);
+    return;
+  }
+  book.value().put(card);
+  if (auto saved = book.value().save(session_.vault); !saved) {
+    say(saved.error().message);
+    return;
+  }
+  clearPreview();
+  reload();
+  say("", "Added " + card.name + " (" + pp::ledger::operation::fingerprint(card.publicKey) + ").");
+}
+
+void KeysScreen::cancelCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  clearPreview();
+  refresh();
+}
+
+void KeysScreen::clearPreview() {
+  previewing_ = false;
+  previewCanAdd_ = false;
+  previewName_.clear();
+  previewProblem_.clear();
+  previewLines_.clear();
+  previewKey_.reset();
 }
 
 void KeysScreen::removeCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {

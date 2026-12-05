@@ -42,4 +42,10 @@ run "$out/fixture" "$here/tests/ui/genesis.script" "$out/fixture/genesis.json"
 PP_APPS_DEV_IDLE_SECONDS=2 run "$out/fixture" "$here/tests/ui/lock.script" ||
   { echo "FAIL: the app did not lock itself"; exit 1; }
 
+# 6. A key card: previewed (signed by its key, its fingerprint), then added to the people.
+rm -f "$out/kim.key" "$out/kim.pub" "$out/kim.ppcard"
+"$fixture" keygen "$out/kim"
+"$fixture" card-file owner "Kim" "$out/kim.key" "$out/kim.ppcard"
+run "$out/fixture" "$here/tests/ui/key-card.script" ||
+  { echo "FAIL: the key card was not previewed and added"; exit 1; }
 echo "UI smoke passed (screenshots in $out)"

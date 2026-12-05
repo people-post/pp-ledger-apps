@@ -51,8 +51,9 @@ Under **Keys and people**:
    person who makes your role's operations). A key card (a `.ppcard` file) holds your public key,
    signed by that key, and never a secret.
 4. **Add the cards of the people you work with**, so the apps show their names instead of long
-   numbers. Check each card's fingerprint (four groups of four characters) with its owner, by phone
-   or in person.
+   numbers. *Add a key card…* shows the card first: its name, its key and whether the key signed it, and
+   the fingerprint (four groups of four characters). Check the fingerprint with its owner, by phone or in
+   person, then *Add to people*.
 
 ## The node (role apps)
 

@@ -6,6 +6,10 @@
 #include "ui/Screen.h"
 #include "ui/Session.h"
 
+#include "core/KeyCard.h"
+
+#include <optional>
+
 #include <vector>
 
 namespace apps::ui_host {
@@ -27,6 +31,12 @@ public:
     std::string role;
     std::string fingerprint;
   };
+  /** A line of the card being added: what an entry is, its fingerprint, whether these apps can use it. */
+  struct PreviewLine {
+    std::string what;
+    std::string fingerprint;
+    bool usable{false};
+  };
 
 protected:
   std::string modelName() const override { return "keys"; }
@@ -38,18 +48,29 @@ private:
   void importKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void confirmCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void cancelCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void removeCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void backup(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void importKeyBackup(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void restore(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void reload();
+  /** Forgets the card being added (cancelled, or added). */
+  void clearPreview();
   void say(const std::string &error, const std::string &notice = "");
 
   Session &session_;
   std::vector<KeyRow> keys_;
   std::vector<CardRow> cards_;
   std::vector<std::string> cardKeys_;
+  // The card being added: shown first, added only once confirmed (its fingerprint compared with its holder).
+  bool previewing_{false};
+  bool previewCanAdd_{false};
+  std::string previewName_;
+  std::string previewProblem_;
+  std::vector<PreviewLine> previewLines_;
+  std::optional<KeyCard> previewKey_;
   std::string newLabel_;
   std::string newRole_;
   std::string backupPassphrase_;
