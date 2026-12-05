@@ -7,8 +7,8 @@ GitHub. Release owner: Hongwei.
 
 1. **Open a release issue** (*New issue → Release*): its checklist is the one below.
 2. **Candidate:** tag `vX.Y.Z-rc.N` on `main` (`git tag -a v0.2.0-rc.1 -m "pp-ledger-apps 0.2.0 rc.1"`, push it). It
-   publishes the packages as a GitHub **prerelease**, named `X.Y.Z-rc.N` (the .debs' version `X.Y.Z~rc.N`, which
-   sorts below `X.Y.Z`).
+   publishes the packages as a GitHub **prerelease**, named `X.Y.Z-rc.N` (inside, the .debs' version is `X.Y.Z~rc.N`,
+   which sorts below `X.Y.Z`).
 3. **Test the candidate** (the issue's list). A fix lands on main and gets the next candidate.
 4. **Release:** tag `vX.Y.Z` on **the candidate's commit**. The workflow's guard refuses a release tag that is not on
    a candidate's commit, and one whose pp-ledger or pp-node pins are not library tags a release of theirs contains
