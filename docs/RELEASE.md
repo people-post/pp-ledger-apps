@@ -1,7 +1,31 @@
 # Releasing
 
-Push a tag `v<major>.<minor>.<patch>` on `main`: `.github/workflows/release.yml` builds the packages
-and publishes them as a GitHub release.
+The apps release from `main` by tag: `.github/workflows/release.yml` builds the packages and publishes them on
+GitHub. Release owner: Hongwei.
+
+## Process
+
+1. **Open a release issue** (*New issue → Release*): its checklist is the one below.
+2. **Candidate:** tag `vX.Y.Z-rc.N` on `main` (`git tag -a v0.2.0-rc.1 -m "pp-ledger-apps 0.2.0 rc.1"`, push it). It
+   publishes the packages as a GitHub **prerelease**, named `X.Y.Z-rc.N` (the .debs' version `X.Y.Z~rc.N`, which
+   sorts below `X.Y.Z`).
+3. **Test the candidate** (the issue's list). A fix lands on main and gets the next candidate.
+4. **Release:** tag `vX.Y.Z` on **the candidate's commit**. The workflow's guard refuses a release tag that is not on
+   a candidate's commit, and one whose pp-ledger or pp-node pins are not library tags a release of theirs contains
+   (pp-ledger [RL013](https://github.com/people-post/pp-ledger/blob/main/projects/release/DECISIONS.md#rl013--the-library-has-its-own-tags-lib-vxyz-consumers-pin-those):
+   the apps ship only ledger code a ledger release tested).
+5. **Tell the key holders** what changed for them (a file format, a fingerprint, a step), with the release's link.
+
+The release issue's checklist:
+
+- [ ] CI green on the candidate's commit (Linux, macOS: every test, the UI smoke, the chain smoke)
+- [ ] pp-ledger and pp-node pins are library tags a release of theirs contains (the guard checks it at the release)
+- [ ] The packages install and start: the .debs on Ubuntu 24.04, an AppImage, the disk images on macOS
+- [ ] By hand on a fresh vault: make a key, save its key card, add a card, sign and merge an operation
+- [ ] What changed for key holders written (formats, fingerprints, steps), for the release's notes
+- [ ] Go / no-go recorded, then `vX.Y.Z` tagged on the candidate's commit
+
+## Packages
 
 | Package | Built on |
 |---------|----------|
