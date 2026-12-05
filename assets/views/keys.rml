@@ -46,12 +46,26 @@
     <div class="card">
       <h2>People</h2>
       <p class="muted">Names for the keys you deal with, from their key cards. Check each fingerprint with its owner.</p>
-      <div class="item" data-for="card : cards">
+      <div class="item" data-for="card : cards" data-attr-id="'card-' + it_index">
         <span class="grow"><strong>{{card.name}}</strong> · {{card.role}}</span>
         <span class="mono">{{card.fingerprint}}</span>
         <button class="small" data-event-click="keys_remove_card(it_index)">Remove</button>
       </div>
-      <button data-event-click="keys_add_card()">Add a key card…</button>
+      <button id="keys-add-card" data-event-click="keys_add_card()" data-if="!previewing">Add a key card…</button>
+      <div id="card-preview" data-if="previewing">
+        <h3>{{preview_name}}</h3>
+        <div class="item" data-for="line : preview_lines">
+          <span class="grow" data-class-muted="!line.usable">{{line.what}}</span>
+          <span class="mono">{{line.fingerprint}}</span>
+        </div>
+        <p class="muted" data-if="preview_can_add">Compare the fingerprint with {{preview_name}}, by phone or in person,
+          before you add it: the card proves its key signed it, not who handed it to you.</p>
+        <p class="error" data-if="!preview_can_add">{{preview_problem}}</p>
+        <div class="row">
+          <button id="card-preview-add" class="primary" data-event-click="keys_confirm_card()" data-attrif-disabled="!preview_can_add">Add to people</button>
+          <button id="card-preview-cancel" data-event-click="keys_cancel_card()">Cancel</button>
+        </div>
+      </div>
     </div>
     <div class="card">
       <h2>Backup</h2>

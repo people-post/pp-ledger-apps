@@ -1,0 +1,24 @@
+# Keys and people: a key card is shown before it is added — its name, its key signed by itself, its fingerprint —
+# and added only once confirmed.
+wait 5
+click #unlock-passphrase
+type fixture passphrase
+click #unlock
+idle
+wait 5
+click #nav-keys
+idle
+wait 3
+answer @OUT@/kim.ppcard
+click #keys-add-card
+idle
+wait 3
+expect #card-preview
+shot @OUT@/key-card-preview.png
+click #card-preview-add
+idle
+wait 3
+# The preview closes only once the card is in the address book (a failed add keeps it open).
+expect #keys-add-card
+shot @OUT@/key-card-added.png
+quit

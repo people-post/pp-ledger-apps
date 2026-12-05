@@ -3,6 +3,7 @@
 #include "core/AtomicFile.h"
 #include "core/crypto/TypedBlob.h"
 #include "core/people/card/Card.h"
+#include "core/people/card/CardView.h"
 
 #include <algorithm>
 #include <chrono>
@@ -123,6 +124,61 @@ pp::Roe<void> saveKeyCard(const KeyCard &card, const KeyCardSignFn &sign, const 
     return json.error();
   }
   return writeNewFile(path, json.value());
+}
+
+namespace {
+
+/** One entry, said for a key holder. */
+std::string describe(const pp::core::CardEntryView &entry) {
+  using pp::core::CardEntryStatus;
+  if (entry.status == CardEntryStatus::Dropped) {
+    return "Left out (" + entry.type + "): " + entry.why;
+  }
+  if (entry.type == pp::core::kCardEntryLedgerKey) {
+    const auto role = roleFromName(entry.role);
+    const std::string title = role ? roleTitle(*role) + " key" : "A " + entry.role + " key";
+    if (entry.status == CardEntryStatus::Unsigned) {
+      return title + ", not signed by its holder: ask them for a new card";
+    }
+    if (!role) {
+      return title + ": a role these apps do not use";
+    }
+    return title + ", signed by its key";
+  }
+  if (entry.type == pp::core::kCardEntryLedgerAccount) {
+    return "Account " + std::to_string(entry.account) + " on " + entry.network_id;
+  }
+  if (entry.type == pp::core::kCardEntryMessaging) {
+    return "Contact details for the PP app (not used here)";
+  }
+  if (entry.type == pp::core::kCardEntryRelayHost) {
+    return "A relay's keys, for its operators (not used here)";
+  }
+  return "Something these apps do not read (" + entry.type + ")";
+}
+
+} // namespace
+
+pp::Roe<KeyCardPreview> previewKeyCard(const std::string &json, int64_t nowMs) {
+  auto read = pp::core::ReadCardFile(json, nowMs);
+  if (!read) {
+    return read.error();
+  }
+  const pp::core::CardView view = pp::core::ViewOfCard(read.value());
+  KeyCardPreview preview;
+  preview.name = view.name;
+  for (const auto &entry : view.entries) {
+    const bool usable = entry.type == pp::core::kCardEntryLedgerKey &&
+                        entry.status == pp::core::CardEntryStatus::Verified && roleFromName(entry.role).has_value();
+    preview.lines.push_back({describe(entry), entry.fingerprint, usable});
+  }
+  auto key = keyCardFromJson(json, nowMs);
+  if (key) {
+    preview.key = std::move(key.value());
+  } else {
+    preview.problem = key.error().message;
+  }
+  return preview;
 }
 
 } // namespace apps

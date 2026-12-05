@@ -11,6 +11,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace apps {
 
@@ -46,6 +47,25 @@ bool isKeyCardName(const std::string &label);
  */
 pp::Roe<KeyCard> keyCardFromJson(const std::string &json, int64_t nowMs, std::optional<Role> role = {});
 pp::Roe<KeyCard> loadKeyCard(const std::string &path, std::optional<Role> role = {});
+
+/**
+ * What the Keys screen shows of a card before it is added (pp-cpp-core's CardView): its name, a line for each entry as
+ * written (what it is, its fingerprint, whether these apps can use it), and the key they would add, or why there is
+ * none. Nothing is added until the person has compared the fingerprint with the card's holder.
+ */
+struct KeyCardPreview {
+  struct Line {
+    std::string what;
+    std::string fingerprint;
+    bool usable{false};
+  };
+  std::string name;
+  std::vector<Line> lines;
+  std::optional<KeyCard> key;
+  std::string problem;
+};
+/** The preview of a card file's text; refused when it is not a card these apps can read at all. */
+pp::Roe<KeyCardPreview> previewKeyCard(const std::string &json, int64_t nowMs);
 /** Writes a new file (refuses an existing one). */
 pp::Roe<void> saveKeyCard(const KeyCard &card, const KeyCardSignFn &sign, const std::string &path);
 

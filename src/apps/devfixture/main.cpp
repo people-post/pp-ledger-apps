@@ -9,6 +9,8 @@
 //     if missing.
 //   pp-ledger-devfixture card <home> <passphrase> <role> <name> <name>.pub
 //     Adds a key card to <home>/vault's address book.
+//   pp-ledger-devfixture keygen <name>
+//     Writes <name>.key and <name>.pub, as pp-client keygen does (hex; never over a file).
 //   pp-ledger-devfixture card-file <role> <name> <name>.key <out.ppcard>
 //     Writes a key card file signed by the pp-client keygen key (with its .pub), as Keys → Save key card… does.
 //   pp-ledger-devfixture verify <operation file> <signatures>
@@ -69,6 +71,16 @@ int main(int argc, char **argv) {
         std::cerr << keyPath << ": " << key.error().message << "\n";
         return 1;
       }
+    }
+    return 0;
+  }
+  if (argc == 3 && std::string(argv[1]) == "keygen") {
+    const auto pair = pp::ledger::utl::mlDsaGenerate();
+    const std::string name = argv[2];
+    if (!pair || !pp::ledger::utl::writeToNewFile(name + ".key", pp::ledger::utl::hexEncode(pair.value().privateKey) + "\n") ||
+        !pp::ledger::utl::writeToNewFile(name + ".pub", pp::ledger::utl::hexEncode(pair.value().publicKey) + "\n")) {
+      std::cerr << "cannot write " << name << ".key / .pub\n";
+      return 1;
     }
     return 0;
   }

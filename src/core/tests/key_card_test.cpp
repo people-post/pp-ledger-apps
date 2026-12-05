@@ -3,6 +3,9 @@
 #include "core/KeyCard.h"
 #include "TempDir.h"
 
+#include "core/crypto/CryptoUtil.h"
+#include "ledger/operation/Operation.h"
+
 #include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
@@ -93,6 +96,55 @@ TEST(KeyCardTest, AKeysNameIsOneACardCanCarry) {
   EXPECT_FALSE(isKeyCardName(""));
   EXPECT_FALSE(isKeyCardName(std::string(65, 'a')));
   EXPECT_FALSE(isKeyCardName("Alice\nreserve"));
+}
+
+TEST(KeyCardTest, APreviewShowsTheKeyItsFingerprintAndWhatItWouldAdd) {
+  Holder alice;
+  const std::string json = keyCardJson({"Alice", Role::Recovery, alice.pair.publicKey}, alice.sign(), kNowMs).value();
+  auto preview = previewKeyCard(json, kNowMs);
+  ASSERT_TRUE(preview) << preview.error().message;
+  EXPECT_EQ(preview.value().name, "Alice");
+  ASSERT_EQ(preview.value().lines.size(), 1u);
+  EXPECT_TRUE(preview.value().lines[0].usable);
+  EXPECT_NE(preview.value().lines[0].what.find("signed by its key"), std::string::npos) << preview.value().lines[0].what;
+  EXPECT_EQ(preview.value().lines[0].fingerprint, pp::ledger::operation::fingerprint(alice.pair.publicKey));
+  ASSERT_TRUE(preview.value().key);
+  EXPECT_EQ(*preview.value().key, (KeyCard{"Alice", Role::Recovery, alice.pair.publicKey}));
+  EXPECT_TRUE(preview.value().problem.empty());
+}
+
+TEST(KeyCardTest, APreviewOfARenamedCardSaysWhyNothingWouldBeAdded) {
+  Holder alice;
+  std::string json = keyCardJson({"Alice", Role::Owner, alice.pair.publicKey}, alice.sign(), kNowMs).value();
+  json.replace(json.find("\"Alice\""), 7, "\"Alica\"");
+  const std::string account = R"({"type": "ledger-account", "network_id": "pp-testnet-1", "account": "7"},)";
+  json.insert(json.find('{', json.find("\"entries\"")), account);
+  auto preview = previewKeyCard(json, kNowMs);
+  ASSERT_TRUE(preview) << preview.error().message;
+  ASSERT_EQ(preview.value().lines.size(), 2u);
+  EXPECT_FALSE(preview.value().lines[0].usable);
+  EXPECT_EQ(preview.value().lines[0].what, "Account 7 on pp-testnet-1");
+  EXPECT_FALSE(preview.value().lines[1].usable);
+  EXPECT_NE(preview.value().lines[1].what.find("the signature does not verify"), std::string::npos)
+      << preview.value().lines[1].what;
+  EXPECT_FALSE(preview.value().key);
+  EXPECT_NE(preview.value().problem.find("holds no key"), std::string::npos) << preview.value().problem;
+}
+
+TEST(KeyCardTest, APreviewNamesWhatTheseAppsDoNotUse) {
+  Holder alice;
+  std::string json = keyCardJson({"Alice", Role::Admin, alice.pair.publicKey}, alice.sign(), kNowMs).value();
+  const std::string messaging = R"({"type": "messaging", "account_id": "account:)" +
+                                pp::core::Base64UrlEncode(pp::core::ByteVector(32, 7)) + R"("},)";
+  json.insert(json.find('{', json.find("\"entries\"")), messaging);
+  auto preview = previewKeyCard(json, kNowMs);
+  ASSERT_TRUE(preview) << preview.error().message;
+  ASSERT_EQ(preview.value().lines.size(), 2u);
+  EXPECT_FALSE(preview.value().lines[0].usable);
+  EXPECT_NE(preview.value().lines[0].what.find("not used here"), std::string::npos) << preview.value().lines[0].what;
+  EXPECT_FALSE(preview.value().lines[0].fingerprint.empty()) << "the Account ID's, still shown";
+  EXPECT_TRUE(preview.value().lines[1].usable);
+  EXPECT_TRUE(preview.value().key);
 }
 
 TEST(KeyCardTest, TheAddressBookKeepsNamesInTheVault) {
