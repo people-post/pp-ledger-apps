@@ -10,7 +10,10 @@ set(CPACK_PACKAGE_NAME "pp-ledger-apps")
 set(CPACK_PACKAGE_VENDOR "People Post")
 set(CPACK_PACKAGE_CONTACT "pp-ledger-apps maintainers <noreply@github.com>")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Desktop apps for the key holders of a pp-ledger chain")
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+# The packages' version: the release's (PROJECT_VERSION), or a candidate's X.Y.Z~rc.N, which a package manager sorts
+# below X.Y.Z (.github/workflows/release.yml sets it).
+set(PP_APPS_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "Version of the packages (X.Y.Z, or X.Y.Z~rc.N)")
+set(CPACK_PACKAGE_VERSION "${PP_APPS_PACKAGE_VERSION}")
 set(CPACK_COMPONENTS_ALL signer system token wallet)
 set(CPACK_STRIP_FILES ON)
 if(APPLE)

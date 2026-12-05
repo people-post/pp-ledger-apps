@@ -1,7 +1,8 @@
 name: release
 
-# A tag v1.2.3 builds the packages and publishes them as a GitHub release; a manual run builds them
-# (artifacts only). macOS bundles are signed and the disk image notarized when the repository's
+# A tag v1.2.3 builds the packages and publishes them as a GitHub release; a candidate's tag v1.2.3-rc.N publishes
+# them as a prerelease, for testing (packages named 1.2.3-rc.N; the .debs' version 1.2.3~rc.N, which sorts below
+# 1.2.3). A manual run builds them (artifacts only). macOS bundles are signed and the disk image notarized when the repository's
 # Apple secrets are set (packaging/macos/signing.env.example lists them); unsigned otherwise.
 on:
   push:
@@ -29,13 +30,41 @@ jobs:
   version:
     runs-on: ubuntu-24.04
     outputs:
+      # version: X.Y.Z (CMake's, numeric); label: X.Y.Z or X.Y.Z-rc.N (file names, the title); deb: X.Y.Z or
+      # X.Y.Z~rc.N (the .debs' version, below X.Y.Z); prerelease: true for a candidate.
       version: ${{ steps.v.outputs.version }}
+      label: ${{ steps.v.outputs.label }}
+      deb: ${{ steps.v.outputs.deb }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags, for the guard
       - id: v
+        env:
+          MANUAL: ${{ inputs.version || '0.0.0' }}
         run: |
-          if [[ "${{ github.ref_type }}" == "tag" ]]; then v="${GITHUB_REF_NAME#v}"; else v="${{ inputs.version || '0.0.0' }}"; fi
-          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $v"; exit 1; }
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then label="${GITHUB_REF_NAME#v}"; else label="$MANUAL"; fi
+          [[ "$label" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-rc\.([0-9]+))?$ ]] || { echo "not a version: $label"; exit 1; }
+          version="${BASH_REMATCH[1]}"
+          if [[ -n "${BASH_REMATCH[2]}" ]]; then
+            deb="${version}~rc.${BASH_REMATCH[3]}"; prerelease=true
+          else
+            deb="$version"; prerelease=false
+          fi
+          { echo "version=$version"; echo "label=$label"; echo "deb=$deb"; echo "prerelease=$prerelease"; } >> "$GITHUB_OUTPUT"
+      # A release (docs/RELEASE.md § Process) is a candidate that passed: its tag is on a candidate's commit, and it
+      # ships only pp-ledger and pp-node library code a release of theirs contains (pp-ledger RL013).
+      - name: Guard (a release)
+        if: github.ref_type == 'tag' && steps.v.outputs.prerelease == 'false'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if ! git tag --points-at HEAD | grep -qE "^v${VERSION//./\\.}-rc\.[0-9]+$"; then
+            echo "::error::v${VERSION} is not on a candidate's commit: tag v${VERSION}-rc.N first, test it, then v${VERSION} on its commit"
+            exit 1
+          fi
+          ./scripts/check_release_pins.sh --release
 
   linux:
     needs: version
@@ -50,14 +79,15 @@ jobs:
       - name: Build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_APPS_BUILD_TESTS=OFF -DPP_APPS_RELEASE=ON \
-            -DPP_APPS_VERSION=${{ needs.version.outputs.version }}
+            -DPP_APPS_VERSION=${{ needs.version.outputs.version }} \
+            -DPP_APPS_PACKAGE_VERSION=${{ needs.version.outputs.deb }}
           cmake --build build -j 4
       - name: Package (.debs, AppImages)
         run: |
           mkdir -p dist
           (cd build && cpack) && mv build/*.deb dist/
           cmake --install build --prefix stage/usr
-          ./scripts/linux_appimages.sh stage ${{ needs.version.outputs.version }} dist
+          ./scripts/linux_appimages.sh stage ${{ needs.version.outputs.label }} dist
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
@@ -95,7 +125,7 @@ jobs:
         run: |
           mkdir -p dist
           for set in system token wallet; do
-            ./scripts/macos_dmg.sh "install/$set" ${{ needs.version.outputs.version }} dist "$set"
+            ./scripts/macos_dmg.sh "install/$set" ${{ needs.version.outputs.label }} dist "$set"
           done
       - name: Notarize
         env:
@@ -133,7 +163,15 @@ jobs:
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ needs.version.outputs.label }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" \
-            --title "pp-ledger-apps ${{ needs.version.outputs.version }}" \
-            --notes "Everyone: the wallet — pp-ledger-wallet (.deb, Ubuntu 24.04 and later; AppImage), its disk image (macOS, Apple silicon). System key holders: pp-ledger-system and pp-ledger-signer, or the pp-ledger-system disk image. Token issuers: pp-ledger-token and pp-ledger-signer, or the pp-ledger-token disk image. Linux also has an AppImage per app. SHA256SUMS lists every file's checksum; docs/REPRODUCIBLE.md says how to rebuild them. Guides: docs/guides."
+          candidate=()
+          prefix=""
+          if [[ "$PRERELEASE" == "true" ]]; then
+            candidate=(--prerelease)
+            prefix="A release candidate, for testing: not for keys that hold value. "
+          fi
+          gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" "${candidate[@]}" \
+            --title "pp-ledger-apps ${LABEL}" \
+            --notes "${prefix}Everyone: the wallet — pp-ledger-wallet (.deb, Ubuntu 24.04 and later; AppImage), its disk image (macOS, Apple silicon). System key holders: pp-ledger-system and pp-ledger-signer, or the pp-ledger-system disk image. Token issuers: pp-ledger-token and pp-ledger-signer, or the pp-ledger-token disk image. Linux also has an AppImage per app. SHA256SUMS lists every file's checksum; docs/REPRODUCIBLE.md says how to rebuild them. Guides: docs/guides."

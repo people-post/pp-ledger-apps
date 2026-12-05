@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 branch="${1:-${GITHUB_BASE_REF:-${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}}}"
 case "$branch" in
-  release/*) ;;
+  release/* | --release) ;; # --release: a final release tag (release.yml's guard), which releases from main
   *) echo "release pins: '$branch' is not a release branch (main may pin any lib-v* tag)"; exit 0 ;;
 esac
 
