@@ -1,8 +1,8 @@
 name: release
 
 # A tag v1.2.3 builds the packages and publishes them as a GitHub release; a candidate's tag v1.2.3-rc.N publishes
-# them as a prerelease, for testing (packages named 1.2.3-rc.N; the .debs' version 1.2.3~rc.N, which sorts below
-# 1.2.3). A manual run builds them (artifacts only). macOS bundles are signed and the disk image notarized when the repository's
+# them as a prerelease, for testing (packages named 1.2.3-rc.N; inside, the .debs' version 1.2.3~rc.N, which sorts
+# below 1.2.3). A manual run builds them (artifacts only). macOS bundles are signed and the disk image notarized when the repository's
 # Apple secrets are set (packaging/macos/signing.env.example lists them); unsigned otherwise.
 on:
   push:
@@ -86,6 +86,9 @@ jobs:
         run: |
           mkdir -p dist
           (cd build && cpack) && mv build/*.deb dist/
+          # A candidate's .debs carry the version X.Y.Z~rc.N inside; their file names say X.Y.Z-rc.N, as every other
+          # package's do: GitHub renames a "~" in an asset's name, and SHA256SUMS must name the files as published.
+          for f in dist/*~*.deb; do if [[ -e "$f" ]]; then mv "$f" "${f//\~/-}"; fi; done
           cmake --install build --prefix stage/usr
           ./scripts/linux_appimages.sh stage ${{ needs.version.outputs.label }} dist
           ls -la dist
