@@ -1,15 +1,9 @@
-# GoogleTest (pinned release) and a helper registering a test executable.
-include(FetchContent)
-include(PpFetchPin)
+# GoogleTest, pp-cpp-third-party's (its pin in cmake/PpPins.cmake; pp-specs cpp-source-layout CS020), and a helper
+# registering a test executable.
+include(PpPins)
 
-if(NOT TARGET gtest)
-  pp_fetch_git_tag(PP_APPS_GTEST_GIT_TAG "v1.15.2" "GoogleTest release tag")
-  set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-  FetchContent_Declare(googletest
-    GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG ${PP_APPS_GTEST_GIT_TAG}
-    ${PP_FETCH_EXCLUDE_FROM_ALL})
-  FetchContent_MakeAvailable(googletest)
+if(NOT TARGET GTest::gtest)
+  pp_pin_make_available(pp-cpp-third-party)
 endif()
 include(GoogleTest)
 

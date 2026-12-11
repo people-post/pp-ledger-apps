@@ -20,6 +20,10 @@ jobs:
         if: runner.os == 'Linux'
         run: ./scripts/check_release_pins.sh
 
+      - name: PpFetchPin is pp-cpp-common's (at the pin)
+        if: runner.os == 'Linux'
+        run: ./scripts/check_common_cmake_copies.sh
+
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
         # SDL3 is built from source (pp-cpp-ui): X11 and OpenGL headers; Xvfb + Mesa for the UI smoke.

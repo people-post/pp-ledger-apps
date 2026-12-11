@@ -6,8 +6,7 @@ if(TARGET pp_crypto AND TARGET sodium)
   return()
 endif()
 
-set(PP_CRYPTO_BUILD_TESTS OFF CACHE BOOL "Build pp-cpp-crypto tests" FORCE)
-
+# Its tests are its own CI's: off inside this build by default (pp-specs cpp-source-layout CS014).
 pp_pin_make_available(pp-cpp-crypto)
 foreach(_target pp_crypto sodium mldsa_native)
   if(NOT TARGET ${_target})
