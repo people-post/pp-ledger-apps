@@ -6,8 +6,7 @@ if(TARGET pp_common)
   return()
 endif()
 
-set(PP_COMMON_BUILD_TESTS OFF CACHE BOOL "Build pp-cpp-common tests" FORCE)
-
+# Its tests are its own CI's: off inside this build by default (pp-specs cpp-source-layout CS014).
 pp_pin_make_available(pp-cpp-common)
 if(NOT TARGET pp_common)
   message(FATAL_ERROR "pp-cpp-common did not define target pp_common")
