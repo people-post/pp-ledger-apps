@@ -25,6 +25,9 @@ jobs:
       - name: PpFetchPin is pp-cpp-common's (at the pin)
         run: ./scripts/check_common_cmake_copies.sh
 
+      - name: Third-party notices (UPSTREAM.json; pp-specs cpp-source-layout CS023)
+        run: python3 scripts/check_third_party_notices.py
+
   # Which builds a change needs: none for docs alone; Linux alone for a draft, or for a change no platform build reads
   # (the smoke and packaging scripts); Linux and macOS otherwise, and always on main and by hand.
   changes:
