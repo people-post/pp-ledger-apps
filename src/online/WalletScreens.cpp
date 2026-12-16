@@ -7,7 +7,7 @@
 #include "core/AtomicFile.h"
 #include "core/KeyCard.h"
 #include "core/Amounts.h"
-#include "ledger/client/AccountIds.h"
+#include "ledger/ledger/AccountIds.h"
 #include "ledger/common/Utilities.h"
 
 #include <algorithm>
