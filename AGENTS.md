@@ -17,8 +17,8 @@ Pinned in `cmake/PpPins.cmake`, its one list:
 - **pp-ledger** (a `lib-v*` tag): the operation file, the client and the chain's rules (`pp::ledger`).
 - **pp-cpp-ui:** the GUI (SDL3, OpenGL, RML views).
 - **pp-cpp-common** and **pp-cpp-crypto:** the runtime, JSON, ML-DSA, sodium.
-- **pp-cpp-core:** the card and the relay certificate codec; it brings **pp-cpp-amp** and **pp-cpp-mesh** as its base.
-- **pp-specs** (frozen vectors) and **pp-cpp-third-party** (googletest), for the tests.
+- **pp-cpp-core:** the card and the relay certificate codec; it brings **pp-cpp-mesh-types** (the mesh's vocabulary) for its people module. **pp-cpp-amp** carries pp-ledger's client.
+- **pp-specs** (frozen vectors) and **pp-cpp-third-party** (googletest for the tests; zlib for pp-cpp-core's curl).
 
 `-DPP_LEDGER_SOURCE_DIR=…` (each pin likewise) or `-DPP_SIBLINGS_DIR=..` builds against checkouts; never in a release.
 
@@ -41,8 +41,9 @@ On Linux the build needs X11 and OpenGL headers (the list is in the README). Tes
 Against a built pp-ledger checkout, `scripts/chain_smoke.sh <build> <pp-ledger>` runs the role apps' operations on its
 local smoke network, and `scripts/genesis_smoke.sh` runs the offline genesis ceremony.
 
-Before a pull request, the checks CI runs (`.github/workflows/build.yml`): `scripts/check_release_pins.sh` and
-`scripts/check_common_cmake_copies.sh`. CI then builds Release with the dev hooks and runs ctest on Linux and macOS.
+Before a pull request, the checks CI runs (`.github/workflows/build.yml`): `scripts/check_release_pins.sh`,
+`scripts/check_common_cmake_copies.sh` and `python3 scripts/check_third_party_notices.py` (pp-cpp-common's, copied
+unchanged: `THIRD_PARTY_NOTICES.md` in step with `UPSTREAM.json`). CI then builds Release with the dev hooks and runs ctest on Linux and macOS.
 Docs alone build nothing; a draft, or a change no platform build reads (the smoke and packaging scripts), builds Linux
 only, so leave the draft before trusting macOS. The one required check is `required`.
 
@@ -74,4 +75,5 @@ only, so leave the draft before trusting macOS. The one required check is `requi
 | Add an app | `src/apps/`, a project in `projects/`, a guide in `docs/guides/` |
 | Script a UI check | `scripts/ui_smoke.sh` (`--script` with the dev hooks) |
 | Move a pin | `cmake/PpPins.cmake` |
+| Add a font, icon or other third-party file | `UPSTREAM.json` and `THIRD_PARTY_NOTICES.md` in the same pull request |
 | Package or release | `packaging/`, `scripts/linux_appimages.sh`, `scripts/macos_dmg.sh`, [docs/RELEASE.md](docs/RELEASE.md) |

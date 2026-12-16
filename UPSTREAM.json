@@ -1,0 +1,11 @@
+{
+  "lato": {
+    "name": "Lato (LatoLatin-Regular)",
+    "version": "2.015",
+    "path": "assets/fonts/LatoLatin-Regular.ttf",
+    "spdx": "OFL-1.1",
+    "shipped": true,
+    "licence_files": ["assets/fonts/OFL.txt"],
+    "notes": "Byte-identical to LatoLatin/fonts/LatoLatin-Regular.ttf in the authors' Lato2OFLWeb.zip (2015-08-06); OFL.txt from the same release."
+  }
+}

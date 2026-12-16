@@ -3,7 +3,11 @@
 include(PpPins)
 
 if(NOT TARGET GTest::gtest)
-  pp_pin_make_available(pp-cpp-third-party)
+  # Its googletest module alone (pp-cpp-third-party v1.1.0+): another module, such as pp-cpp-core's zlib, may have
+  # fetched the repository already.
+  pp_pin_make_available(pp-cpp-third-party FILES_ONLY)
+  pp_pin_source_dir(pp-cpp-third-party _pp_apps_third_party)
+  include("${_pp_apps_third_party}/cmake/PpThirdPartyGoogletest.cmake")
 endif()
 include(GoogleTest)
 

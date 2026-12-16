@@ -1,7 +1,7 @@
 // The wallet's operations from a proven account: who signs, moving everything out.
 #include "net/WalletChain.h"
 
-#include "ledger/client/AccountIds.h"
+#include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
 

@@ -19,7 +19,7 @@
 #include "core/KeyCard.h"
 #include "core/Vault.h"
 #include "ledger/chain/Genesis.h"
-#include "ledger/client/AccountIds.h"
+#include "ledger/ledger/AccountIds.h"
 #include "ledger/operation/Operation.h"
 #include "ledger/common/Utilities.h"
 

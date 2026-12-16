@@ -6,7 +6,7 @@
 #include "ledger/chain/Genesis.h"
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/client/AccountAttachment.h"
-#include "ledger/client/AccountIds.h"
+#include "ledger/ledger/AccountIds.h"
 #include "ledger/common/Crypto.h"
 #include "ledger/common/BinaryPack.hpp"
 
