@@ -15,3 +15,4 @@
 | [RELEASE.md](RELEASE.md) | Maintainers: packages, signing, releases |
 
 How the apps are built and why: [projects/admin-apps](../projects/admin-apps/DESIGN.md).
+
