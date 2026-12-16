@@ -43,6 +43,8 @@ local smoke network, and `scripts/genesis_smoke.sh` runs the offline genesis cer
 
 Before a pull request, the checks CI runs (`.github/workflows/build.yml`): `scripts/check_release_pins.sh` and
 `scripts/check_common_cmake_copies.sh`. CI then builds Release with the dev hooks and runs ctest on Linux and macOS.
+Docs alone build nothing; a draft, or a change no platform build reads (the smoke and packaging scripts), builds Linux
+only, so leave the draft before trusting macOS. The one required check is `required`.
 
 ## Rules here
 

@@ -4,25 +4,92 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+# A newer push to a PR replaces its running build; pushes to main all finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+  checks:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       # pp-ledger RL013: a release branch pins only library tags (lib-v*) a released pp-ledger contains.
       - name: Release pins (a release branch ships only tested pp-ledger library code)
-        if: runner.os == 'Linux'
         run: ./scripts/check_release_pins.sh
 
       - name: PpFetchPin is pp-cpp-common's (at the pin)
-        if: runner.os == 'Linux'
         run: ./scripts/check_common_cmake_copies.sh
+
+  # Which builds a change needs: none for docs alone; Linux alone for a draft, or for a change no platform build reads
+  # (the smoke and packaging scripts); Linux and macOS otherwise, and always on main and by hand.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      build_os: ${{ steps.plan.outputs.build_os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: dorny/paths-filter@v4
+        id: code
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          # A file counts as code when it matches every pattern, i.e. none of the docs paths.
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '!**/*.md'
+              - '!docs/**'
+              - '!projects/**'
+              - '!LICENSE'
+      - uses: dorny/paths-filter@v4
+        id: platform
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            platform:
+              - 'src/**'
+              - 'tests/**'
+              - 'assets/**'
+              - 'cmake/**'
+              - 'CMakeLists.txt'
+              - '.github/workflows/build.yml'
+      - name: Plan
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          CODE: ${{ steps.code.outputs.code }}
+          PLATFORM: ${{ steps.platform.outputs.platform }}
+        run: |
+          all='["ubuntu-24.04","macos-15"]'
+          if [ "$EVENT" = workflow_dispatch ]; then
+            os=$all
+          elif [ "$CODE" != true ]; then
+            os='[]'
+          elif [ "$EVENT" = pull_request ] && { [ "$DRAFT" = true ] || [ "$PLATFORM" != true ]; }; then
+            os='["ubuntu-24.04"]'
+          else
+            os=$all
+          fi
+          echo "build_os=$os" >> "$GITHUB_OUTPUT"
+          echo "Builds on: $os"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.build_os != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.changes.outputs.build_os) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
@@ -60,3 +127,26 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  # The one check branch protection requires: every job passed or was skipped as planned. A build the changes job skips
+  # reports no check of its own (a docs-only PR builds nothing, a draft Linux alone), so branch protection asks for this
+  # one instead of each build.
+  required:
+    needs: [checks, changes, build]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          CHANGES: ${{ needs.changes.result }}
+          PLANNED: ${{ needs.changes.outputs.build_os }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'to_entries | all(.value.result == "success" or .value.result == "skipped")' >/dev/null
+          # A build was planned yet skipped: a skip passed down where none was meant.
+          if [ "$CHANGES" = success ] && [ "$PLANNED" != '[]' ] && [ "$BUILD" = skipped ]; then
+            echo "::error::a build was planned ($PLANNED) but the build job was skipped"
+            exit 1
+          fi
