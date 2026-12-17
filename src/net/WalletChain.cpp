@@ -255,7 +255,7 @@ pp::Roe<pp::ledger::operation::Operation> makeMoveAll(const ChainInfo &chain, co
   return pp::ledger::operation::transfers(common, payments, fee);
 }
 
-std::vector<NodeView> checkNodes(const wallet::NetworkCard &card) {
+std::vector<NodeView> checkNodes(const pp::ledger::NetworkCard &card) {
   std::vector<NodeView> views;
   for (const auto &address : card.nodes) {
     NodeView view;

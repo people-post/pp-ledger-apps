@@ -34,7 +34,7 @@ Several nodes are asked and disagreements shown. What cannot be verified is mark
 **Rationale:** A node that lies about a balance or a transfer is what a last resort must withstand;
 pp-ledger's chain already carries the proofs but the account proof's request.
 **Alternatives:** Several nodes' agreement only (a majority of lying nodes wins; nothing proven).
-**As built:** pp-ledger's `ACCOUNT_PROOF` and `verify::`; the pin is a network card (docs/NETWORK_CARD.md). Each node's tip is verified, and one far behind the others flagged: a node can show an older state, not a false one.
+**As built:** pp-ledger's `ACCOUNT_PROOF` and `verify::`; the pin is a network card ([pp-ledger NETWORK_CARD.md](https://github.com/people-post/pp-ledger/blob/main/docs/contracts/NETWORK_CARD.md)). Each node's tip is verified, and one far behind the others flagged: a node can show an older state, not a false one.
 
 ## WL004 — Evacuate is the wallet's first job
 
@@ -109,3 +109,13 @@ always proven from the pinned genesis hash (pp-ledger `projects/domains`: `DOMAI
 account's leaf).
 **Rationale:** A symbol decides where funds go: one a node could swap would be worse than a number.
 
+## WL012 — A payment request is pasted, and paid on the pinned network only
+
+**Date:** 2026-12-16
+**Decision:** The wallet reads a payment request (pp-specs `contracts/relay/PAYMENT.md`, `pp-pay-v1:`) with pp-cpp-core's
+`pp_core_payment_codec`, from a paste; scanning a QR code is a later, separate item. It pays only on the network whose
+card it pinned, only before the request ends, to an account it proved exists; the transfer's meta is the request's
+reference exactly, and its window ends with the request (or the chain's longest window first). A resend is the same
+operation, so the chain takes it once; refused as a duplicate, the wallet waits for it rather than failing.
+**Rationale:** The request string alone proves no network: the pinned card does. Paste covers every platform the wallet
+runs on today without a camera stack.

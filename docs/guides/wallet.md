@@ -40,6 +40,11 @@ the chain does not hold. An account that does not exist is *proven absent*. What
   enough of the account's keys: *Sign and send*; it follows the transfer into a block and proves the
   balance again. If others must sign too: *Save as an operation file…* and hand it to them
   ([Signing](signing.md)).
+- **Pay a request** (Send… on the account that pays): paste the payment request a service gave you — the text
+  starting `pp-pay-v1:` — and *Read and prepare*. The wallet pays only on the network it pinned, and only before the
+  request ends. It proves the account the request pays and shows the request's fields: who it pays, the amount, its
+  reference and when it ends, then what you pay — the amount and the fee on top. Sent again (after an error), it
+  is the same payment: the chain takes it once, and the wallet says it was sent before and waits for it.
 
 ## Evacuate
 

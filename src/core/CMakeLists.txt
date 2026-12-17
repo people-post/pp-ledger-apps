@@ -25,8 +25,6 @@ add_library(apps_core STATIC
     SigningLog.h
     Vault.cpp
     Vault.h
-    WalletBook.cpp
-    WalletBook.h
 )
 target_include_directories(apps_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 # pp_core_net_cert: pp-cpp-core's relay certificate codec (operator-app OP008); pp_core_people_card: its card (pp-specs

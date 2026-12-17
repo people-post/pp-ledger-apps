@@ -9,7 +9,8 @@
 #   token), replaces its signers (2 of 2), sends native tokens signed by both (the registrar's balance);
 #   pp-ledger-fees: the first fee round — the period from the chain, a relay paid to that account,
 #   the payouts as one batch from the fee account, signed 3 of 3 (balances, the round file, the mark);
-#   pp-ledger-wallet: the network pinned from a card, accounts (one added by its domain) proven back to block 0's hash, their symbols shown, a send to REG; an account
+#   pp-ledger-wallet: the network pinned from a card, accounts (one added by its domain) proven back to block 0's hash, their symbols shown, a send to REG,
+#   a payment request (pp-pay-v1:) to the registrar paid, its reference the transfer's meta; an account
 #   given a recovery set, its recovery announced from a second wallet holding the set (the account shown
 #   frozen), and withdrawn by the set;
 #   pp-ledger-genesis: a recovery announcing a new admin set (the authority's pending recovery) — last,
@@ -38,7 +39,7 @@ run_app() { # <app> <home> <script>
   local app=$1 home=$2 script=$3
   sed -e "s|@OUT@|$out|g" -e "s|@NODE@|$node|g" -e "s|@AMOUNT@|$amount|g" -e "s|@MINT@|$mint|g" -e "s|@CAP@|$cap|g" \
     -e "s|@ACCOUNT@|$account|g" -e "s|@FUND@|$fund|g" -e "s|@ISSUE@|$issue|g" -e "s|@SEND@|$send|g" \
-    -e "s|@DOMAIN@|$domain|g" -e "s|@DOMAIN_LC@|${domain,,}|g" \
+    -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" \
     "$here/tests/ui/$script" >"$out/$script"
   PP_LEDGER_APPS_HOME="$home" timeout 300 xvfb-run -a -s "-screen 0 1280x900x24" \
     "$build/src/apps/$app/pp-ledger-$app" --script "$out/$script" >"$out/$app.log" 2>&1 ||
@@ -51,6 +52,7 @@ fund=$((20000 + RANDOM % 900))
 issue=$((1000 + RANDOM))
 send=$((10 + RANDOM % 90))
 cap=$((700000 + RANDOM))
+payRequest="" # the wallet's payment request (6.)
 
 # 1. Reserve: a transfer to the registrar.
 before=$(balance 2)
@@ -173,11 +175,21 @@ rm -rf "$out/wallet-home"
 "$build/src/apps/devfixture/pp-ledger-devfixture" import "$out/wallet-home" "wallet passphrase" owner \
   "$out/owner.key" "$out/owner2.key"
 registrarBefore=$(balance 2)
+# A payment request to the registrar (pp-specs contracts/relay/PAYMENT.md): 7, a fresh reference, an hour to pay it.
+payReference=$(python3 -c 'import base64,os; print("pp-pay/1:" + base64.urlsafe_b64encode(os.urandom(16)).decode().rstrip("="))')
+payRequest=$(python3 -c 'import base64,json,sys,time
+print("pp-pay-v1:" + base64.urlsafe_b64encode(json.dumps({"network": sys.argv[1], "pay_to": "2", "amount": "7",
+      "reference": sys.argv[2], "expires_at": int(time.time() * 1000) + 3600000}, separators=(",", ":")).encode()).decode().rstrip("="))' \
+  "$networkId" "$payReference")
 run_app wallet "$out/wallet-home" wallet-chain.script
 echo "✓ Wallet: network $networkId pinned from its card; accounts $domain (by its domain) and 2 proven, their symbols shown; an absent one proven absent"
-test "$(balance 2)" -eq $((registrarBefore + 5)) ||
-  { echo "FAIL: registrar balance $registrarBefore → $(balance 2), expected +5 from the wallet"; exit 1; }
+test "$(balance 2)" -eq $((registrarBefore + 5 + 7)) ||
+  { echo "FAIL: registrar balance $registrarBefore → $(balance 2), expected +5 and +7 from the wallet"; exit 1; }
 echo "✓ Wallet: sent 5 from account $account to the registrar, typed as REG, signed with its two keys"
+"$client" -b --host "$node" transactions 2 >"$out/paid-transactions.json" 2>&1 || true
+grep -qF "$payReference" "$out/paid-transactions.json" ||
+  { echo "FAIL: no transfer to the registrar carries the request's reference ($out/paid-transactions.json)"; exit 1; }
+echo "✓ Wallet: paid a pasted request — 7 to the registrar, the request's reference its meta"
 "$client" -b --host "$node" account "$account" 2>/dev/null | tr -d ' \n' >"$out/evacuated.json"
 grep -q '"minSignatures":1' "$out/evacuated.json" && test "$(grep -o '"publicKeys":\[[^]]*\]' "$out/evacuated.json" | grep -o '"0x' | wc -l)" -eq 1 ||
   { echo "FAIL: account $account's keys were not replaced by one new key ($out/evacuated.json)"; exit 1; }

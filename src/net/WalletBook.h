@@ -1,9 +1,12 @@
 #pragma once
 // The wallet's records (projects/wallet-app/DESIGN.md): the network card it pinned — the anchor every
-// verified read starts from (WL003) — and the accounts the person follows. Kept in the vault.
+// verified read starts from (WL003) — and the accounts the person follows. Kept in the vault. The card is
+// pp-ledger's (its docs/contracts/NETWORK_CARD.md, pp::ledger::NetworkCard in pp_client): here, with the chain
+// link, because the Signer links no client code (AD005).
 
 #include "core/Vault.h"
 #include "common/Error.h"
+#include "ledger/client/NetworkCard.h"
 
 #include <cstdint>
 #include <optional>
@@ -12,22 +15,8 @@
 
 namespace apps::wallet {
 
-/**
- * A network as its operators publish it: its id, block 0's hash (raw, 32 bytes) and a few nodes'
- * addresses. File: JSON, format pp-ledger-network-card, version 1, the hash in hex.
- */
-struct NetworkCard {
-  std::string networkId;
-  std::string genesisHash;
-  std::vector<std::string> nodes;
-  std::string notes;
-
-  bool operator==(const NetworkCard &) const = default;
-};
-
-inline constexpr const char *kNetworkCardFormat = "pp-ledger-network-card";
-std::string networkCardToJson(const NetworkCard &card);
-pp::Roe<NetworkCard> networkCardFromJson(const std::string &json);
+/** A network card read from its file; its errors as the app's. */
+pp::Roe<pp::ledger::NetworkCard> readNetworkCard(const std::string &json);
 /** Block 0's hash as people compare it: hex, in groups of eight. */
 std::string hashForPeople(const std::string &hash);
 
@@ -43,7 +32,7 @@ struct WalletBook {
   static constexpr const char *kFileName = "wallet.json";
 
   /** The network pinned: none until the person pins one. */
-  std::optional<NetworkCard> card;
+  std::optional<pp::ledger::NetworkCard> card;
   std::vector<FollowedAccount> accounts;
 
   static pp::Roe<WalletBook> load(const Vault &vault);

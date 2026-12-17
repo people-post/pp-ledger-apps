@@ -16,6 +16,10 @@
       <h1>Send from {{from}}</h1>
       <p class="muted" data-if="balance != ''">It holds {{balance}} of the native token (proven).</p>
       <div data-if="!has_pending">
+        <label>Pay a request: paste it (it starts pp-pay-v1:)</label>
+        <input id="pay-request" class="field" type="text" data-value="request" data-attrif-disabled="busy"/>
+        <button id="pay-read" class="primary" data-event-click="pay_read()" data-attrif-disabled="busy">Read and prepare</button>
+        <h2>Or send</h2>
         <label>To account (its number, or its domain)</label>
         <input id="send-to" class="field" type="text" data-value="to" data-attrif-disabled="busy"/>
         <div class="row">

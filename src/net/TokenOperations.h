@@ -7,6 +7,8 @@
 
 #include "net/AdminOperations.h"
 
+#include "core/payment/codec/PayRequest.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -65,11 +67,22 @@ pp::Roe<pp::ledger::operation::Operation> makeIssue(const ChainInfo &chain, cons
 
 /**
  * A transfer of `token` (0: native) from the account (`from`, its signers) to `to`, within what it
- * holds — but for its own token, which it issues (makeIssue).
+ * holds — but for its own token, which it issues (makeIssue). `meta`: the transaction's (empty for a plain send).
  */
 pp::Roe<pp::ledger::operation::Operation> makeSend(const ChainInfo &chain, const pp::ledger::operation::SignerSet &from,
                                            const pp::ledger::UserAccount &state, uint64_t to, uint64_t token,
-                                           uint64_t amount, uint64_t fee, const Making &making);
+                                           uint64_t amount, uint64_t fee, const Making &making,
+                                           const std::string &meta = {});
+
+/**
+ * What pays `request` (pp-specs contracts/relay/PAYMENT.md, read by pp-cpp-core's ReadPayRequest): a transfer of the
+ * native token to its `pay_to` for its `amount`, the fee on top, its `reference` the whole meta. Valid from a minute
+ * before `now` until the request ends, or the longest the chain allows if that comes first (PayTransferValidUntilS).
+ * Refused on another network than the chain's, or once the request has ended.
+ */
+pp::Roe<pp::ledger::operation::Operation> makePayment(const ChainInfo &chain, const pp::ledger::operation::SignerSet &from,
+                                              const pp::ledger::UserAccount &state,
+                                              const pp::core::PayRequest &request, uint64_t fee, int64_t now);
 
 /**
  * The account's keys and threshold replaced (T_USER_UPDATE), signed by the keys in force. The rest

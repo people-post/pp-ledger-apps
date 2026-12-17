@@ -1,5 +1,6 @@
-# people-post/pp-cpp-core: the relay certificate codec (operator-app OP008) and the card (pp-specs cards SC010), both
-# network-free, and what they build on (error, crypto, people, base). Fetched at its pin (cmake/PpPins.cmake) or a
+# people-post/pp-cpp-core: the relay certificate codec (operator-app OP008), the card (pp-specs cards SC010) and the
+# payment request codec (pp-specs contracts/relay/PAYMENT.md), all network-free, and what they build on (error, crypto,
+# people, base). Fetched at its pin (cmake/PpPins.cmake) or a
 # local checkout (-DPP_CPP_CORE_SOURCE_DIR, -DPP_SIBLINGS_DIR). Not added as a project: its cmake/ joins the module
 # path after this tree's, and only the modules those two link are added here (EXCLUDE_FROM_ALL).
 include_guard(GLOBAL)
@@ -33,6 +34,9 @@ add_subdirectory("${PP_CORE_ROOT}/src/core/net/certificate" "${PROJECT_BINARY_DI
 if(NOT TARGET pp_core_net_cert)
   message(FATAL_ERROR "pp-cpp-core did not define pp_core_net_cert (the relay certificate codec)")
 endif()
+# The payment request a wallet reads (pp_core_payment_codec): on pp_common alone, added by core's own module.
+include(PpCorePaymentCodec)
+
 if(NOT TARGET pp_core_people_card)
   message(FATAL_ERROR "pp-cpp-core did not define pp_core_people_card (the card, pp-specs contracts/sharing)")
 endif()

@@ -1,7 +1,7 @@
 # Against a running chain: the wallet pins the network from a card, checks its node back to block 0,
 # proves three accounts — two that exist (the first added by its domain), one that does not — then sends
-# from the first (its two keys in this vault) to the registrar by its domain, and evacuates it: its keys
-# replaced with a new one made here.
+# from the first (its two keys in this vault) to the registrar by its domain, pays a pasted payment request
+# to the registrar from it, and evacuates it: its keys replaced with a new one made here.
 wait 5
 click #unlock-passphrase
 type wallet passphrase
@@ -71,6 +71,23 @@ wait 5
 idle
 wait 5
 shot @OUT@/wallet-4-sent.png
+click #pay-request
+type @PAYREQ@
+click #pay-read
+idle
+wait 5
+idle
+wait 3
+expect #action-send
+shot @OUT@/wallet-4-pay.png
+click #action-send
+idle
+wait 5
+idle
+wait 5
+idle
+wait 5
+shot @OUT@/wallet-4-paid.png
 click #nav-accounts
 idle
 wait 5

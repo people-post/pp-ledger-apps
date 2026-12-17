@@ -5,7 +5,7 @@
 #include "online/Online.h"
 #include "online/RecoveryParts.h"
 #include "net/WalletChain.h"
-#include "core/WalletBook.h"
+#include "net/WalletBook.h"
 #include "ui/Screen.h"
 
 #include <memory>
@@ -24,7 +24,7 @@ public:
   pp::Roe<void> save();
   wallet::WalletBook &book() { return book_; }
   /** Pin `card`: the verifier starts from it, the node it talks to is its first. */
-  pp::Roe<void> pin(const wallet::NetworkCard &card);
+  pp::Roe<void> pin(const pp::ledger::NetworkCard &card);
   /** The verifier for the pinned card; none until one is pinned. Use it inside Online::withChain only. */
   std::shared_ptr<net::Verifier> verifier() const { return verifier_; }
   /** The account the person chose to send from or evacuate (Accounts). */
@@ -58,7 +58,7 @@ private:
   void pinTyped(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void checkAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void useNode(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
-  void pin(const wallet::NetworkCard &card, const std::string &how);
+  void pin(const pp::ledger::NetworkCard &card, const std::string &how);
   void say(const std::string &error, const std::string &notice = "");
 
   Online &online_;
@@ -190,8 +190,14 @@ protected:
 
 private:
   void prepare(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /**
+   * A payment request pasted (pp-specs contracts/relay/PAYMENT.md, `pp-pay-v1:…`): read on the pinned network only,
+   * the account it pays proven, then the transfer shown with the request's fields and the fee on top.
+   */
+  void payRequest(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
 
   std::string balance_;
+  std::string request_;
   std::string to_;
   std::string amount_;
   std::string token_;

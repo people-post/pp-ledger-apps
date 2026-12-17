@@ -9,7 +9,7 @@
 | [guides/genesis-ceremony.md](guides/genesis-ceremony.md) | Starting a chain with the system keys offline; recovery |
 | [guides/fees.md](guides/fees.md) | The fee account's holders: fee rounds |
 | [guides/wallet.md](guides/wallet.md) | Everyone: the Wallet — accounts proven from a pinned network, sending, evacuating, key backups, offline |
-| [NETWORK_CARD.md](NETWORK_CARD.md) | Network operators: the card wallets pin |
+| [pp-ledger NETWORK_CARD.md](https://github.com/people-post/pp-ledger/blob/main/docs/contracts/NETWORK_CARD.md) | Network operators: the card wallets pin (pp-ledger's format) |
 | [REPRODUCIBLE.md](REPRODUCIBLE.md) | Anyone: rebuilding a release and comparing it |
 | [guides/token.md](guides/token.md) | A token issuer's operators: the Token app |
 | [RELEASE.md](RELEASE.md) | Maintainers: packages, signing, releases |
