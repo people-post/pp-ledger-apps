@@ -107,6 +107,7 @@ void WalletNetworkScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("wnet_pin", &WalletNetworkScreen::pinTyped, this);
   model.BindEventCallback("wnet_check", &WalletNetworkScreen::checkAll, this);
   model.BindEventCallback("wnet_use", &WalletNetworkScreen::useNode, this);
+  model.BindEventCallback("wnet_copy", &WalletNetworkScreen::copyId, this);
 }
 
 void WalletNetworkScreen::say(const std::string &error, const std::string &notice) {
@@ -226,6 +227,19 @@ void WalletNetworkScreen::checkAll(ui::DataModelHandle, ui::Event &, const ui::V
                         });
 }
 
+void WalletNetworkScreen::copyId(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  const auto &card = desk_.book().card;
+  if (!card) {
+    return;
+  }
+  // The card's id exactly: the one a payment request names and the wallet compares.
+  if (!app_->copyText(card->networkId)) {
+    say("The system did not take the copy. The network id is " + card->networkId + ".");
+    return;
+  }
+  say("", "Copied network id " + card->networkId + ".");
+}
+
 void WalletNetworkScreen::useNode(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
   const int index = indexArg(args);
   if (index < 0 || index >= static_cast<int>(nodes_.size())) {
@@ -271,6 +285,7 @@ void AccountsScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("accounts_send", &AccountsScreen::sendFrom, this);
   model.BindEventCallback("accounts_evacuate", &AccountsScreen::evacuate, this);
   model.BindEventCallback("accounts_recovery", &AccountsScreen::recovery, this);
+  model.BindEventCallback("accounts_copy", &AccountsScreen::copyNumber, this);
 }
 
 void AccountsScreen::say(const std::string &error, const std::string &notice) {
@@ -474,6 +489,21 @@ void AccountsScreen::remove(ui::DataModelHandle, ui::Event &, const ui::VariantL
     return;
   }
   willShow();
+}
+
+void AccountsScreen::copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  const int index = indexArg(args);
+  const auto &accounts = desk_.book().accounts;
+  if (index < 0 || index >= static_cast<int>(accounts.size())) {
+    return;
+  }
+  // Plain digits, no grouping: what a payer or another app reads back.
+  const std::string number = std::to_string(accounts[static_cast<size_t>(index)].id);
+  if (!app_->copyText(number)) {
+    say("The system did not take the copy. The number is " + number + ".");
+    return;
+  }
+  say("", "Copied account number " + number + ".");
 }
 
 void AccountsScreen::refreshAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { read(); }

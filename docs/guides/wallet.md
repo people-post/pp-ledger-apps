@@ -32,7 +32,9 @@ the chain does not hold. An account that does not exist is *proven absent*. What
 
 ## Send and receive
 
-- **Receive**: give the payer your account's number.
+- **Receive**: give the payer your account's number. *Copy number* (Accounts) puts it on the clipboard as plain
+  digits, without the commas the screen groups it with. *Copy id* (Network) copies the network's id exactly as
+  its card has it — the id a payment request names.
 - **Send** (Send… on an account): the account it goes to and the amount (and the token, if not the
   native one). An issuer and its token can be typed by their domain — its symbol (`ACME`); the wallet
   proves which account the domain is and shows it before you sign. Amounts show their token's symbol

@@ -13,7 +13,10 @@
   </div>
   <div class="page" data-model="wnet">
     <div class="card" data-if="pinned">
-      <h1>Network {{network}}</h1>
+      <div class="row">
+        <h1 class="grow">Network {{network}}</h1>
+        <button id="wnet-copy" class="small" data-event-click="wnet_copy()">Copy id</button>
+      </div>
       <p class="muted">Block 0's hash — everything the wallet shows is checked back to it:</p>
       <p id="wnet-hash" class="mono">{{genesis}}</p>
       <h2>Its nodes</h2>

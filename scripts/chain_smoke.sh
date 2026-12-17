@@ -39,7 +39,7 @@ run_app() { # <app> <home> <script>
   local app=$1 home=$2 script=$3
   sed -e "s|@OUT@|$out|g" -e "s|@NODE@|$node|g" -e "s|@AMOUNT@|$amount|g" -e "s|@MINT@|$mint|g" -e "s|@CAP@|$cap|g" \
     -e "s|@ACCOUNT@|$account|g" -e "s|@FUND@|$fund|g" -e "s|@ISSUE@|$issue|g" -e "s|@SEND@|$send|g" \
-    -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" \
+    -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" -e "s|@NETWORK@|${networkId:-}|g" \
     "$here/tests/ui/$script" >"$out/$script"
   PP_LEDGER_APPS_HOME="$home" timeout 300 xvfb-run -a -s "-screen 0 1280x900x24" \
     "$build/src/apps/$app/pp-ledger-$app" --script "$out/$script" >"$out/$app.log" 2>&1 ||
@@ -182,7 +182,7 @@ print("pp-pay-v1:" + base64.urlsafe_b64encode(json.dumps({"network": sys.argv[1]
       "reference": sys.argv[2], "expires_at": int(time.time() * 1000) + 3600000}, separators=(",", ":")).encode()).decode().rstrip("="))' \
   "$networkId" "$payReference")
 run_app wallet "$out/wallet-home" wallet-chain.script
-echo "✓ Wallet: network $networkId pinned from its card; accounts $domain (by its domain) and 2 proven, their symbols shown; an absent one proven absent"
+echo "✓ Wallet: network $networkId pinned from its card; accounts $domain (by its domain) and 2 proven, their symbols shown; an absent one proven absent; the network id and account $account copied as they are"
 test "$(balance 2)" -eq $((registrarBefore + 5 + 7)) ||
   { echo "FAIL: registrar balance $registrarBefore → $(balance 2), expected +5 and +7 from the wallet"; exit 1; }
 echo "✓ Wallet: sent 5 from account $account to the registrar, typed as REG, signed with its two keys"

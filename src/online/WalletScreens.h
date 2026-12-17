@@ -58,6 +58,8 @@ private:
   void pinTyped(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void checkAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void useNode(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
+  /** Copy the pinned card's network id, exactly. */
+  void copyId(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void pin(const pp::ledger::NetworkCard &card, const std::string &how);
   void say(const std::string &error, const std::string &notice = "");
 
@@ -110,6 +112,8 @@ private:
   void sendFrom(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void evacuate(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void recovery(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
+  /** Copy the account's number, plain digits. */
+  void copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void choose(const ui::VariantList &args, const std::string &screen);
   void read();
   void say(const std::string &error, const std::string &notice = "");

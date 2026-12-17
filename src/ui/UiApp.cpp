@@ -2,6 +2,7 @@
 
 #include "ui/Screen.h"
 
+#include <ui/base/SystemInterface.h>
 #include <ui/core/Core.h>
 #include <ui/dom/Context.h>
 #include <ui/dom/Element.h>
@@ -276,6 +277,17 @@ bool noteTouch(void *, SDL_Event *event) {
 
 } // namespace
 
+bool UiApp::copyText(const std::string &text) {
+  ui::SystemInterface *system = ui::GetSystemInterface();
+  if (!system) {
+    return false;
+  }
+  system->SetClipboardText(text);
+  ui::String held;
+  system->GetClipboardText(held);
+  return held == text;
+}
+
 void UiApp::setIdleTimeout(int seconds, std::function<void()> onIdle) {
   idleSeconds_ = seconds;
   onIdle_ = std::move(onIdle);
@@ -322,6 +334,16 @@ bool UiApp::stepScript() {
           shown_ && shown_->document() ? shown_->document()->GetElementById(rest.substr(rest.front() == '#')) : nullptr;
       if (!element || !element->IsVisible(true)) {
         SDL_Log("script: expected %s on the screen shown", rest.c_str());
+        scriptFailed_ = true;
+        return false;
+      }
+    } else if (verb == "clipboard") { // the clipboard holds exactly the rest of the line
+      ui::String held;
+      if (ui::SystemInterface *system = ui::GetSystemInterface()) {
+        system->GetClipboardText(held);
+      }
+      if (held != rest) {
+        SDL_Log("script: the clipboard holds \"%s\", not \"%s\"", held.c_str(), rest.c_str());
         scriptFailed_ = true;
         return false;
       }
