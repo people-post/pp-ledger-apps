@@ -62,8 +62,8 @@ only, so leave the draft before trusting macOS. The one required check is `requi
   development and CI only; `PP_APPS_RELEASE` builds reproducible binaries ([REPRODUCIBLE.md](docs/REPRODUCIBLE.md)).
 - **Warnings are errors,** and macOS's Apple clang refuses things GCC accepts (an unused private field). Only a local
   build with an older compiler's false positives (GCC 12) may set `-DPP_APPS_WARNINGS_AS_ERRORS=OFF`.
-- **Release pins:** a release branch pins only a pp-ledger `lib-v*` tag that a released pp-ledger contains;
-  `check_release_pins.sh` enforces it. Releases are tagged on `main` by the maintainers ([RELEASE.md](docs/RELEASE.md)).
+- **Release pins:** pp-ledger and pp-node are pinned by library tags (`lib-vX.Y.Z`), on `main` and release branches
+  alike; never a candidate, dev tag, branch or commit on a release branch. `check_release_pins.sh` enforces it. Releases are tagged on `main` by the maintainers ([RELEASE.md](docs/RELEASE.md)).
 
 ## Common tasks
 

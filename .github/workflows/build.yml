@@ -18,8 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # pp-ledger RL013: a release branch pins only library tags (lib-v*) a released pp-ledger contains.
-      - name: Release pins (a release branch ships only tested pp-ledger library code)
+      # pp-ledger RL013 (amended 2026-12-17): a release branch pins pp-ledger and pp-node by library tags (lib-v*).
+      - name: Release pins (a release branch pins library tags only)
         run: ./scripts/check_release_pins.sh
 
       - name: PpFetchPin is pp-cpp-common's (at the pin)

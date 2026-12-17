@@ -10,7 +10,7 @@ title: "Release pp-ledger-apps X.Y.Z"
 ### Candidate
 - [ ] `vX.Y.Z-rc.N` tagged on `main`; its prerelease exists
 - [ ] CI green on the candidate's commit (Linux, macOS: every test, the UI smoke, the chain smoke)
-- [ ] pp-ledger and pp-node pins are library tags a release of theirs contains (the guard checks it at the release)
+- [ ] pp-ledger and pp-node pins are library tags, lib-vX.Y.Z (the guard checks it at the release)
 
 ### Test
 - [ ] The packages install and start: the .debs on Ubuntu 24.04, an AppImage, the disk images on macOS

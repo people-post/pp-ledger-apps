@@ -11,15 +11,15 @@ GitHub. Release owner: Hongwei.
    which sorts below `X.Y.Z`).
 3. **Test the candidate** (the issue's list). A fix lands on main and gets the next candidate.
 4. **Release:** tag `vX.Y.Z` on **the candidate's commit**. The workflow's guard refuses a release tag that is not on
-   a candidate's commit, and one whose pp-ledger or pp-node pins are not library tags a release of theirs contains
-   (pp-ledger [RL013](https://github.com/people-post/pp-ledger/blob/main/projects/release/DECISIONS.md#rl013--the-library-has-its-own-tags-lib-vxyz-consumers-pin-those):
-   the apps ship only ledger code a ledger release tested).
+   a candidate's commit, and one whose pp-ledger or pp-node pins are not library tags, `lib-vX.Y.Z` (pp-ledger
+   [RL013](https://github.com/people-post/pp-ledger/blob/main/projects/release/DECISIONS.md#rl013--the-library-has-its-own-tags-lib-vxyz-consumers-pin-those),
+   amended 2026-12-17: a library tag is the library's release; the apps' own candidates test what they ship).
 5. **Tell the key holders** what changed for them (a file format, a fingerprint, a step), with the release's link.
 
 The release issue's checklist:
 
 - [ ] CI green on the candidate's commit (Linux, macOS: every test, the UI smoke, the chain smoke)
-- [ ] pp-ledger and pp-node pins are library tags a release of theirs contains (the guard checks it at the release)
+- [ ] pp-ledger and pp-node pins are library tags, lib-vX.Y.Z (the guard checks it at the release)
 - [ ] The packages install and start: the .debs on Ubuntu 24.04, an AppImage, the disk images on macOS
 - [ ] By hand on a fresh vault: make a key, save its key card, add a card, sign and merge an operation
 - [ ] What changed for key holders written (formats, fingerprints, steps), for the release's notes
