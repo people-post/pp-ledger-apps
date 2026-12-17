@@ -142,6 +142,44 @@ TEST(TokenOperationsTest, SendingStaysWithinWhatTheAccountHolds) {
   EXPECT_EQ(pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(own.value().record.data).value().tokenId, kIssuer);
 }
 
+TEST(TokenOperationsTest, APaymentPaysTheRequestWithItsReferenceUntilItEnds) {
+  const ChainInfo info = chain();
+  const pp::ledger::UserAccount account = issuer(10'000);
+  const auto signers = signersOf(kIssuer, account);
+  const int64_t now = 1'800'000'000;
+  pp::core::PayRequest request{"test-net", kHolder, 900, "pp-pay/1:a-reference", (now + 600) * 1000 + 999};
+  auto paid = makePayment(info, signers, account, request, 500, now);
+  ASSERT_TRUE(paid) << paid.error().message;
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(paid.value().record.data);
+  ASSERT_TRUE(tx);
+  EXPECT_EQ(tx.value().tokenId, pp::ledger::AccountIds::ID_GENESIS);
+  EXPECT_EQ(tx.value().fromWalletId, kIssuer);
+  EXPECT_EQ(tx.value().toWalletId, kHolder);
+  EXPECT_EQ(tx.value().amount, 900u);
+  EXPECT_EQ(tx.value().fee, 500u);
+  EXPECT_EQ(tx.value().meta, request.reference); // the whole meta
+  EXPECT_EQ(tx.value().validationTsMin, now - 60);
+  EXPECT_EQ(tx.value().validationTsMax, now + 600); // the request's end, in whole seconds
+
+  // The chain's longest window ends first.
+  request.expires_at = (now + 3 * 86400) * 1000;
+  auto longer = makePayment(info, signers, account, request, 500, now);
+  ASSERT_TRUE(longer) << longer.error().message;
+  EXPECT_EQ(pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(longer.value().record.data).value().validationTsMax,
+            now - 60 + 86400);
+
+  pp::core::PayRequest ended = request;
+  ended.expires_at = now * 1000;
+  EXPECT_FALSE(makePayment(info, signers, account, ended, 500, now));
+  pp::core::PayRequest elsewhere = request;
+  elsewhere.network = "other-net";
+  EXPECT_FALSE(makePayment(info, signers, account, elsewhere, 500, now));
+  pp::core::PayRequest tooMuch = request;
+  tooMuch.amount = 9'600; // and the fee on top
+  EXPECT_FALSE(makePayment(info, signers, account, tooMuch, 500, now));
+  EXPECT_FALSE(makePayment(info, signers, account, request, 0, now)) << "below the least fee";
+}
+
 TEST(TokenOperationsTest, AKeyReplacementIsSignedByTheKeysInForce) {
   const ChainInfo info = chain();
   const pp::ledger::UserAccount account = issuer(1000, 300);

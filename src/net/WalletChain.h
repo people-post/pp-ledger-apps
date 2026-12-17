@@ -6,7 +6,7 @@
 
 #include "net/AdminOperations.h"
 #include "net/ChainLink.h"
-#include "core/WalletBook.h"
+#include "net/WalletBook.h"
 
 #include <cstdint>
 #include <optional>
@@ -66,7 +66,7 @@ pp::Roe<pp::ledger::operation::Operation> makeMoveAll(const ChainInfo &chain, co
  */
 class Verifier {
 public:
-  explicit Verifier(wallet::NetworkCard card) : card_(std::move(card)) {}
+  explicit Verifier(pp::ledger::NetworkCard card) : card_(std::move(card)) {}
 
   /** The node's signed tip, checked: the authority proof from block 0, the beacon's signature, the block. */
   pp::Roe<VerifiedTip> tip(ChainLink &link);
@@ -80,7 +80,7 @@ public:
    */
   pp::Roe<uint64_t> accountOf(ChainLink &link, const std::string &typed);
 
-  const wallet::NetworkCard &card() const { return card_; }
+  const pp::ledger::NetworkCard &card() const { return card_; }
 
 private:
   /** Block 0, checked against the card (its hash, its network) once. */
@@ -89,7 +89,7 @@ private:
   pp::Roe<std::pair<VerifiedTip, std::vector<pp::ledger::Ledger::ChainNode>>> tipAndBlocks(ChainLink &link,
                                                                                  std::optional<uint64_t> downTo);
 
-  wallet::NetworkCard card_;
+  pp::ledger::NetworkCard card_;
   std::optional<pp::ledger::Ledger::ChainNode> genesis_;
 };
 
@@ -101,7 +101,7 @@ struct NodeView {
 };
 
 /** Each of `card`'s nodes asked for its tip, verified, one link each (blocking: off the UI thread). */
-std::vector<NodeView> checkNodes(const wallet::NetworkCard &card);
+std::vector<NodeView> checkNodes(const pp::ledger::NetworkCard &card);
 
 /** Blocks a node may trail the highest verified tip before the wallet says it is behind. */
 inline constexpr uint64_t kBehindBlocks = 3;

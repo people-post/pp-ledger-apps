@@ -11,9 +11,11 @@ add_library(apps_net STATIC
     TokenOperations.h
     WalletChain.cpp
     WalletChain.h
+    WalletBook.cpp
+    WalletBook.h
 )
 target_include_directories(apps_net PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(apps_net PUBLIC apps_core pp::client pp::chain)
+target_link_libraries(apps_net PUBLIC apps_core pp::client pp::chain pp_core_payment_codec)
 pp_apps_apply_warnings(apps_net)
 
 if(PP_APPS_BUILD_TESTS)

@@ -220,12 +220,16 @@ pp::Roe<op::Operation> makeIssue(const ChainInfo &chain, const op::SignerSet &is
 }
 
 pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &from, const pp::ledger::UserAccount &state,
-                                uint64_t to, uint64_t token, uint64_t amount, uint64_t fee, const Making &making) {
+                                uint64_t to, uint64_t token, uint64_t amount, uint64_t fee, const Making &making,
+                                const std::string &meta) {
   if (auto ok = checkMaking(chain, from, making); !ok) {
     return ok.error();
   }
   const uint64_t account = *from.account;
   if (token == account) {
+    if (!meta.empty()) {
+      return pp::Error("An issue carries no meta");
+    }
     return makeIssue(chain, from, state, to, amount, fee, making);
   }
   if (auto ok = checkNotFrozen(state); !ok) {
@@ -254,7 +258,26 @@ pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &fro
       return ok.error();
     }
   }
-  return withFee(chain, op::transfer(commonFor(chain, from, making), to, amount, fee, token), fee);
+  return withFee(chain, op::transfer(commonFor(chain, from, making), to, amount, fee, token, meta), fee);
+}
+
+pp::Roe<op::Operation> makePayment(const ChainInfo &chain, const op::SignerSet &from, const pp::ledger::UserAccount &state,
+                                   const pp::core::PayRequest &request, uint64_t fee, int64_t now) {
+  if (request.network != chain.networkId) {
+    return pp::Error("The request is for network " + request.network + ", and the node serves " + chain.networkId);
+  }
+  const int64_t start = op::windowFrom(now, 0).from;
+  // The chain's longest window (0: no limit, so the request's end alone).
+  const uint64_t longest = chain.meta.config.maxValidationTimespanSeconds;
+  const int64_t ends = request.expires_at / 1000;
+  const int64_t maxWindow = longest > 0 ? static_cast<int64_t>(std::min<uint64_t>(longest, std::numeric_limits<int32_t>::max()))
+                                        : std::max<int64_t>(ends - start, 0);
+  const int64_t until = pp::core::PayTransferValidUntilS(request, start, maxWindow);
+  if (until <= now) {
+    return pp::Error("The request has ended: ask for a new one");
+  }
+  return makeSend(chain, from, state, request.pay_to, pp::ledger::AccountIds::ID_GENESIS, request.amount, fee,
+                  {now, until - start, ""}, request.reference);
 }
 
 pp::Roe<uint64_t> keyReplacementFee(const ChainInfo &chain, const op::SignerSet &current, const pp::ledger::UserAccount &state,

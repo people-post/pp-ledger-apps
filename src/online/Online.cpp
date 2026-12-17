@@ -146,6 +146,7 @@ void Online::submit(const op::Operation &operation,
   };
   app_.runInBackground(
       [this, operation, progress] {
+        std::string sentStatus = "Sent. Waiting for it to be in a block…";
         {
           std::lock_guard lock(mutex_);
           std::string error = linkLocked();
@@ -153,12 +154,24 @@ void Online::submit(const op::Operation &operation,
             auto sent = link_.submit(operation);
             error = sent ? "" : sent.error().message;
           }
+          if (!error.empty() && linkLocked().empty()) {
+            // Sent again (the same record: the same idempotent id): refused as a duplicate once the chain has it, or
+            // in a block already (pp-specs PAYMENT.md: a resend is the same payment).
+            if (auto in = link_.included(operation); in && in.value()) {
+              progress("In a block: done.", true, false);
+              return;
+            }
+            if (error.find("Duplicate idempotent id") != std::string::npos) {
+              error.clear();
+              sentStatus = "Sent before. Waiting for it to be in a block…";
+            }
+          }
           if (!error.empty()) {
             progress(error, false, true);
             return;
           }
         }
-        progress("Sent. Waiting for it to be in a block…", false, false);
+        progress(sentStatus, false, false);
         auto summary = op::summarize(operation);
         const int64_t until = summary && summary.value().validUntil != 0 ? summary.value().validUntil
                                                                          : nowSeconds() + 3600;

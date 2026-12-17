@@ -1,6 +1,6 @@
 // The wallet's records: the network card it pins, the accounts it follows.
-#include "core/WalletBook.h"
-#include "TempDir.h"
+#include "net/WalletBook.h"
+#include "core/tests/TempDir.h"
 
 #include <gtest/gtest.h>
 
@@ -9,8 +9,8 @@ using namespace apps::wallet;
 
 namespace {
 
-NetworkCard card() {
-  NetworkCard c;
+pp::ledger::NetworkCard card() {
+  pp::ledger::NetworkCard c;
   c.networkId = "pp-main";
   c.genesisHash = std::string(32, '\x5a');
   c.nodes = {"/dns4/relay1.example/udp/8519/adp/2/p2p/QmA", "/ip4/10.0.0.2/udp/8519/adp/2/p2p/QmB"};
@@ -20,23 +20,15 @@ NetworkCard card() {
 
 } // namespace
 
-TEST(WalletBookTest, ANetworkCardReadsBackAndRefusesWhatIsNotOne) {
-  auto back = networkCardFromJson(networkCardToJson(card()));
+TEST(WalletBookTest, ACardReadsThroughTheLibraryAndItsHashReadsInGroups) {
+  // The card's format is pp-ledger's, tested there; the app keeps its message and the hash as people compare it.
+  auto back = readNetworkCard(card().toJson());
   ASSERT_TRUE(back) << back.error().message;
   EXPECT_EQ(back.value(), card());
+  auto refused = readNetworkCard("{\"format\": \"pp-ledger-operation\"}");
+  ASSERT_FALSE(refused);
+  EXPECT_FALSE(refused.error().message.empty());
   EXPECT_EQ(hashForPeople(std::string(4, '\x5a') + std::string(4, '\x01')), "5a5a5a5a 01010101");
-
-  std::string json = networkCardToJson(card());
-  const auto at = json.find("5a5a");
-  json.replace(at, 4, "");
-  EXPECT_FALSE(networkCardFromJson(json)) << "a hash of 30 bytes";
-  NetworkCard noNetwork = card();
-  noNetwork.networkId.clear();
-  EXPECT_FALSE(networkCardFromJson(networkCardToJson(noNetwork)));
-  NetworkCard badNode = card();
-  badNode.nodes.push_back("relay1.example:8519");
-  EXPECT_FALSE(networkCardFromJson(networkCardToJson(badNode)));
-  EXPECT_FALSE(networkCardFromJson("{\"format\": \"pp-ledger-operation\"}"));
 }
 
 TEST(WalletBookTest, TheVaultKeepsTheCardAndTheAccounts) {

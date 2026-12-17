@@ -9,6 +9,7 @@
 #include "core/Amounts.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/Utilities.h"
+#include "core/payment/codec/PayRequest.h"
 
 #include <algorithm>
 #include <set>
@@ -71,7 +72,7 @@ std::string WalletDesk::load() {
 
 pp::Roe<void> WalletDesk::save() { return book_.save(session_.vault); }
 
-pp::Roe<void> WalletDesk::pin(const wallet::NetworkCard &card) {
+pp::Roe<void> WalletDesk::pin(const pp::ledger::NetworkCard &card) {
   if (card.nodes.empty()) {
     return pp::Error("The card names no node to ask");
   }
@@ -133,7 +134,7 @@ void WalletNetworkScreen::willShow() {
   say("");
 }
 
-void WalletNetworkScreen::pin(const wallet::NetworkCard &card, const std::string &how) {
+void WalletNetworkScreen::pin(const pp::ledger::NetworkCard &card, const std::string &how) {
   if (auto pinned = desk_.pin(card); !pinned) {
     say(pinned.error().message + ".");
     return;
@@ -149,7 +150,7 @@ void WalletNetworkScreen::importCard(ui::DataModelHandle, ui::Event &, const ui:
       return;
     }
     auto text = readFile(*path);
-    auto card = text ? wallet::networkCardFromJson(text.value()) : pp::Roe<wallet::NetworkCard>(text.error());
+    auto card = text ? wallet::readNetworkCard(text.value()) : pp::Roe<pp::ledger::NetworkCard>(text.error());
     if (!card) {
       say(card.error().message + ".");
       return;
@@ -159,7 +160,7 @@ void WalletNetworkScreen::importCard(ui::DataModelHandle, ui::Event &, const ui:
 }
 
 void WalletNetworkScreen::pinTyped(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  wallet::NetworkCard card;
+  pp::ledger::NetworkCard card;
   card.networkId = trimmed(typedNetwork_);
   std::string hex = trimmed(typedGenesis_);
   hex.erase(std::remove_if(hex.begin(), hex.end(), [](unsigned char c) { return std::isspace(c); }), hex.end());
@@ -177,7 +178,13 @@ void WalletNetworkScreen::pinTyped(ui::DataModelHandle, ui::Event &, const ui::V
     say("Type the network's id, block 0's hash (64 hex digits) and at least one node's address.");
     return;
   }
-  pin(card, "as typed");
+  // The card's own checks, as a file would meet them (a node address starts with /ip4/ or /dns4/).
+  auto checked = pp::ledger::NetworkCard::fromObject(card.toObject());
+  if (!checked) {
+    say(checked.error().message + ".");
+    return;
+  }
+  pin(checked.value(), "as typed");
 }
 
 void WalletNetworkScreen::checkAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -188,7 +195,7 @@ void WalletNetworkScreen::checkAll(ui::DataModelHandle, ui::Event &, const ui::V
   busy_ = true;
   say("", "Asking each node, and checking what it says back to block 0…");
   auto views = std::make_shared<std::vector<net::NodeView>>();
-  const wallet::NetworkCard pinned = *card;
+  const pp::ledger::NetworkCard pinned = *card;
   app_->runInBackground([views, pinned] { *views = net::checkNodes(pinned); },
                         [this, views] {
                           busy_ = false;
@@ -627,7 +634,9 @@ void WalletSendScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("to", &to_);
   model.Bind("amount", &amount_);
   model.Bind("token", &token_);
+  model.Bind("request", &request_);
   model.BindEventCallback("send_prepare", &WalletSendScreen::prepare, this);
+  model.BindEventCallback("pay_read", &WalletSendScreen::payRequest, this);
 }
 
 void WalletSendScreen::willShow() {
@@ -731,6 +740,106 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         auto to = std::find_if(lines_.begin(), lines_.end(), [](const Line &l) { return l.label == "To"; });
         lines_.insert(to == lines_.end() ? lines_.end() : to + 1, resolved->begin(), resolved->end());
         say("", "Check it. It is valid for an hour.");
+      });
+}
+
+void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  const auto from = fromAccount();
+  auto verifier = desk_.verifier();
+  if (!from || !verifier || busy_) {
+    return;
+  }
+  const std::string network = verifier->card().networkId;
+  const auto read = pp::core::ReadPayRequest(request_, {network});
+  if (read.verdict == pp::core::PayRequestVerdict::kNetworkNotHeld) {
+    say("This request is for network " + read.request.network + ", and the wallet holds a card for " + network +
+        " only: it is not paid.");
+    return;
+  }
+  if (!read.accepted()) {
+    say("Not a payment request this wallet reads (" + read.reason + "). Paste the whole text, from pp-pay-v1:.");
+    return;
+  }
+  const pp::core::PayRequest request = read.request;
+  if (request.expires_at / 1000 <= now()) {
+    say("This request ended at " + pp::ledger::utl::formatTimestampLocal(request.expires_at / 1000) +
+        ": ask for a new one.");
+    return;
+  }
+  busy_ = true;
+  say("", "Proving your account and the one it pays, and making the payment…");
+  auto made = std::make_shared<pp::ledger::operation::Operation>();
+  auto balance = std::make_shared<std::string>();
+  auto payee = std::make_shared<std::string>();
+  auto fee = std::make_shared<uint64_t>(0);
+  const uint64_t fromId = *from;
+  online_.withChain(
+      [verifier, made, balance, payee, fee, fromId, request](net::ChainLink &link) -> std::string {
+        auto source = verifier->account(link, fromId);
+        if (!source) {
+          return "Your account could not be proven: " + source.error().message;
+        }
+        if (!source.value().exists) {
+          return "Your account does not exist (proven)";
+        }
+        *balance = formatAmount(native(source.value().wallet));
+        auto target = verifier->account(link, request.pay_to);
+        if (!target) {
+          return "The account it pays could not be proven: " + target.error().message;
+        }
+        if (!target.value().exists) {
+          return "Account " + formatAmount(request.pay_to) + ", which the request pays, does not exist (proven)";
+        }
+        *payee = "account " + formatAmount(request.pay_to) +
+                 (target.value().wallet.domain.empty() ? "" : ", " + target.value().wallet.domain) + " (proven)";
+        auto state = net::provenState(link, source.value());
+        auto chain = link.info();
+        if (!state || !chain) {
+          return state ? chain.error().message : state.error().message;
+        }
+        // The fee of this transfer, its reference included.
+        pp::ledger::Ledger::TxDefault probe;
+        probe.fromWalletId = fromId;
+        probe.toWalletId = request.pay_to;
+        probe.amount = request.amount;
+        probe.meta = request.reference;
+        pp::ledger::Ledger::Record record;
+        record.type = pp::ledger::Ledger::T_DEFAULT;
+        record.data = pp::ledger::utl::binaryPack(probe);
+        auto least = link.minimumFee(record);
+        if (!least) {
+          return least.error().message;
+        }
+        *fee = least.value();
+        auto op = net::makePayment(chain.value(), net::signersOf(source.value()), state.value(), request, *fee, now());
+        if (!op) {
+          return op.error().message;
+        }
+        *made = std::move(op.value());
+        return "";
+      },
+      [this, made, balance, payee, fee, request](const std::string &error) {
+        busy_ = false;
+        balance_ = *balance;
+        if (!error.empty()) {
+          say(error + ".");
+          return;
+        }
+        present(*made);
+        // The request as it reads (PAYMENT.md: the five fields, the fee on top), after the transfer's network (the summary's
+        // line, which makePayment checked is the request's).
+        const std::vector<Line> asked = {
+            {"Pays", *payee},
+            {"Amount asked", formatAmount(request.amount)},
+            {"Reference", request.reference},
+            {"Request ends", pp::ledger::utl::formatTimestampLocal(request.expires_at / 1000)},
+            {"You pay", formatAmount(request.amount) + " + the fee " + formatAmount(*fee) + " = " +
+                            formatAmount(request.amount + *fee)},
+        };
+        auto network = std::find_if(lines_.begin(), lines_.end(), [](const Line &l) { return l.label == "Network"; });
+        lines_.insert(network != lines_.end() ? network + 1 : lines_.begin() + (lines_.empty() ? 0 : 1), asked.begin(),
+                      asked.end());
+        say("", "Check it against what you were asked to pay. Sent again, it is the same payment: it is paid once.");
       });
 }
 
