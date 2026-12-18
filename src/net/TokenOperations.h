@@ -84,6 +84,19 @@ pp::Roe<pp::ledger::operation::Operation> makePayment(const ChainInfo &chain, co
                                               const pp::ledger::UserAccount &state,
                                               const pp::core::PayRequest &request, uint64_t fee, int64_t now);
 
+/** The account numbers any account opens (user accounts): [2^30, 2^63). */
+bool isUserId(uint64_t id);
+
+/**
+ * A new user account `id` (T_NEW_USER from the account `from`, its signers) for `key` alone (1 of 1), starting with
+ * `amount` of the native token. The amount and the fee leave `from`'s native balance; the fee is at least the
+ * metadata fee plus the config's newAccountFee (newAccountFee).
+ */
+pp::Roe<pp::ledger::operation::Operation> makeUserAccount(const ChainInfo &chain, const pp::ledger::operation::SignerSet &from,
+                                                  const pp::ledger::UserAccount &state, uint64_t id,
+                                                  const std::string &key, uint64_t amount, uint64_t fee,
+                                                  const Making &making);
+
 /**
  * The account's keys and threshold replaced (T_USER_UPDATE), signed by the keys in force. The rest
  * of the account stays as the chain has it; the fee leaves its native balance.

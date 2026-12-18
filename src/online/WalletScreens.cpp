@@ -11,6 +11,8 @@
 #include "ledger/common/Utilities.h"
 #include "core/payment/codec/PayRequest.h"
 
+#include <sodium.h>
+
 #include <algorithm>
 #include <set>
 #include <map>
@@ -107,6 +109,7 @@ void WalletNetworkScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("wnet_pin", &WalletNetworkScreen::pinTyped, this);
   model.BindEventCallback("wnet_check", &WalletNetworkScreen::checkAll, this);
   model.BindEventCallback("wnet_use", &WalletNetworkScreen::useNode, this);
+  model.BindEventCallback("wnet_copy", &WalletNetworkScreen::copyId, this);
 }
 
 void WalletNetworkScreen::say(const std::string &error, const std::string &notice) {
@@ -226,6 +229,19 @@ void WalletNetworkScreen::checkAll(ui::DataModelHandle, ui::Event &, const ui::V
                         });
 }
 
+void WalletNetworkScreen::copyId(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  const auto &card = desk_.book().card;
+  if (!card) {
+    return;
+  }
+  // The card's id exactly: the one a payment request names and the wallet compares.
+  if (!app_->copyText(card->networkId)) {
+    say("The system did not take the copy. The network id is " + card->networkId + ".");
+    return;
+  }
+  say("", "Copied network id " + card->networkId + ".");
+}
+
 void WalletNetworkScreen::useNode(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
   const int index = indexArg(args);
   if (index < 0 || index >= static_cast<int>(nodes_.size())) {
@@ -256,6 +272,8 @@ void AccountsScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("domain", &Row::domain);
     row.RegisterMember("state", &Row::state);
     row.RegisterMember("proven", &Row::proven);
+    row.RegisterMember("absent", &Row::absent);
+    row.RegisterMember("not_mine", &Row::notMine);
   }
   model.RegisterArray<std::vector<Row>>();
   model.Bind("tip", &tip_);
@@ -271,6 +289,8 @@ void AccountsScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("accounts_send", &AccountsScreen::sendFrom, this);
   model.BindEventCallback("accounts_evacuate", &AccountsScreen::evacuate, this);
   model.BindEventCallback("accounts_recovery", &AccountsScreen::recovery, this);
+  model.BindEventCallback("accounts_copy", &AccountsScreen::copyNumber, this);
+  model.BindEventCallback("accounts_open", &AccountsScreen::openFor, this);
 }
 
 void AccountsScreen::say(const std::string &error, const std::string &notice) {
@@ -365,6 +385,8 @@ void AccountsScreen::read() {
         busy_ = false;
         tip_ = *tip ? tipText(**tip) : "not verified: " + (tipError->empty() ? error : *tipError);
         const auto &accounts = desk_.book().accounts;
+        const auto keys = session_.vault.keys();
+        const std::vector<KeyInfo> vaultKeys = keys ? keys.value() : std::vector<KeyInfo>{};
         rows_.clear();
         for (size_t i = 0; i < accounts.size(); ++i) {
           Row row{accounts[i].label, formatAmount(accounts[i].id), "", "", "", "", "", "", "", "", false};
@@ -374,11 +396,14 @@ void AccountsScreen::read() {
             row.state = "not verified: " + (r ? r->error : error);
           } else if (!r->account->exists) {
             row.balance = "—";
-            row.state = "proven absent at block " + formatAmount(r->account->provenAtBlock) +
-                        ": no such account (yet, or any more)";
+            row.state = "proven absent at block " + formatAmount(r->account->provenAtBlock);
+            row.absent = true;
             row.proven = true;
           } else {
             const auto &w = r->account->wallet;
+            const bool held = std::any_of(w.publicKeys.begin(), w.publicKeys.end(), [&](const std::string &k) {
+              return std::any_of(vaultKeys.begin(), vaultKeys.end(), [&](const KeyInfo &mine) { return mine.publicKey == k; });
+            });
             auto symbol = [&](uint64_t token) {
               const auto it = symbols->find(token);
               return it == symbols->end() ? std::string() : it->second;
@@ -403,6 +428,7 @@ void AccountsScreen::read() {
                                       "If you did not ask for it, ask its recovery keys' holders to withdraw it.");
             row.state = "proven at block " + formatAmount(r->account->provenAtBlock);
             row.proven = true;
+            row.notMine = !held;
           }
           rows_.push_back(std::move(row));
         }
@@ -476,6 +502,21 @@ void AccountsScreen::remove(ui::DataModelHandle, ui::Event &, const ui::VariantL
   willShow();
 }
 
+void AccountsScreen::copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  const int index = indexArg(args);
+  const auto &accounts = desk_.book().accounts;
+  if (index < 0 || index >= static_cast<int>(accounts.size())) {
+    return;
+  }
+  // Plain digits, no grouping: what a payer or another app reads back.
+  const std::string number = std::to_string(accounts[static_cast<size_t>(index)].id);
+  if (!app_->copyText(number)) {
+    say("The system did not take the copy. The number is " + number + ".");
+    return;
+  }
+  say("", "Copied account number " + number + ".");
+}
+
 void AccountsScreen::refreshAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { read(); }
 
 void AccountsScreen::choose(const ui::VariantList &args, const std::string &screen) {
@@ -497,6 +538,8 @@ void AccountsScreen::evacuate(ui::DataModelHandle, ui::Event &, const ui::Varian
 void AccountsScreen::recovery(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
   choose(args, "recovery");
 }
+
+void AccountsScreen::openFor(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) { choose(args, "open"); }
 
 // ---- What Send and Evacuate share ----
 
@@ -1032,6 +1075,203 @@ void EvacuateScreen::afterSent() {
         say("", "Done. Proven at block " + formatAmount((*proven)->provenAtBlock) + ": the account holds " + holds_ +
                     ". Back the vault up now.");
       });
+}
+
+// ---- Open an account for someone ----
+
+void OpenAccountScreen::bind(ui::DataModelConstructor &model) {
+  bindAction(model);
+  model.Bind("owner", &owner_);
+  model.Bind("owner_fingerprint", &ownerFingerprint_);
+  model.Bind("number", &number_);
+  model.Bind("amount", &amount_);
+  model.Bind("total", &total_);
+  model.Bind("opened", &opened_);
+  model.BindEventCallback("open_card", &OpenAccountScreen::chooseCard, this);
+  model.BindEventCallback("open_pick", &OpenAccountScreen::pickNumber, this);
+  model.BindEventCallback("open_prepare", &OpenAccountScreen::prepare, this);
+  model.BindEventCallback("open_copy", &OpenAccountScreen::copyNumber, this);
+}
+
+void OpenAccountScreen::willShow() {
+  clearPending();
+  total_.clear();
+  if (fromAccount()) {
+    say("", "Their key card, a number for the account and what it starts with: the account is theirs, opened and "
+            "funded from yours.");
+  }
+}
+
+void OpenAccountScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+    if (!path) {
+      return;
+    }
+    auto card = loadKeyCard(*path);
+    if (!card) {
+      say(card.error().message);
+      return;
+    }
+    key_ = card.value().publicKey;
+    owner_ = card.value().name.empty() ? "their key" : card.value().name;
+    ownerFingerprint_ = pp::ledger::operation::fingerprint(key_);
+    say("", "Check the fingerprint with " + owner_ + " (by phone or in person): the account will be that key's alone.");
+  });
+}
+
+void OpenAccountScreen::pickNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (busy_) {
+    return;
+  }
+  busy_ = true;
+  say("", "Looking for a free number…");
+  auto picked = std::make_shared<uint64_t>(0);
+  online_.withChain(
+      [picked](net::ChainLink &link) -> std::string {
+        // Ten digits, from 2^30: short enough to read out, wide enough to find one free.
+        constexpr uint64_t kSpan = pp::ledger::AccountIds::ID_FIRST_USER;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+          uint64_t r = 0;
+          randombytes_buf(&r, sizeof(r));
+          const uint64_t id = pp::ledger::AccountIds::ID_FIRST_USER + r % kSpan;
+          if (!link.account(id)) { // not on chain: free
+            *picked = id;
+            return "";
+          }
+        }
+        return "No free number found: try again";
+      },
+      [this, picked](const std::string &error) {
+        busy_ = false;
+        if (error.empty()) {
+          number_ = std::to_string(*picked);
+        }
+        say(error.empty() ? "" : error + ".");
+      });
+}
+
+void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  const auto from = fromAccount();
+  auto verifier = desk_.verifier();
+  if (!from || !verifier || busy_) {
+    return;
+  }
+  opened_.clear();
+  openedId_.clear();
+  if (key_.empty()) {
+    say("Choose their key card first: the account will be that key's alone.");
+    return;
+  }
+  auto id = parseAmount(number_);
+  if (!id || !net::isUserId(id.value())) {
+    say("Type the new account's number (from " + formatAmount(pp::ledger::AccountIds::ID_FIRST_USER) +
+        " up), or pick a free one.");
+    return;
+  }
+  auto amount = parseAmount(amount_);
+  if (!amount) {
+    say("Type what the account starts with (0 is allowed: then it holds nothing to pay its renewals).");
+    return;
+  }
+  busy_ = true;
+  say("", "Proving your account, checking the number is free, and making the account…");
+  auto made = std::make_shared<pp::ledger::operation::Operation>();
+  auto fee = std::make_shared<uint64_t>(0);
+  const uint64_t fromId = *from;
+  const uint64_t idValue = id.value();
+  const uint64_t value = amount.value();
+  const std::string key = key_;
+  online_.withChain(
+      [verifier, made, fee, fromId, idValue, value, key](net::ChainLink &link) -> std::string {
+        auto source = verifier->account(link, fromId);
+        if (!source) {
+          return "Your account could not be proven: " + source.error().message;
+        }
+        if (!source.value().exists) {
+          return "Your account does not exist (proven)";
+        }
+        auto target = verifier->account(link, idValue);
+        if (!target) {
+          return "Whether account " + formatAmount(idValue) + " is free could not be proven: " + target.error().message;
+        }
+        if (target.value().exists) {
+          return "Account " + formatAmount(idValue) + " exists already (proven): pick another number";
+        }
+        auto state = net::provenState(link, source.value());
+        auto chain = link.info();
+        if (!state || !chain) {
+          return state ? chain.error().message : state.error().message;
+        }
+        auto least = net::newAccountFee(chain.value(), {key}, 1);
+        if (!least) {
+          return least.error().message;
+        }
+        auto op = net::makeUserAccount(chain.value(), net::signersOf(source.value()), state.value(), idValue, key,
+                                       value, least.value(), {now(), 3600, ""});
+        if (!op) {
+          return op.error().message;
+        }
+        *fee = least.value();
+        *made = std::move(op.value());
+        return "";
+      },
+      [this, made, fee, idValue, value](const std::string &error) {
+        busy_ = false;
+        if (!error.empty()) {
+          say(error + ".");
+          return;
+        }
+        sending_ = idValue;
+        total_ = formatAmount(value + *fee);
+        present(*made);
+        lines_.push_back({"It belongs to", owner_ + "'s key alone (" + ownerFingerprint_ + ")"});
+        lines_.push_back({"You pay", formatAmount(value) + " + the fee " + formatAmount(*fee) + " = " + total_});
+        say("", "");
+      });
+}
+
+void OpenAccountScreen::afterSent() {
+  auto verifier = desk_.verifier();
+  const uint64_t id = sending_;
+  if (!verifier || id == 0) {
+    return;
+  }
+  auto proven = std::make_shared<std::optional<net::VerifiedAccount>>();
+  online_.withChain(
+      [verifier, proven, id](net::ChainLink &link) -> std::string {
+        auto account = verifier->account(link, id);
+        if (!account) {
+          return account.error().message;
+        }
+        *proven = account.value();
+        return "";
+      },
+      [this, proven, id](const std::string &error) {
+        if (!error.empty() || !*proven || !(*proven)->exists) {
+          say("", "Sent and in a block. Proving account " + formatAmount(id) + " failed for now" +
+                      (error.empty() ? "" : ": " + error) + ".");
+          return;
+        }
+        openedId_ = std::to_string(id);
+        opened_ = formatAmount(id);
+        number_.clear();
+        amount_.clear();
+        total_.clear();
+        say("", "Opened. Account " + opened_ + " is proven at block " + formatAmount((*proven)->provenAtBlock) +
+                    ", holding " + formatAmount(native((*proven)->wallet)) + ". Give " + owner_ +
+                    " its number: they add it under Accounts.");
+      });
+}
+
+void OpenAccountScreen::copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (openedId_.empty()) {
+    return;
+  }
+  if (!app_->copyText(openedId_)) {
+    say("The system did not take the copy. The number is " + openedId_ + ".");
+    return;
+  }
+  say("", "Copied account number " + openedId_ + ".");
 }
 
 // ---- Recovery ----

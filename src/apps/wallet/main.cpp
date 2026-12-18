@@ -42,15 +42,17 @@ int main(int argc, char **argv) {
   };
   WalletSendScreen send(online, session, desk, made);
   EvacuateScreen evacuate(online, session, desk, made);
+  OpenAccountScreen open(online, session, desk, made);
   AccountRecoveryScreen recovery(online, session, desk, made);
   online.onStatus = [&](const std::string &status) { nav.setStatus(status); };
   const std::map<std::string, Screen *> screens = {{"accounts", &accounts}, {"send", &send},
-                                                   {"evacuate", &evacuate}, {"recovery", &recovery},
+                                                   {"open", &open},         {"evacuate", &evacuate}, {"recovery", &recovery},
                                                    {"review", &review},
                                                    {"keys", &keys},         {"network", &network}};
   if (!nav.build(app.context(), "Wallet",
                  {{"accounts", "Accounts"},
                   {"send", "Send"},
+                  {"open", "Open an account"},
                   {"evacuate", "Evacuate"},
                   {"recovery", "Recovery"},
                   {"review", "Review and sign"},

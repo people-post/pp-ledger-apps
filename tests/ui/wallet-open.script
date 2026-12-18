@@ -1,0 +1,49 @@
+# Against a running chain, after the recovery steps: the owner's wallet opens a user account for a friend's key card
+# — a free number picked, then the agreed one typed — funded with 9 from its account; the card says before signing
+# that the account is the friend's key's alone and what leaves for good; once in a block, the number is shown and
+# copied as plain digits.
+wait 5
+click #unlock-passphrase
+type wallet passphrase
+click #unlock
+idle
+wait 5
+click #nav-accounts
+idle
+wait 5
+idle
+wait 3
+click #account-open-0
+idle
+wait 3
+answer @OUT@/friend.ppcard
+click #open-card
+wait 3
+click #open-pick
+idle
+wait 3
+click #open-number
+clear
+type @FRIEND@
+click #open-amount
+type 9
+click #open-prepare
+idle
+wait 5
+idle
+wait 3
+expect #open-warning
+expect #action-send
+shot @OUT@/wallet-14-open.png
+click #action-send
+idle
+wait 5
+idle
+wait 5
+idle
+wait 5
+expect #open-copy
+click #open-copy
+clipboard @FRIEND@
+shot @OUT@/wallet-15-opened.png
+quit

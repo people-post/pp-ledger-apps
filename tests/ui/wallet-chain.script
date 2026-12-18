@@ -1,5 +1,6 @@
 # Against a running chain: the wallet pins the network from a card, checks its node back to block 0,
-# proves three accounts — two that exist (the first added by its domain), one that does not — then sends
+# proves three accounts — two that exist (the first added by its domain), one that does not — copies the
+# network id and the first account's number (plain digits) — then sends
 # from the first (its two keys in this vault) to the registrar by its domain, pays a pasted payment request
 # to the registrar from it, and evacuates it: its keys replaced with a new one made here.
 wait 5
@@ -16,6 +17,8 @@ idle
 wait 5
 idle
 wait 3
+click #wnet-copy
+clipboard @NETWORK@
 shot @OUT@/wallet-1-network.png
 click #nav-accounts
 idle
@@ -48,6 +51,8 @@ expect #account-proven-1
 expect #account-proven-2
 expect #account-domain-0
 expect #account-domain-1
+click #account-copy-0
+clipboard @ACCOUNT@
 shot @OUT@/wallet-2-accounts.png
 click #account-send-0
 idle
