@@ -337,6 +337,14 @@ bool UiApp::stepScript() {
         scriptFailed_ = true;
         return false;
       }
+    } else if (verb == "expect-not") { // fails the run when the screen shown has it, visible
+      ui::Element *element =
+          shown_ && shown_->document() ? shown_->document()->GetElementById(rest.substr(rest.front() == '#')) : nullptr;
+      if (element && element->IsVisible(true)) {
+        SDL_Log("script: did not expect %s on the screen shown", rest.c_str());
+        scriptFailed_ = true;
+        return false;
+      }
     } else if (verb == "clipboard") { // the clipboard holds exactly the rest of the line
       ui::String held;
       if (ui::SystemInterface *system = ui::GetSystemInterface()) {

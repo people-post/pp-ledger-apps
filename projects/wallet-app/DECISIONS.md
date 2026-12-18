@@ -119,3 +119,17 @@ reference exactly, and its window ends with the request (or the chain's longest 
 operation, so the chain takes it once; refused as a duplicate, the wallet waits for it rather than failing.
 **Rationale:** The request string alone proves no network: the pinned card does. Paste covers every platform the wallet
 runs on today without a camera stack.
+
+## WL013 — An account is opened for someone from an account they know, by the chain's own record
+
+**Date:** 2026-12-18
+**Decision:** The wallet opens a user account (a number from 2^30 up) for someone else's key card: a `T_NEW_USER` from
+the chosen account, for that key alone (1 of 1), funded with an amount from the chosen account, which also pays the
+fee. Before signing it says, in words, that the account is the other key's alone and that the amount and the fee leave
+for good; once in a block it proves the account and shows its number to copy. On the other side, Accounts says plainly
+when a number added has no account yet, and when an account belongs to keys this wallet does not hold. There is no
+faucet and no service: someone with tokens opens the next person's account (pp-specs first-loop FL007: no shell);
+`pp-client` stays the shell path.
+**Rationale:** The chain lets any account open a user account; the person who brings a friend in is the one they
+already trust with their key card, and the custody is the one mainnet will use. A faucet is a service to build, run
+and protect from being drained.

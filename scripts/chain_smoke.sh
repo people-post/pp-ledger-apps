@@ -12,7 +12,8 @@
 #   pp-ledger-wallet: the network pinned from a card, accounts (one added by its domain) proven back to block 0's hash, their symbols shown, a send to REG,
 #   a payment request (pp-pay-v1:) to the registrar paid, its reference the transfer's meta; an account
 #   given a recovery set, its recovery announced from a second wallet holding the set (the account shown
-#   frozen), and withdrawn by the set;
+#   frozen), and withdrawn by the set; a user account opened and funded for a friend's key card, which the
+#   friend's wallet finds theirs (an unopened number absent, the owner's account someone else's);
 #   pp-ledger-genesis: a recovery announcing a new admin set (the authority's pending recovery) — last,
 #   as it freezes the admin set until it applies.
 # Each made from the chain, signed with the smoke keys (3 of 3), submitted, seen in a block.
@@ -39,7 +40,7 @@ run_app() { # <app> <home> <script>
   local app=$1 home=$2 script=$3
   sed -e "s|@OUT@|$out|g" -e "s|@NODE@|$node|g" -e "s|@AMOUNT@|$amount|g" -e "s|@MINT@|$mint|g" -e "s|@CAP@|$cap|g" \
     -e "s|@ACCOUNT@|$account|g" -e "s|@FUND@|$fund|g" -e "s|@ISSUE@|$issue|g" -e "s|@SEND@|$send|g" \
-    -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" -e "s|@NETWORK@|${networkId:-}|g" \
+    -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" -e "s|@NETWORK@|${networkId:-}|g" -e "s|@FRIEND@|${friend:-}|g" \
     "$here/tests/ui/$script" >"$out/$script"
   PP_LEDGER_APPS_HOME="$home" timeout 300 xvfb-run -a -s "-screen 0 1280x900x24" \
     "$build/src/apps/$app/pp-ledger-$app" --script "$out/$script" >"$out/$app.log" 2>&1 ||
@@ -228,6 +229,30 @@ account_json >"$out/recovery-withdrawn.json"
 ! grep -q '"pending"' "$out/recovery-withdrawn.json" && grep -q '"recovery":{' "$out/recovery-withdrawn.json" ||
   { echo "FAIL: account $account's recovery was not withdrawn ($out/recovery-withdrawn.json)"; exit 1; }
 echo "✓ Wallet: the recovery set withdrew it; the set stays"
+
+# 6c. Wallet: an account opened for someone — the owner's wallet opens a user account for a friend's key card,
+# funded with 9 from account $account; the friend's wallet finds it theirs, a number not opened yet absent, and the
+# owner's account someone else's.
+friend=$(((1 << 30) + 2000 + RANDOM))
+rm -rf "$out/friend-home" "$out/friend".*
+"$client" keygen -o "$out/friend" >/dev/null
+"$build/src/apps/devfixture/pp-ledger-devfixture" card-file owner "Friend" "$out/friend.key" "$out/friend.ppcard"
+"$build/src/apps/devfixture/pp-ledger-devfixture" import "$out/friend-home" "friend passphrase" owner "$out/friend.key"
+ownerBefore=$(balance "$account")
+run_app wallet "$out/wallet-home" wallet-open.script
+"$client" -b --host "$node" account "$friend" 2>/dev/null | tr -d ' \n' >"$out/friend.json"
+"$client" -b --host "$node" transactions "$friend" 2>/dev/null | tr -d ' \n' >"$out/friend-transactions.json"
+# Opened with 9: the record says so; the balance is 9 less any renewal since (the smoke's epochs are short).
+grep -q '"typeId":2,' "$out/friend-transactions.json" && grep -q '"amount":9[,}]' "$out/friend-transactions.json" &&
+  test "$(balance "$friend")" -ge 1 && test "$(balance "$friend")" -le 9 && grep -q '"minSignatures":1' "$out/friend.json" &&
+  test "$(grep -o '"publicKeys":\[[^]]*\]' "$out/friend.json" | grep -o '"0x' | wc -l)" -eq 1 &&
+  grep -qiF "$(tr -d ' \n' <"$out/friend.pub")" "$out/friend.json" ||
+  { echo "FAIL: account $friend was not opened for the friend's key alone with 9 ($out/friend.json)"; exit 1; }
+test "$(balance "$account")" -lt $((ownerBefore - 9)) ||
+  { echo "FAIL: account $account paid less than 9 and a fee ($ownerBefore → $(balance "$account"))"; exit 1; }
+echo "✓ Wallet: account $account opened account $friend for the friend's key alone, funded with 9; its number copied"
+run_app wallet "$out/friend-home" wallet-friend.script
+echo "✓ Wallet: the friend's wallet proves account $friend theirs, an unopened number absent, account $account someone else's"
 
 # 7. Genesis: the recovery set announces a new admin set.
 rm -rf "$out/genesis-home" "$out/next-admin"*
