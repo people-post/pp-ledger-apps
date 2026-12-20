@@ -32,8 +32,9 @@ struct AppOptions {
    * Development (PP_APPS_DEV_HOOKS): steps to drive the app, one per line — `click #id`,
    * `type <text>`, `enter` (Return in the focused field), `clear` (the focused field), `wait <frames>`,
    * `idle` (background work done), `answer <path>[|<path>…]` (the next file dialog's choice), `sleep <ms>`,
-   * `scroll #id`, `expect #id` (fails the run unless the screen shown has it), `shot <png>`, `quit`. A failed
-   * step ends the run with exit code 1.
+   * `scroll #id`, `expect #id` (fails the run unless the screen shown has it), `expect-not #id` (fails it if so),
+   * `clipboard <text>` (fails it unless the clipboard holds exactly that text), `shot <png>`, `quit`. A failed step
+   * ends the run with exit code 1.
    */
   std::string script;
 };
@@ -93,6 +94,8 @@ public:
                         std::function<void(std::optional<std::string>)> done);
 
   /** Call `onIdle` once nobody has touched the app for `seconds` (again after the next touch). */
+  /** Put `text` on the system clipboard, exactly as given; false when the system refused it. */
+  bool copyText(const std::string &text);
   void setIdleTimeout(int seconds, std::function<void()> onIdle);
 
   /** The main loop, until the window closes or quit(); the exit code. */

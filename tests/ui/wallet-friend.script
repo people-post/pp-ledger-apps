@@ -1,0 +1,47 @@
+# Against a running chain, after wallet-open.script: the friend's wallet (their key alone) pins the network and adds
+# three accounts by number — the one opened for them (theirs, proven), one no account has yet, and the owner's
+# (someone else's) — and Accounts says which is which.
+wait 5
+click #unlock-passphrase
+type friend passphrase
+click #unlock
+idle
+wait 5
+answer @OUT@/network-card.json
+click #wnet-import-first
+wait 3
+idle
+wait 3
+click #nav-accounts
+idle
+wait 3
+click #account-number
+type @FRIEND@
+click #account-label
+type mine
+click #accounts-add
+idle
+wait 5
+click #account-number
+type 1073742823
+click #account-label
+type not yet
+click #accounts-add
+idle
+wait 5
+click #account-number
+type @ACCOUNT@
+click #account-label
+type the owner's
+click #accounts-add
+idle
+wait 5
+idle
+wait 5
+expect #account-proven-0
+expect-not #account-absent-0
+expect-not #account-not-mine-0
+expect #account-absent-1
+expect #account-not-mine-2
+shot @OUT@/wallet-16-friend.png
+quit

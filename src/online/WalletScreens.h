@@ -58,6 +58,8 @@ private:
   void pinTyped(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void checkAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void useNode(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
+  /** Copy the pinned card's network id, exactly. */
+  void copyId(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void pin(const pp::ledger::NetworkCard &card, const std::string &how);
   void say(const std::string &error, const std::string &notice = "");
 
@@ -96,6 +98,10 @@ public:
     /** Its domain (its token's symbol), proven; "" when none. */
     std::string domain;
     bool proven{false};
+    /** Proven absent: no account has the number (yet). */
+    bool absent{false};
+    /** It exists, and this wallet holds none of its keys: someone else's. */
+    bool notMine{false};
   };
 
 protected:
@@ -110,6 +116,10 @@ private:
   void sendFrom(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void evacuate(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void recovery(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
+  /** Open an account for someone, paid from this one. */
+  void openFor(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
+  /** Copy the account's number, plain digits. */
+  void copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void choose(const ui::VariantList &args, const std::string &screen);
   void read();
   void say(const std::string &error, const std::string &notice = "");
@@ -220,6 +230,43 @@ private:
 
   std::string holds_;
   std::string moveTo_;
+};
+
+/**
+ * Open an account for someone (FL007: no shell): a user account for the key on their card, alone, opened and funded
+ * from the chosen account (T_NEW_USER). The amount and the fee leave the chosen account for good; once it is in a
+ * block, the new account is proven and its number shown, to copy and hand over.
+ */
+class OpenAccountScreen : public WalletAction {
+public:
+  using WalletAction::WalletAction;
+  void willShow() override;
+
+protected:
+  std::string modelName() const override { return "wopen"; }
+  std::string viewName() const override { return "wallet_open.rml"; }
+  void bind(ui::DataModelConstructor &model) override;
+  void afterSent() override;
+
+private:
+  void chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void pickNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void prepare(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+
+  /** Their key, from their card; its name and fingerprint as shown. */
+  std::string key_;
+  std::string owner_;
+  std::string ownerFingerprint_;
+  std::string number_;
+  std::string amount_;
+  /** What leaves the chosen account: the amount and the fee, as shown before signing. */
+  std::string total_;
+  /** The account opened, once proven: its number (plain digits) and as shown. */
+  std::string openedId_;
+  std::string opened_;
+  /** The number being opened, while it is sent. */
+  uint64_t sending_{0};
 };
 
 /**

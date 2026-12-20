@@ -235,8 +235,6 @@ bool isIssuedId(uint64_t id) {
   return id >= pp::ledger::AccountIds::ID_FIRST_ISSUED && id < pp::ledger::AccountIds::ID_FIRST_USER;
 }
 
-namespace {
-
 pp::ledger::UserAccount ownerAccount(const std::vector<std::string> &keys, uint32_t minSignatures, uint64_t amount,
                              const std::string &domain) {
   pp::ledger::UserAccount account;
@@ -248,8 +246,6 @@ pp::ledger::UserAccount ownerAccount(const std::vector<std::string> &keys, uint3
   account.meta = pp::ledger::AccountAttachment::emptySerialized();
   return account;
 }
-
-} // namespace
 
 pp::Roe<uint64_t> newAccountFee(const ChainInfo &chain, const std::vector<std::string> &keys, uint32_t minSignatures,
                                 const std::string &domain) {

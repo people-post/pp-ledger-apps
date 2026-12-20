@@ -54,7 +54,7 @@ jobs:
           fi
           { echo "version=$version"; echo "label=$label"; echo "deb=$deb"; echo "prerelease=$prerelease"; } >> "$GITHUB_OUTPUT"
       # A release (docs/RELEASE.md § Process) is a candidate that passed: its tag is on a candidate's commit, and it
-      # ships only pp-ledger and pp-node library code a release of theirs contains (pp-ledger RL013).
+      # pins pp-ledger and pp-node by library tags, lib-vX.Y.Z (pp-ledger RL013, amended 2026-12-17).
       - name: Guard (a release)
         if: github.ref_type == 'tag' && steps.v.outputs.prerelease == 'false'
         env:

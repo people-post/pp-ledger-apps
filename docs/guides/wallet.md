@@ -32,7 +32,9 @@ the chain does not hold. An account that does not exist is *proven absent*. What
 
 ## Send and receive
 
-- **Receive**: give the payer your account's number.
+- **Receive**: give the payer your account's number. *Copy number* (Accounts) puts it on the clipboard as plain
+  digits, without the commas the screen groups it with. *Copy id* (Network) copies the network's id exactly as
+  its card has it — the id a payment request names.
 - **Send** (Send… on an account): the account it goes to and the amount (and the token, if not the
   native one). An issuer and its token can be typed by their domain — its symbol (`ACME`); the wallet
   proves which account the domain is and shows it before you sign. Amounts show their token's symbol
@@ -45,6 +47,21 @@ the chain does not hold. An account that does not exist is *proven absent*. What
   request ends. It proves the account the request pays and shows the request's fields: who it pays, the amount, its
   reference and when it ends, then what you pay — the amount and the fee on top. Sent again (after an error), it
   is the same payment: the chain takes it once, and the wallet says it was sent before and waits for it.
+
+## Open an account for someone
+
+A friend with no account yet: they make a key in their own wallet (Keys, *Make a new key*), save its key card and give
+it to you. On Accounts, *Open one…* on the account that pays, then:
+
+1. *Choose their key card…* and check its fingerprint with them, by phone or in person.
+2. A number for the account (*Pick a free one*, or one you agreed), and what it starts with.
+3. *Check and prepare*: the wallet proves your account and that the number is free, and shows the fee. The account
+   is **their key's alone**: you cannot sign for it or take anything back. The amount and the fee leave your
+   account for good.
+4. *Sign and send*. Once it is in a block, the wallet proves the new account; *Copy number* and give it to them.
+
+They add the number under Accounts. If it says no account has that number yet, they read again once you say it is
+open; if it says the account belongs to other keys, the number or the card was wrong.
 
 ## Evacuate
 

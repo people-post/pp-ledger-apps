@@ -275,3 +275,36 @@ TEST(TokenOperationsTest, TheAccountNamesItsFirstRecoverySetThenTheSetActsAndAnA
   ASSERT_TRUE(withdraw) << withdraw.error().message;
   EXPECT_EQ(withdraw.value().signers.publicKeys, guardians);
 }
+
+TEST(TokenOperationsTest, AnyAccountOpensAUserAccountForAnotherKeyAndFundsIt) {
+  ChainInfo info = chain();
+  info.meta.config.newAccountFee = 50;
+  const pp::ledger::UserAccount payer = issuer(10'000);
+  const auto signers = signersOf(kIssuer, payer);
+  const std::string theirs = key();
+  auto least = newAccountFee(info, {theirs}, 1);
+  ASSERT_TRUE(least) << least.error().message;
+  ASSERT_GT(least.value(), 50u);
+
+  auto opened = makeUserAccount(info, signers, payer, kHolder, theirs, 900, least.value(), making());
+  ASSERT_TRUE(opened) << opened.error().message;
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxNewUser>(opened.value().record.data);
+  ASSERT_TRUE(tx);
+  EXPECT_EQ(tx.value().fromWalletId, kIssuer);
+  EXPECT_EQ(tx.value().toWalletId, kHolder);
+  EXPECT_EQ(tx.value().amount, 900u);
+  EXPECT_EQ(tx.value().fee, least.value());
+  pp::ledger::UserAccount state;
+  ASSERT_TRUE(state.ltsFromString(tx.value().meta));
+  EXPECT_EQ(state.wallet.publicKeys, std::vector<std::string>{theirs}); // their key alone
+  EXPECT_EQ(state.wallet.minSignatures, 1);
+  EXPECT_EQ(state.wallet.mBalances[pp::ledger::AccountIds::ID_GENESIS], 900);
+  EXPECT_EQ(opened.value().signers.account, kIssuer); // the payer's keys sign
+
+  EXPECT_FALSE(makeUserAccount(info, signers, payer, kHolder, theirs, 900, least.value() - 1, making())); // fee
+  EXPECT_FALSE(makeUserAccount(info, signers, payer, kIssuer + 1, theirs, 900, least.value(), making())); // issued
+  EXPECT_FALSE(makeUserAccount(info, signers, payer, kHolder, "short", 900, least.value(), making()));    // no key
+  EXPECT_FALSE(makeUserAccount(info, signers, payer, kHolder, theirs, 10'000, least.value(), making()));  // too much
+  EXPECT_TRUE(isUserId(pp::ledger::AccountIds::ID_FIRST_USER));
+  EXPECT_FALSE(isUserId(pp::ledger::AccountIds::ID_FIRST_USER - 1));
+}

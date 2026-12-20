@@ -70,6 +70,9 @@ pp::Roe<pp::ledger::operation::Operation> makeIssuedAccount(const ChainInfo &cha
                                                     uint64_t id, const std::vector<std::string> &keys,
                                                     uint32_t minSignatures, uint64_t amount, uint64_t fee,
                                                     const Making &making, const std::string &domain = "");
+/** A new account's state: `keys`, `minSignatures` of them to sign, `amount` of the native token, `domain` if any. */
+pp::ledger::UserAccount ownerAccount(const std::vector<std::string> &keys, uint32_t minSignatures, uint64_t amount,
+                                     const std::string &domain = "");
 /** The least fee of a new account (of `keys`, with `domain` if any) under the config in force. */
 pp::Roe<uint64_t> newAccountFee(const ChainInfo &chain, const std::vector<std::string> &keys, uint32_t minSignatures,
                                 const std::string &domain = "");

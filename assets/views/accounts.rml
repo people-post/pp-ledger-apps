@@ -24,13 +24,23 @@
           <span class="muted" data-if="r.keys != ''">{{r.keys}} · {{r.renewal}}</span>
           <span class="muted" data-if="r.tokens != ''"><br/>{{r.tokens}}</span>
           <span class="muted" data-if="r.recovery != ''"><br/>{{r.recovery}}</span>
-          <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + it_index">{{r.alert}}</div></div>
+          <div class="warning" data-if="r.absent" data-attr-id="'account-absent-' + it_index">No account has this number
+            yet. If someone is opening it for you, read again once they say it is open; if it stays absent, check the
+            number with them.</div>
+          <div class="muted" data-if="r.not_mine" data-attr-id="'account-not-mine-' + it_index">Someone else's: it
+            belongs to other keys, and this wallet holds none of them. You can watch it, not send from it. If it was
+            opened for you, check the number, and that the card you gave was this wallet's key.</div>
+          <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + it_index">{{r.alert}}</div>
+          <div class="row">
+            <button class="small" data-attr-id="'account-copy-' + it_index" data-event-click="accounts_copy(it_index)">Copy number</button>
+            <button class="small" data-attr-id="'account-send-' + it_index" data-event-click="accounts_send(it_index)">Send…</button>
+            <button class="small" data-attr-id="'account-open-' + it_index" data-event-click="accounts_open(it_index)">Open one…</button>
+            <button class="small" data-attr-id="'account-evacuate-' + it_index" data-event-click="accounts_evacuate(it_index)">Evacuate…</button>
+            <button class="small" data-attr-id="'account-recovery-' + it_index" data-event-click="accounts_recovery(it_index)">Recovery…</button>
+            <button class="small" data-event-click="accounts_remove(it_index)">Remove</button>
+          </div></div>
         <span style="width: 160dp;"><strong>{{r.balance}}</strong></span>
         <span data-if="r.proven" data-attr-id="'account-proven-' + it_index" class="muted">proven</span>
-        <button class="small" data-attr-id="'account-send-' + it_index" data-event-click="accounts_send(it_index)">Send…</button>
-        <button class="small" data-attr-id="'account-evacuate-' + it_index" data-event-click="accounts_evacuate(it_index)">Evacuate…</button>
-        <button class="small" data-attr-id="'account-recovery-' + it_index" data-event-click="accounts_recovery(it_index)">Recovery…</button>
-        <button class="small" data-event-click="accounts_remove(it_index)">Remove</button>
       </div>
       <button id="accounts-refresh" data-event-click="accounts_refresh()" data-attrif-disabled="busy">Read again</button>
       <p class="notice" data-if="notice != ''">{{notice}}</p>

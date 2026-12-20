@@ -2,6 +2,7 @@
 
 #include "ledger/chain/AccountPolicy.h"
 #include "ledger/chain/RecordHandler.h"
+#include "ledger/common/Utilities.h"
 #include "ledger/ledger/AccountIds.h"
 
 #include <algorithm>
@@ -259,6 +260,36 @@ pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &fro
     }
   }
   return withFee(chain, op::transfer(commonFor(chain, from, making), to, amount, fee, token, meta), fee);
+}
+
+bool isUserId(uint64_t id) {
+  return id >= pp::ledger::AccountIds::ID_FIRST_USER && id < pp::ledger::AccountIds::ID_LIMIT;
+}
+
+pp::Roe<op::Operation> makeUserAccount(const ChainInfo &chain, const op::SignerSet &from,
+                                       const pp::ledger::UserAccount &state, uint64_t id, const std::string &key,
+                                       uint64_t amount, uint64_t fee, const Making &making) {
+  if (auto ok = checkMaking(chain, from, making); !ok) {
+    return ok.error();
+  }
+  if (auto ok = checkNotFrozen(state); !ok) {
+    return ok.error();
+  }
+  if (!isUserId(id)) {
+    return pp::Error("An account opened for someone has a number from " +
+                     grouped(pp::ledger::AccountIds::ID_FIRST_USER) + " up");
+  }
+  if (key.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
+    return pp::Error("Their key is not an ML-DSA-65 public key");
+  }
+  if (amount > std::numeric_limits<uint64_t>::max() - fee) {
+    return pp::Error("That is more than the chain can count");
+  }
+  if (auto ok = checkNative(state, amount + fee, "the amount and the fee"); !ok) {
+    return ok.error();
+  }
+  return withFee(chain, op::newAccount(commonFor(chain, from, making), id, ownerAccount({key}, 1, amount), amount, fee),
+                 fee);
 }
 
 pp::Roe<op::Operation> makePayment(const ChainInfo &chain, const op::SignerSet &from, const pp::ledger::UserAccount &state,
