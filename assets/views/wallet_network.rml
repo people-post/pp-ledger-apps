@@ -14,9 +14,12 @@
       <p id="wnet-hash" class="mono">{{genesis}}</p>
       <h2>Its nodes</h2>
       <div class="item" data-for="n : nodes">
-        <span class="grow"><span class="mono">{{n.address}}</span><br/><span class="muted">{{n.state}}</span></span>
+        <span class="grow">
+          <span class="mono">{{n.address}}</span><br/>
+          <span data-attr-class="'node-state tone-' + n.tone">{{n.state}}</span>
+        </span>
         <span class="muted" data-if="n.current">asked</span>
-        <button class="small" data-if="!n.current" data-event-click="wnet_use(it_index)">Ask this one</button>
+        <button class="small" data-if="!n.current" data-attr-id="'wnet-use-' + it_index" data-event-click="wnet_use(n.address)">Ask this one</button>
       </div>
       <div class="row">
         <button id="wnet-check" class="primary" data-event-click="wnet_check()" data-attrif-disabled="busy">Check the nodes</button>
