@@ -7,6 +7,7 @@
 #include "net/WalletChain.h"
 #include "net/WalletBook.h"
 #include "ui/Screen.h"
+#include "views/NetworkView.h"
 
 #include <memory>
 #include <optional>
@@ -37,44 +38,31 @@ private:
   std::shared_ptr<net::Verifier> verifier_;
 };
 
-class WalletNetworkScreen : public ui_host::Screen {
+class WalletNetworkScreen : public ui_host::Screen, private views::NetworkActions {
 public:
   WalletNetworkScreen(Online &online, WalletDesk &desk) : online_(online), desk_(desk) {}
   void willShow() override;
 
-  struct NodeRow {
-    std::string address;
-    std::string state;
-    bool current{false};
-  };
-
 protected:
-  std::string modelName() const override { return "wnet"; }
-  std::string viewName() const override { return "wallet_network.rml"; }
+  std::string modelName() const override { return views::kNetworkModel; }
+  std::string viewName() const override { return views::kNetworkViewFile; }
   void bind(ui::DataModelConstructor &model) override;
 
 private:
-  void importCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void pinTyped(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void checkAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void useNode(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
+  // views::NetworkActions
+  void importCard() override;
+  void pinTyped() override;
+  void check() override;
+  void use(const std::string &address) override;
   /** Copy the pinned card's network id, exactly. */
-  void copyId(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void copyId() override;
+
   void pin(const pp::ledger::NetworkCard &card, const std::string &how);
   void say(const std::string &error, const std::string &notice = "");
 
   Online &online_;
   WalletDesk &desk_;
-  bool pinned_{false};
-  std::string network_;
-  std::string genesis_;
-  std::vector<NodeRow> nodes_;
-  std::string typedNetwork_;
-  std::string typedGenesis_;
-  std::string typedNodes_;
-  std::string error_;
-  std::string notice_;
-  bool busy_{false};
+  views::NetworkView view_;
 };
 
 class AccountsScreen : public ui_host::Screen {

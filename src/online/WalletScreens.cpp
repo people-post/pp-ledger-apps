@@ -88,51 +88,29 @@ pp::Roe<void> WalletDesk::pin(const pp::ledger::NetworkCard &card) {
 
 // ---- Network ----
 
-void WalletNetworkScreen::bind(ui::DataModelConstructor &model) {
-  if (auto row = model.RegisterStruct<NodeRow>()) {
-    row.RegisterMember("address", &NodeRow::address);
-    row.RegisterMember("state", &NodeRow::state);
-    row.RegisterMember("current", &NodeRow::current);
-  }
-  model.RegisterArray<std::vector<NodeRow>>();
-  model.Bind("pinned", &pinned_);
-  model.Bind("network", &network_);
-  model.Bind("genesis", &genesis_);
-  model.Bind("nodes", &nodes_);
-  model.Bind("typed_network", &typedNetwork_);
-  model.Bind("typed_genesis", &typedGenesis_);
-  model.Bind("typed_nodes", &typedNodes_);
-  model.Bind("error", &error_);
-  model.Bind("notice", &notice_);
-  model.Bind("busy", &busy_);
-  model.BindEventCallback("wnet_import", &WalletNetworkScreen::importCard, this);
-  model.BindEventCallback("wnet_pin", &WalletNetworkScreen::pinTyped, this);
-  model.BindEventCallback("wnet_check", &WalletNetworkScreen::checkAll, this);
-  model.BindEventCallback("wnet_use", &WalletNetworkScreen::useNode, this);
-  model.BindEventCallback("wnet_copy", &WalletNetworkScreen::copyId, this);
-}
+void WalletNetworkScreen::bind(ui::DataModelConstructor &model) { views::bindNetworkView(model, view_, *this); }
 
 void WalletNetworkScreen::say(const std::string &error, const std::string &notice) {
-  error_ = error;
-  notice_ = notice;
+  view_.error = error;
+  view_.notice = notice;
   refresh();
 }
 
 void WalletNetworkScreen::willShow() {
   const auto &card = desk_.book().card;
-  pinned_ = card.has_value();
-  nodes_.clear();
+  view_.pinned = card.has_value();
+  view_.nodes.clear();
   if (!card) {
-    network_.clear();
-    genesis_.clear();
+    view_.network.clear();
+    view_.genesis.clear();
     say("", "Pin your network: import the network card its operators publish, or type it. Check block 0's hash "
             "against a second source you trust — everything the wallet shows is checked back to it.");
     return;
   }
-  network_ = card->networkId;
-  genesis_ = wallet::hashForPeople(card->genesisHash);
+  view_.network = card->networkId;
+  view_.genesis = wallet::hashForPeople(card->genesisHash);
   for (const auto &node : card->nodes) {
-    nodes_.push_back({node, "not asked yet", node == online_.address()});
+    view_.nodes.push_back({node, "not asked yet", views::NodeTone::NotAsked, node == online_.address()});
   }
   say("");
 }
@@ -147,7 +125,7 @@ void WalletNetworkScreen::pin(const pp::ledger::NetworkCard &card, const std::st
               " — check it against a second source. Now check the nodes.");
 }
 
-void WalletNetworkScreen::importCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void WalletNetworkScreen::importCard() {
   app_->chooseFileToOpen(kCards, [this](std::optional<std::string> path) {
     if (!path) {
       return;
@@ -162,16 +140,16 @@ void WalletNetworkScreen::importCard(ui::DataModelHandle, ui::Event &, const ui:
   });
 }
 
-void WalletNetworkScreen::pinTyped(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void WalletNetworkScreen::pinTyped() {
   pp::ledger::NetworkCard card;
-  card.networkId = trimmed(typedNetwork_);
-  std::string hex = trimmed(typedGenesis_);
+  card.networkId = trimmed(view_.typedNetwork);
+  std::string hex = trimmed(view_.typedGenesis);
   hex.erase(std::remove_if(hex.begin(), hex.end(), [](unsigned char c) { return std::isspace(c); }), hex.end());
   if (hex.rfind("0x", 0) == 0) {
     hex = hex.substr(2);
   }
   card.genesisHash = pp::ledger::utl::hexDecode(hex);
-  std::istringstream nodes(typedNodes_);
+  std::istringstream nodes(view_.typedNodes);
   for (std::string node; std::getline(nodes, node, ',');) {
     if (!trimmed(node).empty()) {
       card.nodes.push_back(trimmed(node));
@@ -190,40 +168,45 @@ void WalletNetworkScreen::pinTyped(ui::DataModelHandle, ui::Event &, const ui::V
   pin(checked.value(), "as typed");
 }
 
-void WalletNetworkScreen::checkAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void WalletNetworkScreen::check() {
   const auto &card = desk_.book().card;
-  if (!card || busy_) {
+  if (!card || view_.busy) {
     return;
   }
-  busy_ = true;
+  view_.busy = true;
   say("", "Asking each node, and checking what it says back to block 0…");
   auto views = std::make_shared<std::vector<net::NodeView>>();
   const pp::ledger::NetworkCard pinned = *card;
   app_->runInBackground([views, pinned] { *views = net::checkNodes(pinned); },
                         [this, views] {
-                          busy_ = false;
-                          nodes_.clear();
+                          view_.busy = false;
+                          view_.nodes.clear();
                           size_t good = 0;
                           for (const auto &v : *views) {
                             std::string state;
+                            views::NodeTone tone = views::NodeTone::NoAnswer;
                             switch (v.state) {
                             case net::NodeState::Verified:
                               ++good;
                               state = "verified: " + tipText(*v.tip);
+                              tone = views::NodeTone::Checked;
                               break;
                             case net::NodeState::Behind:
                               ++good;
                               state = "verified: " + tipText(*v.tip) + " — BEHIND the others by " +
                                       formatAmount(v.behindBy) + " blocks";
+                              tone = views::NodeTone::Behind;
                               break;
                             case net::NodeState::NoAnswer:
                               state = "no answer: " + v.error;
+                              tone = views::NodeTone::NoAnswer;
                               break;
                             case net::NodeState::Failed:
                               state = "its answer does not check: " + v.error;
+                              tone = views::NodeTone::Failed;
                               break;
                             }
-                            nodes_.push_back({v.address, state, v.address == online_.address()});
+                            view_.nodes.push_back({v.address, state, tone, v.address == online_.address()});
                           }
                           say(good == 0 ? "No node's answer could be verified." : "",
                               std::to_string(good) + " of " + std::to_string(views->size()) +
@@ -231,7 +214,7 @@ void WalletNetworkScreen::checkAll(ui::DataModelHandle, ui::Event &, const ui::V
                         });
 }
 
-void WalletNetworkScreen::copyId(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void WalletNetworkScreen::copyId() {
   const auto &card = desk_.book().card;
   if (!card) {
     return;
@@ -244,17 +227,19 @@ void WalletNetworkScreen::copyId(ui::DataModelHandle, ui::Event &, const ui::Var
   say("", "Copied network id " + card->networkId + ".");
 }
 
-void WalletNetworkScreen::useNode(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
-  const int index = indexArg(args);
-  if (index < 0 || index >= static_cast<int>(nodes_.size())) {
+void WalletNetworkScreen::use(const std::string &address) {
+  // By address, not by row: a check that finished since the click may have rebuilt the rows. An address the pinned
+  // card no longer names is ignored.
+  const auto &card = desk_.book().card;
+  if (!card || std::find(card->nodes.begin(), card->nodes.end(), address) == card->nodes.end()) {
     return;
   }
-  if (auto saved = online_.saveAddress(nodes_[static_cast<size_t>(index)].address); !saved) {
+  if (auto saved = online_.saveAddress(address); !saved) {
     say(saved.error().message);
     return;
   }
-  for (size_t i = 0; i < nodes_.size(); ++i) {
-    nodes_[i].current = static_cast<int>(i) == index;
+  for (auto &node : view_.nodes) {
+    node.current = node.address == address;
   }
   say("", "The wallet asks this node from now on.");
 }

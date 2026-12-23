@@ -1,6 +1,7 @@
 add_subdirectory(core)
 add_subdirectory(net)
 add_subdirectory(ui)
+add_subdirectory(views)
 add_subdirectory(online)
 add_subdirectory(operator)
 add_subdirectory(apps)
