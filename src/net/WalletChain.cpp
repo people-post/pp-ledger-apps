@@ -103,17 +103,20 @@ pp::Roe<VerifiedTip> Verifier::tip(ChainLink &link) {
 }
 
 pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
-  std::string why;
+  pp::Error why; // the last attempt's, whole: its code says whether the answer did not check
   // The node's state may be a block ahead of the beacon's latest signature: a moment later it is not.
   for (int attempt = 0; attempt < 3; ++attempt) {
     auto proof = link.accountProof(id);
     if (!proof) {
-      why = proof.error().message;
+      why = proof.error();
       continue;
     }
     auto checked = tipAndBlocks(link, proof.value().blockId);
     if (!checked) {
-      why = checked.error().message;
+      if (checked.error().code == kAnswerDoesNotCheck) {
+        return checked.error(); // the retry is for a state a block ahead of the signature, not for a failed check
+      }
+      why = checked.error();
       continue;
     }
     auto proven = pp::ledger::verify::checkAccountProof(checked.value().second.back().block, proof.value(), id);
@@ -132,7 +135,7 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
     out.tip = checked.value().first;
     return out;
   }
-  return pp::Error(why);
+  return why;
 }
 
 pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typed) {
@@ -140,16 +143,19 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
   if (!name) {
     return pp::Error("Not a domain: 1 to 7 letters A-Z");
   }
-  std::string why;
+  pp::Error why; // the last attempt's, whole: its code says whether the answer did not check
   for (int attempt = 0; attempt < 3; ++attempt) {
     auto proof = link.domainProof(*name);
     if (!proof) {
-      why = proof.error().message;
+      why = proof.error();
       continue;
     }
     auto checked = tipAndBlocks(link, proof.value().blockId);
     if (!checked) {
-      why = checked.error().message;
+      if (checked.error().code == kAnswerDoesNotCheck) {
+        return checked.error(); // the retry is for a state a block ahead of the signature, not for a failed check
+      }
+      why = checked.error();
       continue;
     }
     auto proven = pp::ledger::verify::checkDomainProof(checked.value().second.back().block, proof.value(), *name);
@@ -164,7 +170,7 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
     out.tip = checked.value().first;
     return out;
   }
-  return pp::Error(why);
+  return why;
 }
 
 pp::Roe<uint64_t> Verifier::accountOf(ChainLink &link, const std::string &typed) {
@@ -208,7 +214,7 @@ pp::Roe<pp::ledger::UserAccount> provenState(ChainLink &link, const VerifiedAcco
     return state.error();
   }
   if (pp::ledger::AccountBuffer::attachmentHashOf(state.value().meta) != account.attachmentHash) {
-    return pp::Error("The node's copy of the account's attachment is not the proven one");
+    return pp::Error(kAnswerDoesNotCheck, "The node's copy of the account's attachment is not the proven one");
   }
   pp::ledger::UserAccount out;
   out.wallet = account.wallet;
