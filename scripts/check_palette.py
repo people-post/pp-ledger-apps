@@ -7,8 +7,10 @@ The palette is the comment that starts "/* Palette.": one "<name> #rrggbb <what 
 check fails on a colour written anywhere else in assets/themes/*.rcss or assets/views/*.rml that is not a palette
 value (hex, rgb()/rgba()/hsl()/hsla(), or a colour keyword), and on a palette entry nothing uses. Exit 0 when clean.
 
-Only declarations are read: the bodies of style rules, and in views their style="..." attributes and <style> blocks.
-A selector is never read, so an id such as #add-row or #fee is not taken for a colour.
+Only declarations are read: the bodies of style rules, and in views their style="..." and data-attr-style="..."
+attributes and <style> blocks; and the expressions of data-style-<property>="..." (a hex or a colour function in
+them, and for a colour property a quoted word such as 'red'). A selector is never read, so an id such as #add-row or
+#fee is not taken for a colour.
 """
 
 import pathlib
@@ -32,6 +34,9 @@ COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 # A rule's body: braces with no brace inside, so an @media block's own braces never count, only its rules'.
 RULE_BODY = re.compile(r"\{([^{}]*)\}")
 STYLE_ATTRIBUTE = re.compile(r"\bstyle\s*=\s*\"([^\"]*)\"")
+# A data-bound property: data-style-color="ok ? '#047857' : '#b91c1c'".
+DATA_STYLE = re.compile(r"\bdata-style-([\w-]+)\s*=\s*\"([^\"]*)\"")
+QUOTED_WORD = re.compile(r"'([a-zA-Z]+)'")
 STYLE_ELEMENT = re.compile(r"<style\b[^>]*>(.*?)</style>", re.DOTALL | re.IGNORECASE)
 
 
@@ -44,6 +49,12 @@ def declarations(text, is_view):
     if is_view:
         for m in STYLE_ATTRIBUTE.finditer(text):
             yield m.start(1), m.group(1)
+
+
+def data_styles(text):
+    """(offset, expression, property) of each data-style-<property> attribute in a view."""
+    for m in DATA_STYLE.finditer(text):
+        yield m.start(2), m.group(2), m.group(1)
 
 
 def read_palette(text):
@@ -79,7 +90,7 @@ def main():
         # Comments (the palette among them) are blanked, keeping offsets so line numbers stay true.
         text = COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), raw)
         name = path.relative_to(ROOT)
-        for offset, block in declarations(text, path.suffix == ".rml"):
+        def hexes_and_functions(offset, block):
             for m in HEX.finditer(block):
                 value = m.group(0).lower()
                 if value in values:
@@ -89,10 +100,21 @@ def main():
             for m in FUNCTION.finditer(block):
                 problems.append(f"{name}:{line_of(text, offset + m.start())}: write a palette value (#rrggbb), "
                                 f"not {m.group(0)}")
+
+        is_view = path.suffix == ".rml"
+        for offset, block in declarations(text, is_view):
+            hexes_and_functions(offset, block)
             for m in COLOUR_WORD.finditer(block):
                 if m.group(2).lower() not in NOT_A_COLOUR:
                     problems.append(f"{name}:{line_of(text, offset + m.start())}: {m.group(1)}: {m.group(2)} is not "
                                     f"in the palette")
+        for offset, expression, prop in data_styles(text) if is_view else []:
+            hexes_and_functions(offset, expression)
+            if prop.endswith("color"):
+                for m in QUOTED_WORD.finditer(expression):
+                    if m.group(1).lower() not in NOT_A_COLOUR:
+                        problems.append(f"{name}:{line_of(text, offset + m.start())}: data-style-{prop}: "
+                                        f"'{m.group(1)}' is not in the palette")
     for entry, value in palette.items():
         if value not in used:
             problems.append(f"palette: {entry} {value} is not used; remove it")
