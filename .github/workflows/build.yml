@@ -28,6 +28,9 @@ jobs:
       - name: Third-party notices (UPSTREAM.json; pp-specs cpp-source-layout CS023)
         run: python3 scripts/check_third_party_notices.py
 
+      - name: Colours come from the palette (assets/themes/apps.rcss)
+        run: python3 scripts/check_palette.py
+
   # Which builds a change needs: none for docs alone; Linux alone for a draft, or for a change no platform build reads
   # (the smoke and packaging scripts); Linux and macOS otherwise, and always on main and by hand.
   changes:

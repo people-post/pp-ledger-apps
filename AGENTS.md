@@ -42,8 +42,10 @@ Against a built pp-ledger checkout, `scripts/chain_smoke.sh <build> <pp-ledger>`
 local smoke network, and `scripts/genesis_smoke.sh` runs the offline genesis ceremony.
 
 Before a pull request, the checks CI runs (`.github/workflows/build.yml`): `scripts/check_release_pins.sh`,
-`scripts/check_common_cmake_copies.sh` and `python3 scripts/check_third_party_notices.py` (pp-cpp-common's, copied
-unchanged: `THIRD_PARTY_NOTICES.md` in step with `UPSTREAM.json`). CI then builds Release with the dev hooks and runs ctest on Linux and macOS.
+`scripts/check_common_cmake_copies.sh`, `python3 scripts/check_third_party_notices.py` (pp-cpp-common's, copied
+unchanged: `THIRD_PARTY_NOTICES.md` in step with `UPSTREAM.json`) and `python3 scripts/check_palette.py` (every colour
+in the views and styles comes from the palette at the top of `assets/themes/apps.rcss`). CI then builds Release with
+the dev hooks and runs ctest on Linux and macOS.
 Docs alone build nothing; a draft, or a change no platform build reads (the smoke and packaging scripts), builds Linux
 only, so leave the draft before trusting macOS. The one required check is `required`.
 
