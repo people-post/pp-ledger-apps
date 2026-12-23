@@ -7,5 +7,14 @@
     "shipped": true,
     "licence_files": ["assets/fonts/OFL.txt"],
     "notes": "Byte-identical to LatoLatin/fonts/LatoLatin-Regular.ttf in the authors' Lato2OFLWeb.zip (2015-08-06); OFL.txt from the same release."
+  },
+  "noto-sans-mono": {
+    "name": "Noto Sans Mono (Regular)",
+    "version": "2.014",
+    "path": "assets/fonts/NotoSansMono-Regular.ttf",
+    "spdx": "OFL-1.1",
+    "shipped": true,
+    "licence_files": ["assets/fonts/NotoSansMono-OFL.txt"],
+    "notes": "Byte-identical to NotoSansMono/unhinted/ttf/NotoSansMono-Regular.ttf in the Noto Project's release NotoSansMono-v2.014 (notofonts/latin-greek-cyrillic, 2023-09-30); NotoSansMono-OFL.txt is that release's OFL.txt, renamed only to sit beside Lato's."
   }
 }

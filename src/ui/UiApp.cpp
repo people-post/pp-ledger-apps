@@ -93,9 +93,12 @@ bool UiApp::start() {
     return false;
   }
   engineStarted_ = true;
-  if (!ui::LoadFontFace(assetPath("fonts/LatoLatin-Regular.ttf"))) {
-    SDL_Log("Cannot load the font from %s", assetPath("fonts").c_str());
-    return false;
+  // Lato for the words; Noto Sans Mono for what a person compares character by character (hashes, fingerprints).
+  for (const char *font : {"fonts/LatoLatin-Regular.ttf", "fonts/NotoSansMono-Regular.ttf"}) {
+    if (!ui::LoadFontFace(assetPath(font))) {
+      SDL_Log("Cannot load the font %s", assetPath(font).c_str());
+      return false;
+    }
   }
   int width = 0;
   int height = 0;
