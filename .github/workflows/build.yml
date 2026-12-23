@@ -93,7 +93,9 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.build_os) }}
-    runs-on: ${{ matrix.os }}
+    # macOS runs on the org's self-hosted Mac (CI_MAC_BUILD_LABELS; hosted macos-15 when unset), except a fork PR's: its
+    # code would run on that Mac as its user. Hosted macOS capacity left builds unstarted for 15 minutes and cancelled.
+    runs-on: ${{ matrix.os != 'macos-15' && matrix.os || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.CI_MAC_BUILD_LABELS || '"macos-15"') || 'macos-15') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -107,9 +109,31 @@ jobs:
 
       - name: Install tools (macOS)
         if: runner.os == 'macOS'
-        run: brew install ccache ninja
+        # Only what is missing: the self-hosted Mac is shared, and its tools are not upgraded under other repos' builds.
+        run: |
+          for tool in ccache ninja; do
+            command -v "$tool" >/dev/null 2>&1 || brew install "$tool"
+          done
+
+      # The self-hosted Mac keeps its compiler cache on its own disk, shared with the other repos it builds, and never
+      # uploads it to the Actions cache; a hosted runner restores and saves the Actions cache as before.
+      - name: ccache directory
+        shell: bash
+        run: |
+          if [ "${{ runner.environment }}" = self-hosted ]; then
+            dir="$HOME/.cache/pp-ci-ccache"
+            echo "CCACHE_MAXSIZE=8G" >> "$GITHUB_ENV"
+            # Each runner has its own work tree: hits across them need paths relative to it.
+            echo "CCACHE_BASEDIR=${{ github.workspace }}" >> "$GITHUB_ENV"
+          else
+            dir="${{ github.workspace }}/.ccache"
+          fi
+          mkdir -p "$dir"
+          echo "CCACHE_DIR=$dir" >> "$GITHUB_ENV"
+          echo "Runner: ${RUNNER_NAME} (${{ runner.environment }}), ccache in ${dir}"
 
       - uses: actions/cache@v4
+        if: runner.environment == 'github-hosted'
         with:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ matrix.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**/*.cmake', '.github/workflows/build.yml') }}-${{ github.sha }}
@@ -123,16 +147,17 @@ jobs:
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPP_APPS_DEV_HOOKS=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-        env:
-          CCACHE_DIR: ${{ github.workspace }}/.ccache
 
       - name: Build
         run: cmake --build build -j 4
-        env:
-          CCACHE_DIR: ${{ github.workspace }}/.ccache
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+      # The self-hosted Mac's disk is shared and small: its work tree keeps no build between runs.
+      - name: Remove the build (self-hosted)
+        if: always() && runner.environment == 'self-hosted'
+        run: rm -rf build
 
   # The one check branch protection requires: every job passed or was skipped as planned. A build the changes job skips
   # reports no check of its own (a docs-only PR builds nothing, a draft Linux alone), so branch protection asks for this

@@ -86,3 +86,39 @@ TEST(WalletChainTest, MovingEverythingTakesEachTokenAndTheNativeLessFees) {
   EXPECT_FALSE(makeMoveAll(chain(), signersOf(poor), stateOf(poor), kSafe, making()));
   EXPECT_FALSE(makeMoveAll(chain(), signersOf(native), stateOf(native), kMine, making()));
 }
+
+namespace {
+
+NodeView verifiedAt(uint64_t height) {
+  NodeView v;
+  v.state = NodeState::Verified;
+  v.tip = VerifiedTip{};
+  v.tip->height = height;
+  return v;
+}
+
+} // namespace
+
+TEST(NodeCheck, MarksBehindOnlyBeyondTheMarginUnderTheHighestVerifiedTip) {
+  NodeView down;
+  down.state = NodeState::NoAnswer;
+  NodeView forged;
+  forged.state = NodeState::Failed;
+  std::vector<NodeView> views{verifiedAt(100), verifiedAt(100 - kBehindBlocks), verifiedAt(100 - kBehindBlocks - 1),
+                              down, forged};
+  markBehind(views);
+  EXPECT_EQ(views[0].state, NodeState::Verified);
+  EXPECT_EQ(views[1].state, NodeState::Verified);
+  EXPECT_EQ(views[2].state, NodeState::Behind);
+  EXPECT_EQ(views[2].behindBy, kBehindBlocks + 1);
+  // A node with no checked tip is neither the highest nor behind: it keeps its own state.
+  EXPECT_EQ(views[3].state, NodeState::NoAnswer);
+  EXPECT_EQ(views[4].state, NodeState::Failed);
+}
+
+TEST(NodeCheck, NoVerifiedTipMarksNothing) {
+  std::vector<NodeView> views{NodeView{}};
+  markBehind(views);
+  EXPECT_EQ(views[0].state, NodeState::NoAnswer);
+  EXPECT_EQ(views[0].behindBy, 0u);
+}
