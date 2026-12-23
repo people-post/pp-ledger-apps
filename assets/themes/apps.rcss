@@ -1,5 +1,32 @@
 /* pp-ledger-apps: one light theme, large type, plain words. */
 
+/* Palette. Every colour in the views and their styles is one of these; scripts/check_palette.py fails on any other
+   value, and on an entry nothing uses. A new colour is a new entry here, with what it is for.
+
+   gray-900  #111827  headings, values, field and button text
+   gray-800  #1f2937  body text; the top bar
+   gray-700  #374151  h3, .mono; a tab under the pointer
+   gray-600  #4b5563  the current tab
+   gray-500  #6b7280  muted text, fact labels
+   gray-400  #9ca3af  the bar's status, a step to do, disabled text, a checkbox's edge
+   gray-300  #d1d5db  tab text; field edges; a button under the pointer
+   gray-200  #e5e7eb  card edges; buttons
+   gray-100  #f3f4f6  lines between list items
+   gray-50   #f9fafb  top bar text
+   page      #f5f6f8  the window behind the cards
+   white     #ffffff  cards, fields; text on blue and on the current tab
+   blue-700  #1d4ed8  the main button under the pointer
+   blue-600  #2563eb  the main button; focus; a checked box
+   blue-50   #eff6ff  a list option under the pointer
+   green-800 #065f46  notice text
+   green-700 #047857  done
+   green-50  #ecfdf5  notice background
+   red-700   #b91c1c  error text
+   red-50    #fef2f2  error background
+   amber-800 #92400e  warning text
+   amber-50  #fffbeb  warning background
+*/
+
 body, div, p, h1, h2, h3, section, header, form, ul, li, label { display: block; }
 span, strong, em { display: inline; }
 
