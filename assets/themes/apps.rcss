@@ -41,7 +41,6 @@ strong { font-weight: bold; }
   color: #f9fafb;
 }
 .bar .app { font-size: 18dp; margin-right: 16dp; white-space: nowrap; flex-shrink: 0; }
-.bar .spacer { flex: 1; }
 .tab {
   display: inline-block;
   white-space: nowrap;
@@ -53,15 +52,15 @@ strong { font-weight: bold; }
 }
 .tab:hover { background-color: #374151; }
 .tab.current { background-color: #4b5563; color: #ffffff; }
-/* The status pushes itself and Lock to the right, on whichever line they land. */
-.bar .status {
-  color: #9ca3af;
-  font-size: 14dp;
+/* The status and Lock keep together at the right, on whichever line they land. */
+.bar .bar-end {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
   margin-left: auto;
-  margin-right: 8dp;
-  white-space: nowrap;
   flex-shrink: 0;
 }
+.bar .status { color: #9ca3af; font-size: 14dp; margin-right: 8dp; white-space: nowrap; }
 
 .page { padding: 24dp 32dp; }
 .card {

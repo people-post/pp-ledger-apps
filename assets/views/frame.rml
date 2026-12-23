@@ -1,0 +1,18 @@
+<!-- The frame every signed-in screen shares (template "frame"): the top bar (the app's name, its tabs, a status, Lock),
+     then the screen's own markup in #frame-content. A screen links this file and sets <body template="frame">. -->
+<template name="frame" content="frame-content">
+<head>
+  <link type="text/rcss" href="../themes/apps.rcss"/>
+</head>
+<body>
+  <div class="bar" data-model="nav">
+    <span class="app">{{app}}</span>
+    <span class="tab" data-for="tab : tabs" data-attr-id="'nav-' + tab.id" data-class-current="current == tab.id" data-event-click="nav_go(tab.id)">{{tab.title}}</span>
+    <span class="bar-end">
+      <span class="status" data-if="status != ''">{{status}}</span>
+      <span id="nav-lock" class="tab" data-event-click="nav_lock()">Lock</span>
+    </span>
+  </div>
+  <div id="frame-content"></div>
+</body>
+</template>
