@@ -15,6 +15,14 @@
 
 namespace apps::net {
 
+/**
+ * The pp::Error code of a read the node answered but whose answer does not check: block 0 of another chain or
+ * network, a beacon authority or tip signature that does not follow from block 0, blocks that do not lead to the tip,
+ * a proof that does not hold. Any other error is the node not answering (unreachable, a request that failed, nothing
+ * signed yet), which says nothing against it.
+ */
+inline constexpr int32_t kAnswerDoesNotCheck = 4001;
+
 /** A tip the beacon signed, checked back to block 0. */
 struct VerifiedTip {
   uint64_t height{0};
@@ -93,17 +101,36 @@ private:
   std::optional<pp::ledger::Ledger::ChainNode> genesis_;
 };
 
+/** Blocks a node may trail the highest verified tip before the wallet says it is behind. */
+inline constexpr uint64_t kBehindBlocks = 3;
+
+/**
+ * How one node of the card stands after a check. Verified says its answer is the chain's (signed by the beacon,
+ * checked back to block 0); not that the tip is final, nor that the node is current.
+ */
+enum class NodeState {
+  Verified, ///< its signed tip checked back to block 0
+  Behind,   ///< checked, but more than kBehindBlocks under the highest checked tip of the same check
+  NoAnswer, ///< no answer to check: unreachable, a request failed, or no signed tip yet
+  Failed,   ///< it answered and the answer does not check (kAnswerDoesNotCheck)
+};
+
 /** What one node of the card says: its verified tip, or why not. */
 struct NodeView {
   std::string address;
+  NodeState state{NodeState::NoAnswer};
+  /** Verified and Behind: the tip checked. */
   std::optional<VerifiedTip> tip;
+  /** Behind: blocks under the highest checked tip. */
+  uint64_t behindBy{0};
+  /** NoAnswer and Failed: why. */
   std::string error;
 };
 
 /** Each of `card`'s nodes asked for its tip, verified, one link each (blocking: off the UI thread). */
 std::vector<NodeView> checkNodes(const pp::ledger::NetworkCard &card);
 
-/** Blocks a node may trail the highest verified tip before the wallet says it is behind. */
-inline constexpr uint64_t kBehindBlocks = 3;
+/** Marks Behind each verified view more than kBehindBlocks under the highest verified tip among `views`. */
+void markBehind(std::vector<NodeView> &views);
 
 } // namespace apps::net

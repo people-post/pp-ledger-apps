@@ -17,7 +17,8 @@ Check the download against the release's `SHA256SUMS` ([how to rebuild it](../RE
    trust (the operators' site, someone you know): the wallet checks everything it shows back to it, so a
    wrong hash means a wrong chain.
 3. **Check the nodes**: each one's latest block, signed by the network's beacon and checked back to the
-   first block. A node far behind the others is flagged.
+   first block. A node far behind the others is flagged. A node that gives *no answer* is only down; one
+   whose *answer does not check* serves another chain or a forged one: don't use it, and tell its operators.
 4. **Bring your keys** (Keys): *Import a key backup…* — the file your other wallet exports (a
    `.ppkey`, under its passphrase) — or a key file from `pp-client keygen`. Then **back the vault up**.
 5. **Add your accounts** (Accounts) by number — or, a token issuer's, by its domain (`acme`).

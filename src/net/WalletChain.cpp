@@ -30,7 +30,7 @@ pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
     return block.error();
   }
   if (auto ok = pp::ledger::verify::checkGenesis(block.value(), card_.genesisHash); !ok) {
-    return pp::Error(ok.error().message + ": this node serves another chain");
+    return pp::Error(kAnswerDoesNotCheck, ok.error().message + ": this node serves another chain");
   }
   // Its network: the genesis record's config.
   const auto &records = block.value().block.records;
@@ -38,7 +38,7 @@ pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
                             : pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxGenesis>(records.front().data);
   pp::ledger::GenesisAccountMeta meta;
   if (!tx || !meta.ltsFromString(tx.value().meta) || meta.config.networkId != card_.networkId) {
-    return pp::Error("Block 0 is not network " + card_.networkId + "'s");
+    return pp::Error(kAnswerDoesNotCheck, "Block 0 is not network " + card_.networkId + "'s");
   }
   genesis_ = block.value();
   return *genesis_;
@@ -77,13 +77,14 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   auto trail = pp::ledger::verify::authorityAt(zero.value(), card_.genesisHash, proof.value(), tip.height,
                                        blocks.front().block.epoch);
   if (!trail) {
-    return pp::Error("The beacon authority does not follow from block 0: " + trail.error().message);
+    return pp::Error(kAnswerDoesNotCheck,
+                     "The beacon authority does not follow from block 0: " + trail.error().message);
   }
   if (auto ok = trail.value().verifyTip(tip); !ok) {
-    return pp::Error("The tip is not the beacon's: " + ok.error().message);
+    return pp::Error(kAnswerDoesNotCheck, "The tip is not the beacon's: " + ok.error().message);
   }
   if (auto ok = pp::ledger::verify::checkBlocksUnderTip(tip, blocks); !ok) {
-    return pp::Error(ok.error().message);
+    return pp::Error(kAnswerDoesNotCheck, ok.error().message);
   }
   VerifiedTip verified;
   verified.height = tip.height;
@@ -102,22 +103,26 @@ pp::Roe<VerifiedTip> Verifier::tip(ChainLink &link) {
 }
 
 pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
-  std::string why;
+  pp::Error why; // the last attempt's, whole: its code says whether the answer did not check
   // The node's state may be a block ahead of the beacon's latest signature: a moment later it is not.
   for (int attempt = 0; attempt < 3; ++attempt) {
     auto proof = link.accountProof(id);
     if (!proof) {
-      why = proof.error().message;
+      why = proof.error();
       continue;
     }
     auto checked = tipAndBlocks(link, proof.value().blockId);
     if (!checked) {
-      why = checked.error().message;
+      if (checked.error().code == kAnswerDoesNotCheck) {
+        return checked.error(); // the retry is for a state a block ahead of the signature, not for a failed check
+      }
+      why = checked.error();
       continue;
     }
     auto proven = pp::ledger::verify::checkAccountProof(checked.value().second.back().block, proof.value(), id);
     if (!proven) {
-      return pp::Error("The node's account proof does not hold: " + proven.error().message);
+      return pp::Error(kAnswerDoesNotCheck,
+                       "The node's account proof does not hold: " + proven.error().message);
     }
     VerifiedAccount out;
     out.id = id;
@@ -130,7 +135,7 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
     out.tip = checked.value().first;
     return out;
   }
-  return pp::Error(why);
+  return why;
 }
 
 pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typed) {
@@ -138,21 +143,25 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
   if (!name) {
     return pp::Error("Not a domain: 1 to 7 letters A-Z");
   }
-  std::string why;
+  pp::Error why; // the last attempt's, whole: its code says whether the answer did not check
   for (int attempt = 0; attempt < 3; ++attempt) {
     auto proof = link.domainProof(*name);
     if (!proof) {
-      why = proof.error().message;
+      why = proof.error();
       continue;
     }
     auto checked = tipAndBlocks(link, proof.value().blockId);
     if (!checked) {
-      why = checked.error().message;
+      if (checked.error().code == kAnswerDoesNotCheck) {
+        return checked.error(); // the retry is for a state a block ahead of the signature, not for a failed check
+      }
+      why = checked.error();
       continue;
     }
     auto proven = pp::ledger::verify::checkDomainProof(checked.value().second.back().block, proof.value(), *name);
     if (!proven) {
-      return pp::Error("The node's domain proof does not hold: " + proven.error().message);
+      return pp::Error(kAnswerDoesNotCheck,
+                       "The node's domain proof does not hold: " + proven.error().message);
     }
     VerifiedDomain out;
     out.domain = *name;
@@ -161,7 +170,7 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
     out.tip = checked.value().first;
     return out;
   }
-  return pp::Error(why);
+  return why;
 }
 
 pp::Roe<uint64_t> Verifier::accountOf(ChainLink &link, const std::string &typed) {
@@ -205,7 +214,7 @@ pp::Roe<pp::ledger::UserAccount> provenState(ChainLink &link, const VerifiedAcco
     return state.error();
   }
   if (pp::ledger::AccountBuffer::attachmentHashOf(state.value().meta) != account.attachmentHash) {
-    return pp::Error("The node's copy of the account's attachment is not the proven one");
+    return pp::Error(kAnswerDoesNotCheck, "The node's copy of the account's attachment is not the proven one");
   }
   pp::ledger::UserAccount out;
   out.wallet = account.wallet;
@@ -267,14 +276,32 @@ std::vector<NodeView> checkNodes(const pp::ledger::NetworkCard &card) {
       Verifier verifier(card);
       auto tip = verifier.tip(link);
       if (tip) {
+        view.state = NodeState::Verified;
         view.tip = tip.value();
       } else {
+        view.state = tip.error().code == kAnswerDoesNotCheck ? NodeState::Failed : NodeState::NoAnswer;
         view.error = tip.error().message;
       }
     }
     views.push_back(std::move(view));
   }
+  markBehind(views);
   return views;
+}
+
+void markBehind(std::vector<NodeView> &views) {
+  uint64_t highest = 0;
+  for (const auto &v : views) {
+    if (v.tip) {
+      highest = std::max(highest, v.tip->height);
+    }
+  }
+  for (auto &v : views) {
+    if (v.tip && highest - v.tip->height > kBehindBlocks) {
+      v.state = NodeState::Behind;
+      v.behindBy = highest - v.tip->height;
+    }
+  }
 }
 
 } // namespace apps::net
