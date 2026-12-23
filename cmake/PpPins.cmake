@@ -10,13 +10,13 @@ include_guard(GLOBAL)
 include(PpFetchPin)
 
 #      repo           tag                  used by
-pp_pin(pp-cpp-common  TAG v1.13.0)         # all: the runtime, JSON
-pp_pin(pp-cpp-crypto  TAG v2.1.2)          # all: sodium, ML-DSA, BoringSSL (namespace pp::crypto)
+pp_pin(pp-cpp-common  TAG v1.15.0)         # all: the runtime, JSON
+pp_pin(pp-cpp-crypto  TAG v2.2.0)          # all: sodium, ML-DSA, BoringSSL (namespace pp::crypto)
 pp_pin(pp-ledger      TAG lib-v4.4.0)      # all: the operation file, the client and chain libraries (pp::ledger)
 pp_pin(pp-cpp-ui      TAG v0.9.3)          # the apps' GUI
-pp_pin(pp-cpp-core    TAG v7.6.0)          # the relay certificate codec (pp_core_net_cert), the card (pp_core_people_card),
+pp_pin(pp-cpp-core    TAG v7.20.1)         # the relay certificate codec (pp_core_net_cert), the card (pp_core_people_card),
                                            # the payment request (pp_core_payment_codec)
 pp_pin(pp-cpp-amp     TAG v9.9.1)          # pp-ledger's client
-pp_pin(pp-cpp-mesh-types TAG v2.5.0)      # pp-cpp-core's people module, which the certificate links (the mesh's vocabulary)
+pp_pin(pp-cpp-mesh-types TAG v2.6.0)      # pp-cpp-core's people module, which the certificate links (the mesh's vocabulary)
 pp_pin(pp-specs       TAG v1.5.0)          # tests: the shared contracts' frozen vectors
 pp_pin(pp-cpp-third-party TAG v1.2.1)     # zlib (pp-cpp-core's curl); tests: googletest (pp-specs cpp-source-layout CS020)
