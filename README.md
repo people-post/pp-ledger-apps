@@ -66,4 +66,4 @@ writes block 0 from it.
 | `src/apps/fees` | `pp-ledger-fees`: fee rounds — a period read from the chain, the relays' measures, the rules, the payouts as one batch from the fee account; round files checked by their digest |
 | `src/apps/token` | `pp-ledger-token`: a token issuer's overview, issuing its token, sending, replacing its signers, its recovery set |
 | `src/apps/wallet` | `pp-ledger-wallet`: everyone's last resort — the network pinned from a card, accounts proven (no node believed), symbols proven, send (by number or domain), receive, evacuate, recovery (an account's set; acting as a set: announce, withdraw, change), key backups |
-| `assets/` | Views (RML), the theme (RCSS), the font (Lato, SIL Open Font License 1.1: `assets/fonts/NOTICE`) |
+| `assets/` | Views (RML), the theme (RCSS), the fonts (Lato for words, Noto Sans Mono for hashes and fingerprints; both SIL Open Font License 1.1: `assets/fonts/NOTICE`) |
