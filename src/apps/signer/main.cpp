@@ -36,8 +36,10 @@ int main(int argc, char **argv) {
       app.show(vault);
       return;
     }
-    nav.select(screen);
-    if (screen == "keys") {
+    // Unlocking asks for "" (the first screen): Review and sign, which the bar marks too.
+    const std::string shown = screen == "keys" ? "keys" : "review";
+    nav.select(shown);
+    if (shown == "keys") {
       app.show(keys);
     } else {
       app.show(review);
