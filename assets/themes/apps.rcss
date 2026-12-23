@@ -110,7 +110,6 @@ strong { font-weight: bold; }
   border-width: 1dp;
   border-color: #e5e7eb;
 }
-.center { width: 460dp; margin: 80dp auto 0 auto; }
 
 .row { display: flex; flex-direction: row; align-items: center; gap: 10dp; }
 .grow { flex: 1; }
@@ -264,3 +263,4 @@ input.fold-toggle:checked + .fold .chev { transform: rotate(90deg); }
 .front { width: 420dp; margin: 90dp auto 0 auto; }
 .front .app-name { font-size: 30dp; color: #111827; text-align: center; margin-bottom: 4dp; }
 .front .app-sub { text-align: center; color: #6b7280; margin-bottom: 22dp; }
+.front button.full { margin: 16dp 0 6dp 0; }
