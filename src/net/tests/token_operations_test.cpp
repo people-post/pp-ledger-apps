@@ -1,6 +1,8 @@
 // A token issuer's operations, built against a chain state and checked by pp-ledger's rules.
 #include "net/TokenOperations.h"
 
+#include "core/payment/codec/PayReference.h"
+
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
@@ -178,6 +180,48 @@ TEST(TokenOperationsTest, APaymentPaysTheRequestWithItsReferenceUntilItEnds) {
   tooMuch.amount = 9'600; // and the fee on top
   EXPECT_FALSE(makePayment(info, signers, account, tooMuch, 500, now));
   EXPECT_FALSE(makePayment(info, signers, account, request, 0, now)) << "below the least fee";
+}
+
+TEST(TokenOperationsTest, APastedRequestIsReadWithinItsBoundOnTheWalletsNetworkOnly) {
+  const int64_t now = 1'800'000'000;
+  pp::core::PayReferenceBytes bytes{};
+  bytes.fill(7);
+  const pp::core::PayRequest request{"test-net", kHolder, 900, pp::core::PayReferenceText(bytes), (now + 600) * 1000};
+  const std::string text = pp::core::PayRequestText(request);
+  ASSERT_FALSE(text.empty());
+
+  // As pasted: spaces and a line end around it.
+  const PastedRequest read = readPastedRequest("  " + text + "\n", "test-net");
+  ASSERT_TRUE(read.request) << read.why;
+  EXPECT_EQ(read.request->pay_to, kHolder);
+  EXPECT_EQ(read.request->amount, 900u);
+  EXPECT_EQ(read.request->reference, request.reference);
+
+  // Past the bound (pp-specs PAYMENT.md, "Its length"): refused for its length, before it is decoded, whatever follows
+  // the prefix. The reason is the bound's, not a decoding failure's: a reader without the bound fails this.
+  const std::string prefix(pp::core::kPayRequestPrefix);
+  const std::string longer = "longer than a payment request may be";
+  const std::string over = prefix + std::string(pp::core::kMaxPayRequestTextChars + 1, 'A');
+  const PastedRequest tooLong = readPastedRequest(over, "test-net");
+  EXPECT_FALSE(tooLong.request);
+  EXPECT_NE(tooLong.why.find("Not a payment request"), std::string::npos) << tooLong.why;
+  EXPECT_NE(tooLong.why.find(longer), std::string::npos) << tooLong.why;
+  const PastedRequest huge = readPastedRequest(prefix + std::string(1 << 20, 'A'), "test-net");
+  EXPECT_FALSE(huge.request) << "a megabyte pasted";
+  EXPECT_NE(huge.why.find(longer), std::string::npos) << huge.why;
+  // At the bound it is read as any other text: refused, but not for its length.
+  const std::string at = prefix + std::string(pp::core::kMaxPayRequestTextChars, 'A');
+  const PastedRequest atBound = readPastedRequest(at, "test-net");
+  EXPECT_FALSE(atBound.request);
+  EXPECT_EQ(atBound.why.find(longer), std::string::npos) << atBound.why;
+
+  // Another network's request is not paid, and says so.
+  const PastedRequest elsewhere = readPastedRequest(text, "other-net");
+  EXPECT_FALSE(elsewhere.request);
+  EXPECT_NE(elsewhere.why.find("network test-net"), std::string::npos) << elsewhere.why;
+
+  EXPECT_FALSE(readPastedRequest("", "test-net").request);
+  EXPECT_FALSE(readPastedRequest("pp-pay-v1:", "test-net").request);
 }
 
 TEST(TokenOperationsTest, AKeyReplacementIsSignedByTheKeysInForce) {

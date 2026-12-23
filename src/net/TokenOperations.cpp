@@ -292,6 +292,22 @@ pp::Roe<op::Operation> makeUserAccount(const ChainInfo &chain, const op::SignerS
                  fee);
 }
 
+PastedRequest readPastedRequest(const std::string &text, const std::string &network) {
+  PastedRequest out;
+  const auto read = pp::core::ReadPayRequest(text, {network});
+  if (read.verdict == pp::core::PayRequestVerdict::kNetworkNotHeld) {
+    out.why = "This request is for network " + read.request.network + ", and the wallet holds a card for " + network +
+              " only: it is not paid.";
+    return out;
+  }
+  if (!read.accepted()) {
+    out.why = "Not a payment request this wallet reads (" + read.reason + "). Paste the whole text, from pp-pay-v1:.";
+    return out;
+  }
+  out.request = read.request;
+  return out;
+}
+
 pp::Roe<op::Operation> makePayment(const ChainInfo &chain, const op::SignerSet &from, const pp::ledger::UserAccount &state,
                                    const pp::core::PayRequest &request, uint64_t fee, int64_t now) {
   if (request.network != chain.networkId) {

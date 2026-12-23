@@ -793,17 +793,12 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
     return;
   }
   const std::string network = verifier->card().networkId;
-  const auto read = pp::core::ReadPayRequest(request_, {network});
-  if (read.verdict == pp::core::PayRequestVerdict::kNetworkNotHeld) {
-    say("This request is for network " + read.request.network + ", and the wallet holds a card for " + network +
-        " only: it is not paid.");
+  const net::PastedRequest read = net::readPastedRequest(request_, network);
+  if (!read.request) {
+    say(read.why);
     return;
   }
-  if (!read.accepted()) {
-    say("Not a payment request this wallet reads (" + read.reason + "). Paste the whole text, from pp-pay-v1:.");
-    return;
-  }
-  const pp::core::PayRequest request = read.request;
+  const pp::core::PayRequest request = *read.request;
   if (request.expires_at / 1000 <= now()) {
     say("This request ended at " + pp::ledger::utl::formatTimestampLocal(request.expires_at / 1000) +
         ": ask for a new one.");

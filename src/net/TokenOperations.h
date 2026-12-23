@@ -10,6 +10,7 @@
 #include "core/payment/codec/PayRequest.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,21 @@ pp::Roe<pp::ledger::operation::Operation> makeSend(const ChainInfo &chain, const
                                            const pp::ledger::UserAccount &state, uint64_t to, uint64_t token,
                                            uint64_t amount, uint64_t fee, const Making &making,
                                            const std::string &meta = {});
+
+/** A payment request a person pasted, as the wallet reads it (readPastedRequest). */
+struct PastedRequest {
+  /** What to pay; none when the text is not one to pay, with `why`. */
+  std::optional<pp::core::PayRequest> request;
+  /** Why not, in words for the person who pasted it. */
+  std::string why;
+};
+
+/**
+ * A pasted payment request (pp-specs contracts/relay/PAYMENT.md) for the wallet whose card is of `network`: read by
+ * pp-cpp-core's ReadPayRequest, which refuses a text longer than the request's bound before it decodes it. A request for
+ * another network is not paid. Whether it has ended is the caller's (makePayment checks it again).
+ */
+PastedRequest readPastedRequest(const std::string &text, const std::string &network);
 
 /**
  * What pays `request` (pp-specs contracts/relay/PAYMENT.md, read by pp-cpp-core's ReadPayRequest): a transfer of the
