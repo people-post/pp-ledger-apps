@@ -202,24 +202,26 @@ void WalletNetworkScreen::checkAll(ui::DataModelHandle, ui::Event &, const ui::V
   app_->runInBackground([views, pinned] { *views = net::checkNodes(pinned); },
                         [this, views] {
                           busy_ = false;
-                          uint64_t highest = 0;
-                          for (const auto &v : *views) {
-                            if (v.tip) {
-                              highest = std::max(highest, v.tip->height);
-                            }
-                          }
                           nodes_.clear();
                           size_t good = 0;
                           for (const auto &v : *views) {
                             std::string state;
-                            if (v.tip) {
+                            switch (v.state) {
+                            case net::NodeState::Verified:
                               ++good;
                               state = "verified: " + tipText(*v.tip);
-                              if (highest - v.tip->height > net::kBehindBlocks) {
-                                state += " — BEHIND the others by " + formatAmount(highest - v.tip->height) + " blocks";
-                              }
-                            } else {
-                              state = "not verified: " + v.error;
+                              break;
+                            case net::NodeState::Behind:
+                              ++good;
+                              state = "verified: " + tipText(*v.tip) + " — BEHIND the others by " +
+                                      formatAmount(v.behindBy) + " blocks";
+                              break;
+                            case net::NodeState::NoAnswer:
+                              state = "no answer: " + v.error;
+                              break;
+                            case net::NodeState::Failed:
+                              state = "its answer does not check: " + v.error;
+                              break;
                             }
                             nodes_.push_back({v.address, state, v.address == online_.address()});
                           }
