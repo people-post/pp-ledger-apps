@@ -197,14 +197,23 @@ TEST(TokenOperationsTest, APastedRequestIsReadWithinItsBoundOnTheWalletsNetworkO
   EXPECT_EQ(read.request->amount, 900u);
   EXPECT_EQ(read.request->reference, request.reference);
 
-  // Past the bound (pp-specs PAYMENT.md, "Its length"): refused before it is decoded, whatever follows the prefix.
+  // Past the bound (pp-specs PAYMENT.md, "Its length"): refused for its length, before it is decoded, whatever follows
+  // the prefix. The reason is the bound's, not a decoding failure's: a reader without the bound fails this.
   const std::string prefix(pp::core::kPayRequestPrefix);
+  const std::string longer = "longer than a payment request may be";
   const std::string over = prefix + std::string(pp::core::kMaxPayRequestTextChars + 1, 'A');
   const PastedRequest tooLong = readPastedRequest(over, "test-net");
   EXPECT_FALSE(tooLong.request);
   EXPECT_NE(tooLong.why.find("Not a payment request"), std::string::npos) << tooLong.why;
+  EXPECT_NE(tooLong.why.find(longer), std::string::npos) << tooLong.why;
   const PastedRequest huge = readPastedRequest(prefix + std::string(1 << 20, 'A'), "test-net");
   EXPECT_FALSE(huge.request) << "a megabyte pasted";
+  EXPECT_NE(huge.why.find(longer), std::string::npos) << huge.why;
+  // At the bound it is read as any other text: refused, but not for its length.
+  const std::string at = prefix + std::string(pp::core::kMaxPayRequestTextChars, 'A');
+  const PastedRequest atBound = readPastedRequest(at, "test-net");
+  EXPECT_FALSE(atBound.request);
+  EXPECT_EQ(atBound.why.find(longer), std::string::npos) << atBound.why;
 
   // Another network's request is not paid, and says so.
   const PastedRequest elsewhere = readPastedRequest(text, "other-net");
