@@ -6,6 +6,7 @@ type reserve passphrase
 click #unlock
 idle
 wait 5
+click #nav-more
 click #nav-network
 wait 3
 click #network-address

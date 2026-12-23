@@ -6,6 +6,7 @@ type guardian passphrase
 click #unlock
 idle
 wait 5
+click #nav-more
 click #nav-recovery
 idle
 wait 3

@@ -1,5 +1,7 @@
 <!-- The frame every signed-in screen shares (template "frame"): the top bar (the app's name, its tabs, a status, Lock),
-     then the screen's own markup in #frame-content. A screen links this file and sets <body template="frame">. -->
+     then the screen's own markup in #frame-content. A screen links this file and sets <body template="frame">.
+     The bar shows the first three tabs, the app's everyday work; the rest open from More (#nav-more), a menu in markup
+     only. Every tab keeps its id nav-<tab id>, in the bar or the menu. -->
 <template name="frame" content="frame-content">
 <head>
   <link type="text/rcss" href="../themes/apps.rcss"/>
@@ -7,7 +9,14 @@
 <body>
   <div class="bar" data-model="nav">
     <span class="app">{{app}}</span>
-    <span class="tab" data-for="tab : tabs" data-attr-id="'nav-' + tab.id" data-class-current="current == tab.id" data-event-click="nav_go(tab.id)">{{tab.title}}</span>
+    <span class="tab" data-for="tab : tabs" data-if="it_index &lt; 3" data-attr-id="it_index &lt; 3 ? 'nav-' + tab.id : ''" data-class-current="current == tab.id" data-event-click="nav_go(tab.id)">{{tab.title}}</span>
+    <span class="more" data-if="tabs.size &gt; 3">
+      <input type="checkbox" id="nav-more-open" class="fold-toggle"/>
+      <label for="nav-more-open" id="nav-more" class="tab" data-class-current="current != tabs[0].id &amp;&amp; current != tabs[1].id &amp;&amp; current != tabs[2].id"><span>More</span><span class="chev">&#x203A;</span></label>
+      <div class="menu">
+        <div class="menu-item" data-for="tab : tabs" data-if="it_index &gt;= 3" data-attr-id="it_index &gt;= 3 ? 'nav-' + tab.id : ''" data-class-current="current == tab.id" data-event-click="nav_go(tab.id)">{{tab.title}}</div>
+      </div>
+    </span>
     <span class="bar-end">
       <span class="status" data-if="status != ''">{{status}}</span>
       <span id="nav-lock" class="tab" data-event-click="nav_lock()">Lock</span>
