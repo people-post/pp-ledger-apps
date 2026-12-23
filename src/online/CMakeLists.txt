@@ -25,5 +25,5 @@ add_library(apps_online STATIC
     TransferScreen.h
 )
 target_include_directories(apps_online PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(apps_online PUBLIC apps_ui apps_net)
+target_link_libraries(apps_online PUBLIC apps_ui apps_views apps_net)
 pp_apps_apply_warnings(apps_online)
