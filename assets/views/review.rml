@@ -21,7 +21,8 @@
         <div class="row">
           <div class="grow">
             <p class="eyebrow">{{file}}</p>
-            <p class="title">{{title}}</p>
+            <p class="title" data-if="headline != ''">{{headline}}</p>
+            <p class="title" data-if="headline == ''">{{title}}</p>
             <p class="sub">{{deadline}}</p>
           </div>
           <span class="badge" data-class-checked="complete" data-class-attention="!complete">{{progress}} signed</span>
@@ -35,9 +36,20 @@
           </div>
         </div>
         <h3 data-if="against.size > 0">All it sets</h3>
-        <div class="kv" data-for="line : lines">
+        <!-- What a signer decides on stays in view; the lines the summary marks as detail fold, one tap away. -->
+        <div class="kv" data-for="line : lines" data-if="!line.detail">
           <span class="k">{{line.label}}</span>
           <span class="v">{{line.value}}</span>
+        </div>
+        <div class="fold-group" data-if="detail_count &gt; 0">
+          <input type="checkbox" id="fold-review-detail" class="fold-toggle"/>
+          <label for="fold-review-detail" id="review-detail" class="fold"><span class="grow">{{detail_count}} more it sets</span><span class="chev">&#x203A;</span></label>
+          <div class="fold-body">
+            <div class="kv" data-for="line : lines" data-if="line.detail">
+              <span class="k">{{line.label}}</span>
+              <span class="v">{{line.value}}</span>
+            </div>
+          </div>
         </div>
         <p class="notice" data-if="complete">Enough signatures: it can be submitted.</p>
         <div class="actions">
