@@ -7,6 +7,7 @@ type admin passphrase
 click #unlock
 idle
 wait 5
+click #nav-more
 click #nav-network
 wait 3
 click #network-address
@@ -94,6 +95,7 @@ click #submit
 idle
 wait 5
 expect #submit-done
+click #nav-more
 click #nav-beacon
 idle
 wait 5

@@ -7,6 +7,7 @@ type fees passphrase
 click #unlock
 idle
 wait 5
+click #nav-more
 click #nav-network
 wait 3
 click #network-address
@@ -46,6 +47,7 @@ type smoke monitoring
 click #relays-keep
 wait 3
 shot @OUT@/fees-2-relays.png
+click #nav-more
 click #nav-rules
 idle
 wait 3
@@ -58,6 +60,7 @@ wait 5
 click #rules-keep-them
 wait 3
 shot @OUT@/fees-3-rules.png
+click #nav-more
 click #nav-payouts
 idle
 wait 5

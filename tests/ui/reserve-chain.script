@@ -6,6 +6,7 @@ type reserve passphrase
 click #unlock
 idle
 wait 5
+click #nav-more
 click #nav-network
 wait 3
 click #network-address
@@ -21,6 +22,7 @@ click #transfer-to
 type 2
 click #transfer-amount
 type @AMOUNT@
+click #transfer-more
 click #transfer-notes
 type chain smoke: reserve to registrar
 shot @OUT@/2-transfer.png

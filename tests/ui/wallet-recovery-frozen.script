@@ -13,6 +13,7 @@ idle
 wait 5
 expect #account-alert-0
 shot @OUT@/wallet-11-frozen.png
+click #account-row-0
 click #account-recovery-0
 idle
 wait 5

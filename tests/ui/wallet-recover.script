@@ -11,6 +11,7 @@ click #wnet-import-first
 wait 3
 idle
 wait 3
+click #nav-more
 click #nav-recovery
 idle
 wait 3
