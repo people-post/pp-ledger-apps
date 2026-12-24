@@ -106,8 +106,8 @@ void RegistrarScreen::willShow() {
   auto balance = std::make_shared<std::string>();
   auto signers = std::make_shared<std::string>();
   online_.withChain(
-      [balance, signers](net::ChainLink &link) -> std::string {
-        auto account = link.account(pp::ledger::AccountIds::ID_REGISTRAR);
+      [balance, signers, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto account = provenAccount(link, verifier, pp::ledger::AccountIds::ID_REGISTRAR);
         if (!account) {
           return account.error().message;
         }
@@ -130,13 +130,13 @@ void RegistrarScreen::pickId(ui::DataModelHandle, ui::Event &, const ui::Variant
   auto picked = std::make_shared<uint64_t>(0);
   say("", "Looking for a free number…");
   online_.withChain(
-      [picked](net::ChainLink &link) -> std::string {
+      [picked, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
         constexpr uint64_t kSpan = pp::ledger::AccountIds::ID_FIRST_USER - pp::ledger::AccountIds::ID_FIRST_ISSUED;
         for (int attempt = 0; attempt < 8; ++attempt) {
           uint64_t r = 0;
           randombytes_buf(&r, sizeof(r));
           const uint64_t id = pp::ledger::AccountIds::ID_FIRST_ISSUED + r % kSpan;
-          if (!link.account(id)) { // not on chain: free
+          if (auto taken = provenExists(link, verifier, id); taken && !taken.value()) { // not on chain: free (proven)
             *picked = id;
             return "";
           }
@@ -217,8 +217,8 @@ void RegistrarScreen::updateFee() {
                            ? static_cast<uint32_t>(minSignatures.value())
                            : 1;
   online_.withChain(
-      [fee, keys, min, named](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [fee, keys, min, named, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }

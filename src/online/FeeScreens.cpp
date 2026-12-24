@@ -134,8 +134,8 @@ void RoundsScreen::willShow() {
   say("");
   auto balance = std::make_shared<std::string>();
   online_.withChain(
-      [balance](net::ChainLink &link) -> std::string {
-        auto fee = link.account(pp::ledger::AccountIds::ID_FEE);
+      [balance, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto fee = provenAccount(link, verifier, pp::ledger::AccountIds::ID_FEE);
         if (!fee) {
           return fee.error().message;
         }
@@ -284,8 +284,8 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
   auto report = std::make_shared<fees::Report>();
   const uint64_t start = from.value();
   online_.withChain(
-      [this, report, start, endsAt](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [this, report, start, endsAt, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
@@ -625,8 +625,8 @@ void RulesScreen::preview(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   const uint64_t number = desk_.nextNumber();
   const uint64_t toBlock = draft->period.toBlock;
   online_.withChain(
-      [feeEach, number, toBlock](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [feeEach, number, toBlock, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
@@ -722,8 +722,8 @@ void PayoutsScreen::willShow() {
   say("", "Working the payouts out…");
   auto shared = std::make_shared<fees::Round>(round);
   online_.withChain(
-      [shared](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [shared, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }

@@ -585,7 +585,7 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         pp::ledger::Ledger::Record record;
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
-        auto fee = link.minimumFee(record);
+        auto fee = net::minimumFee(chain.value(), record);
         if (!fee) {
           return fee.error().message;
         }
@@ -673,7 +673,7 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         pp::ledger::Ledger::Record record;
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
-        auto least = link.minimumFee(record);
+        auto least = net::minimumFee(chain.value(), record);
         if (!least) {
           return least.error().message;
         }

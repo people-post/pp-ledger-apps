@@ -54,8 +54,6 @@ public:
   pp::Roe<pp::ledger::Client::ProducerStatsResponse> producerStats(uint64_t from, uint64_t to);
   /** Account `id`'s latest transactions (latest first; as many as the node returns in one page). */
   pp::Roe<std::vector<pp::ledger::Ledger::Record>> transactions(uint64_t id);
-  /** The least fee `record` may carry under the config in force. */
-  pp::Roe<uint64_t> minimumFee(const pp::ledger::Ledger::Record &record);
 
   /**
    * Send a complete operation: refused when short of its quorum, or made for another network or

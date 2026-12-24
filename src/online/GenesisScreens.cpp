@@ -355,8 +355,8 @@ void RecoveryScreen::willShow() {
   say("", "Reading the chain's authority…");
   auto meta = std::make_shared<pp::ledger::GenesisAccountMeta>();
   online_.withChain(
-      [meta](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [meta, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }

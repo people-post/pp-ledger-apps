@@ -92,6 +92,20 @@ struct VerifiedDomain {
 pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now);
 
 /**
+ * Whether the genesis account proven at blocks.back() and the admin set the authority trail holds at blocks.front()
+ * (the tip) are one state, for an operation built from both (Verifier::chain). `blocks` runs from the tip down to the
+ * proof's block, checked. Above the proof's block, only an authority record (a config update, a beacon certificate,
+ * a recovery) or a recovery's apply block (an epoch's first) can make them differ: then the node's state is not at
+ * the tip yet, and asking again once it has applied the blocks it holds finds one state (no new block is needed).
+ * Keys that differ with neither does not check.
+ */
+/** The least fee `record` pays under `chain`'s config (a proven one: Verifier::chain). */
+pp::Roe<uint64_t> minimumFee(const ChainInfo &chain, const pp::ledger::Ledger::Record &record);
+
+pp::Roe<void> checkAdminSnapshot(const std::vector<pp::ledger::Ledger::ChainNode> &blocks,
+                                 const pp::ledger::Client::Wallet &proven, const pp::ledger::Client::Wallet &trailAdmin);
+
+/**
  * Blocks a proof's block may stand under the tip the wallet verified: a node applies its state a moment after the
  * beacon signs. A proof from further down is refused, so the node does not choose which balance the wallet shows.
  */
@@ -169,6 +183,12 @@ private:
   };
   /** The signed tip checked, and the blocks from it down to `downTo` (the tip's alone by default). */
   pp::Roe<TipCheck> tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo);
+  /** Account `id` proven, with the check of the tip it was proven under (its blocks and its trail): one read. */
+  struct AccountCheck {
+    VerifiedAccount account;
+    TipCheck check;
+  };
+  pp::Roe<AccountCheck> accountChecked(ChainLink &link, uint64_t id);
 
   pp::ledger::NetworkCard card_;
   std::optional<pp::ledger::Ledger::ChainNode> genesis_;

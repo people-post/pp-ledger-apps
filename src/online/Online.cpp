@@ -229,4 +229,26 @@ void Online::submit(const op::Operation &operation,
       [] {});
 }
 
+pp::Roe<net::ChainInfo> provenChain(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier) {
+  if (!verifier) {
+    return pp::Error(kNoCard);
+  }
+  return verifier->chain(link);
+}
+
+pp::Roe<pp::ledger::UserAccount> provenAccount(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier,
+                                               uint64_t id) {
+  if (!verifier) {
+    return pp::Error(kNoCard);
+  }
+  return verifier->state(link, id);
+}
+
+pp::Roe<bool> provenExists(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier, uint64_t id) {
+  if (!verifier) {
+    return pp::Error(kNoCard);
+  }
+  return verifier->exists(link, id);
+}
+
 } // namespace apps::online

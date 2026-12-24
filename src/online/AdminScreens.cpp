@@ -49,14 +49,14 @@ void MintScreen::willShow() {
   auto reserve = std::make_shared<std::string>();
   auto fee = std::make_shared<std::string>();
   online_.withChain(
-      [cap, reserve, fee](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [cap, reserve, fee, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
         const uint64_t most = chain.value().meta.config.maxIssuancePerEpoch;
         *cap = most == 0 ? "nothing (the cap is 0: raise it under Config first)" : formatAmount(most);
-        if (auto account = link.account(pp::ledger::AccountIds::ID_RESERVE)) {
+        if (auto account = provenAccount(link, verifier, pp::ledger::AccountIds::ID_RESERVE)) {
           const auto &balances = account.value().wallet.mBalances;
           const auto native = balances.find(pp::ledger::AccountIds::ID_GENESIS);
           *reserve = formatAmount(native == balances.end() || native->second < 0 ? 0
@@ -68,7 +68,7 @@ void MintScreen::willShow() {
         pp::ledger::Ledger::Record record;
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
-        if (auto least = link.minimumFee(record)) {
+        if (auto least = net::minimumFee(chain.value(), record)) {
           *fee = formatAmount(least.value());
         }
         return "";
@@ -125,8 +125,8 @@ void ConfigScreen::willShow() {
   auto rows = std::make_shared<std::vector<Row>>();
   auto pending = std::make_shared<std::string>();
   online_.withChain(
-      [rows, pending](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [rows, pending, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
@@ -150,6 +150,9 @@ void ConfigScreen::willShow() {
 }
 
 void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  // What the page shows, all of it (the warning reads the config as it would be), and what was edited: only an edited
+  // setting goes onto the config in force, which the update reads again, proven, when it is made.
+  std::vector<std::pair<std::string, uint64_t>> shown;
   std::vector<std::pair<std::string, uint64_t>> values;
   for (const auto &row : rows_) {
     auto value = parseAmount(row.next);
@@ -157,11 +160,18 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
       say(row.title + ": " + value.error().message + ".");
       return;
     }
-    values.emplace_back(row.name, value.value());
+    shown.emplace_back(row.name, value.value());
+    if (row.next != row.current) {
+      values.emplace_back(row.name, value.value());
+    }
+  }
+  if (values.empty()) {
+    say("Nothing is changed: type a new value for a setting first.");
+    return;
   }
   pp::ledger::BlockChainConfig asTyped;
   asTyped.heartbeatSlots = 1;
-  for (const auto &[name, value] : values) {
+  for (const auto &[name, value] : shown) {
     for (const auto &field : net::configFields()) {
       if (field.name == name) {
         field.set(asTyped, value);
@@ -213,8 +223,8 @@ void AdminKeysScreen::willShow() {
   say("", "Reading the admin set in force…");
   auto admins = std::make_shared<pp::ledger::Wallet>();
   online_.withChain(
-      [admins](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [admins, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
@@ -299,8 +309,8 @@ void BeaconScreen::willShow() {
   say("");
   auto authority = std::make_shared<pp::ledger::ChainAuthority>();
   online_.withChain(
-      [authority](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [authority, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }

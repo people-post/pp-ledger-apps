@@ -157,7 +157,7 @@ pp::Roe<VerifiedTip> Verifier::tip(ChainLink &link) {
   return checked.value().tip;
 }
 
-pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
+pp::Roe<Verifier::AccountCheck> Verifier::accountChecked(ChainLink &link, uint64_t id) {
   pp::Error why; // the last attempt's, whole: its code says whether the answer did not check
   // The node's state may be a block ahead of the beacon's latest signature: a moment later it is not.
   for (int attempt = 0; attempt < 3; ++attempt) {
@@ -188,9 +188,17 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
     out.attachmentHash = proven.value().attachmentHash;
     out.provenAtBlock = proven.value().blockId;
     out.tip = checked.value().tip;
-    return out;
+    return AccountCheck{std::move(out), std::move(checked.value())};
   }
   return why;
+}
+
+pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
+  auto checked = accountChecked(link, id);
+  if (!checked) {
+    return checked.error();
+  }
+  return std::move(checked.value().account);
 }
 
 pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typed) {
@@ -259,34 +267,66 @@ pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now) {
   return *found.accountId;
 }
 
-pp::Roe<ChainInfo> Verifier::chain(ChainLink &link) {
-  auto checked = tipAndBlocks(link, std::nullopt);
-  if (!checked) {
-    return checked.error();
+pp::Roe<uint64_t> minimumFee(const ChainInfo &chain, const pp::ledger::Ledger::Record &record) {
+  auto typed = record.decode();
+  if (!typed) {
+    return pp::Error("The transaction does not decode: " + typed.error().message);
   }
-  const VerifiedTip &tip = checked.value().tip;
+  auto fee = pp::ledger::minimumFeeFor(chain.meta.config, typed.value());
+  if (!fee) {
+    return pp::Error("Cannot work out the fee: " + fee.error().message);
+  }
+  return fee.value();
+}
+
+pp::Roe<void> checkAdminSnapshot(const std::vector<pp::ledger::Ledger::ChainNode> &blocks,
+                                 const pp::ledger::Client::Wallet &proven, const pp::ledger::Client::Wallet &trailAdmin) {
+  bool authorityMoved = false;
+  bool epochBegan = false;
+  for (size_t i = 0; i + 1 < blocks.size(); ++i) { // the blocks above the proof's
+    for (const auto &record : blocks[i].block.records) {
+      authorityMoved = authorityMoved || pp::ledger::AuthorityTrail::changesAuthority(record);
+    }
+    epochBegan = epochBegan || blocks[i].block.epoch != blocks[i + 1].block.epoch;
+  }
+  const bool same = proven.publicKeys == trailAdmin.publicKeys && proven.minSignatures == trailAdmin.minSignatures;
+  if (authorityMoved || (!same && epochBegan)) {
+    return pp::Error("The admin set or the chain's authority changed in the last block or two, and this node's state "
+                     "is not at the tip yet: ask again in a moment (once it applies the blocks it holds)");
+  }
+  if (!same) {
+    return pp::Error(kAnswerDoesNotCheck,
+                     "The node's genesis account and the admin set its blocks give are not the same");
+  }
+  return {};
+}
+
+pp::Roe<ChainInfo> Verifier::chain(ChainLink &link) {
+  // One read: the genesis account's proof and the tip it was proven under, with that tip's trail and blocks.
+  auto proven = accountChecked(link, pp::ledger::AccountIds::ID_GENESIS);
+  if (!proven) {
+    return proven.error();
+  }
+  const VerifiedAccount &genesis = proven.value().account;
+  const TipCheck &checked = proven.value().check;
+  const VerifiedTip &tip = checked.tip;
   if (auto fresh = requireFresh(tip, std::time(nullptr)); !fresh) {
     return fresh.error();
   }
-  const pp::ledger::AuthorityTrail &trail = checked.value().trail;
+  const pp::ledger::AuthorityTrail &trail = checked.trail;
   if (trail.config().networkId != card_.networkId) {
     return pp::Error(kAnswerDoesNotCheck, "The chain's config names network '" + trail.config().networkId +
                                               "', and the network card '" + card_.networkId + "'");
   }
-  // The genesis account's state (its attachment) from its proof; its signer set must be the trail's at the tip.
-  auto genesis = account(link, pp::ledger::AccountIds::ID_GENESIS);
-  if (!genesis) {
-    return genesis.error();
+  if (!genesis.exists) {
+    return pp::Error(kAnswerDoesNotCheck, "The node proves no genesis account");
   }
-  auto state = provenState(link, genesis.value());
+  if (auto one = checkAdminSnapshot(checked.blocks, genesis.wallet, trail.admin()); !one) {
+    return one.error();
+  }
+  auto state = provenState(link, genesis); // its attachment, checked against the proven hash
   if (!state) {
     return state.error();
-  }
-  const auto &admin = trail.admin();
-  if (state.value().wallet.publicKeys != admin.publicKeys ||
-      state.value().wallet.minSignatures != admin.minSignatures) {
-    // The admin set changed between the account's proof and the tip (a block or two): a moment later it agrees.
-    return pp::Error("The admin set changed a moment ago: ask again");
   }
   ChainInfo out;
   out.networkId = card_.networkId;

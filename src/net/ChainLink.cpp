@@ -187,22 +187,6 @@ pp::Roe<std::vector<pp::ledger::Ledger::Record>> ChainLink::transactions(uint64_
   return std::move(found.value().transactions);
 }
 
-pp::Roe<uint64_t> ChainLink::minimumFee(const pp::ledger::Ledger::Record &record) {
-  auto chain = info();
-  if (!chain) {
-    return chain.error();
-  }
-  auto typed = record.decode();
-  if (!typed) {
-    return pp::Error("The transaction does not decode: " + typed.error().message);
-  }
-  auto fee = pp::ledger::minimumFeeFor(chain.value().meta.config, typed.value());
-  if (!fee) {
-    return pp::Error("Cannot work out the fee: " + fee.error().message);
-  }
-  return fee.value();
-}
-
 pp::Roe<void> ChainLink::submit(const op::Operation &operation) {
   if (!state_) {
     return pp::Error("Not linked to a node");

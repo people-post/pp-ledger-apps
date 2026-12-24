@@ -253,3 +253,60 @@ TEST(WalletChainTest, ADomainUnderAnOldTipNamesNoAccount) {
   ASSERT_FALSE(absent);
   EXPECT_NE(absent.error().message.find("No account has the domain acme"), std::string::npos);
 }
+
+namespace {
+
+pp::ledger::Ledger::ChainNode blockAt(uint64_t index, uint64_t epoch, std::vector<uint16_t> recordTypes = {}) {
+  pp::ledger::Ledger::ChainNode node;
+  node.block.index = index;
+  node.block.epoch = epoch;
+  for (uint16_t type : recordTypes) {
+    pp::ledger::Ledger::Record record;
+    record.type = type;
+    node.block.records.push_back(record);
+  }
+  return node;
+}
+
+} // namespace
+
+// The genesis account proven a block or two under the tip and the admin set the trail holds at the tip are one state,
+// unless the blocks between change the authority: only an authority record or a recovery's apply block (an epoch's
+// first) can. Then asking again finds one state; keys that differ with neither do not check.
+TEST(WalletChainTest, TheAdminSetIsReadFromOneState) {
+  pp::ledger::Client::Wallet admin;
+  admin.publicKeys = {"a", "b", "c"};
+  admin.minSignatures = 2;
+  pp::ledger::Client::Wallet replaced = admin;
+  replaced.publicKeys = {"d", "e", "f"};
+
+  // At the tip itself (no block above the proof's): the same keys agree; others do not check.
+  EXPECT_TRUE(checkAdminSnapshot({blockAt(40, 3)}, admin, admin));
+  auto atTip = checkAdminSnapshot({blockAt(40, 3)}, admin, replaced);
+  ASSERT_FALSE(atTip);
+  EXPECT_EQ(atTip.error().code, kAnswerDoesNotCheck);
+
+  // Two blocks under, nothing between that moves the authority: one state, and a difference does not check.
+  const std::vector<pp::ledger::Ledger::ChainNode> quiet = {blockAt(42, 3), blockAt(41, 3), blockAt(40, 3)};
+  EXPECT_TRUE(checkAdminSnapshot(quiet, admin, admin));
+  auto forged = checkAdminSnapshot(quiet, admin, replaced);
+  ASSERT_FALSE(forged);
+  EXPECT_EQ(forged.error().code, kAnswerDoesNotCheck);
+
+  // A config update between, its keys changed or not (the config and attachment may have): ask again.
+  for (const auto &keys : {admin, replaced}) {
+    auto moved = checkAdminSnapshot({blockAt(42, 3), blockAt(41, 3, {pp::ledger::Ledger::T_CONFIG}), blockAt(40, 3)},
+                                    admin, keys);
+    ASSERT_FALSE(moved);
+    EXPECT_NE(moved.error().code, kAnswerDoesNotCheck);
+    EXPECT_NE(moved.error().message.find("ask again"), std::string::npos) << moved.error().message;
+  }
+  // A recovery's apply block between: the keys replaced at an epoch's first block. Ask again.
+  auto recovered = checkAdminSnapshot({blockAt(42, 4), blockAt(41, 4), blockAt(40, 3)}, admin, replaced);
+  ASSERT_FALSE(recovered);
+  EXPECT_NE(recovered.error().code, kAnswerDoesNotCheck);
+  // An epoch began with the keys the same: nothing was applied, one state.
+  EXPECT_TRUE(checkAdminSnapshot({blockAt(42, 4), blockAt(41, 4), blockAt(40, 3)}, admin, admin));
+  // The proof's own block is the state proven: a config update in it is in both.
+  EXPECT_TRUE(checkAdminSnapshot({blockAt(42, 3), blockAt(41, 3, {pp::ledger::Ledger::T_CONFIG})}, admin, admin));
+}

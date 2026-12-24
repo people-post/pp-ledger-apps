@@ -70,4 +70,15 @@ private:
   std::shared_ptr<net::Verifier> verifier_;
 };
 
+/** The refusal every role-app read gives while no network card is set. */
+inline constexpr const char *kNoCard =
+    "No network card is set, so a node's answers cannot be checked: pin the network's card under Network";
+/** What a screen reads of the chain, proven from the card (net::Verifier::chain); none without a card. */
+pp::Roe<net::ChainInfo> provenChain(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier);
+/** Account `id`'s state, proven (net::Verifier::state); none without a card. */
+pp::Roe<pp::ledger::UserAccount> provenAccount(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier,
+                                               uint64_t id);
+/** Whether account `id` exists, proven (net::Verifier::exists); none without a card. */
+pp::Roe<bool> provenExists(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier, uint64_t id);
+
 } // namespace apps::online
