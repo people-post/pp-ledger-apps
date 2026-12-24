@@ -28,6 +28,7 @@ void ReviewScreen::bind(ui::DataModelConstructor &model) {
   if (auto line = model.RegisterStruct<Line>()) {
     line.RegisterMember("label", &Line::label);
     line.RegisterMember("value", &Line::value);
+    line.RegisterMember("detail", &Line::detail);
   }
   if (auto signer = model.RegisterStruct<Signer>()) {
     signer.RegisterMember("name", &Signer::name);
@@ -43,7 +44,9 @@ void ReviewScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("loaded", &loaded_);
   model.Bind("file", &file_);
   model.Bind("title", &title_);
+  model.Bind("headline", &headline_);
   model.Bind("lines", &lines_);
+  model.Bind("detail_count", &detailCount_);
   model.Bind("deadline", &deadline_);
   model.Bind("expired", &expired_);
   model.Bind("signers", &signers_);
@@ -98,6 +101,8 @@ void ReviewScreen::open(const std::string &path) {
 void ReviewScreen::show() {
   loaded_ = review_.has_value();
   lines_.clear();
+  headline_.clear();
+  detailCount_ = 0;
   signers_.clear();
   signable_.clear();
   if (!review_) {
@@ -120,14 +125,21 @@ void ReviewScreen::show() {
   for (const auto &key : keys) {
     known.emplace_back(op::fingerprint(key.publicKey), key.label + ", your key");
   }
-  for (const auto &[label, value] : summary.lines) {
-    std::string named = value;
+  auto namedIn = [&known](std::string text) {
     for (const auto &[fingerprint, name] : known) {
-      if (const auto at = named.find(fingerprint); at != std::string::npos) {
-        named.replace(at, fingerprint.size(), name + " (" + fingerprint + ")");
+      if (const auto at = text.find(fingerprint); at != std::string::npos) {
+        text.replace(at, fingerprint.size(), name + " (" + fingerprint + ")");
       }
     }
-    lines_.push_back({label, named});
+    return text;
+  };
+  headline_ = namedIn(summary.headline);
+  // Each line keeps its own mark, so the genesis order below moves it with the line.
+  const std::vector<bool> detail = detailLines(summary);
+  for (size_t i = 0; i < summary.lines.size(); ++i) {
+    const auto &[label, value] = summary.lines[i];
+    lines_.push_back({label, namedIn(value), detail[i]});
+    detailCount_ += detail[i] ? 1 : 0;
   }
   std::string starts;
   if (operation.kind == op::Kind::Genesis) {

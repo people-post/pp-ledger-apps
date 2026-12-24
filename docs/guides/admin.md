@@ -16,6 +16,11 @@ and *Make the update…*. The change applies from the next epoch; only one chang
 The slot length and the epoch length are fixed at the start. When others review a change in a role
 app, they see exactly what it changes against the chain as it is now.
 
+While the network's nodes run two pp-ledger libraries (an upgrade under way), only a change of the
+heartbeat slots is tested on it: make any other change once every node runs one build
+([pp-ledger RELEASE.md § Networks and formats](https://github.com/people-post/pp-ledger/blob/main/docs/ops/RELEASE.md#networks-and-formats)).
+An update that would change the network's name is refused: it is shown REFUSED and cannot be signed.
+
 ## Admin set
 
 Choose the keys of the next admin set (at least 3) and how many must sign (at least 2). The set in

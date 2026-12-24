@@ -88,6 +88,17 @@ std::string signerName(const std::string &publicKey, const AddressBook &book, co
   return fingerprint;
 }
 
+std::vector<bool> detailLines(const op::Summary &summary) {
+  std::vector<bool> detail(summary.lines.size(), false);
+  for (size_t i : summary.detail) {
+    if (i >= detail.size()) {
+      return std::vector<bool>(summary.lines.size(), false);
+    }
+    detail[i] = true;
+  }
+  return detail;
+}
+
 bool expired(const op::Summary &summary, int64_t now) { return summary.validUntil != 0 && now > summary.validUntil; }
 
 std::string signedCopyPath(const std::string &path, const std::string &publicKey) {

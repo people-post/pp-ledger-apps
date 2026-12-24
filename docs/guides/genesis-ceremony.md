@@ -26,7 +26,10 @@ In **Genesis plan**, the coordinator:
 4. Names the system accounts: 1 to 3 letters each, never changed. The genesis account's is the native
    token's symbol (`PPL` by default, until the network settles its own).
 5. Checks the settings. They start from pp-ledger's defaults; the slot length and the epoch length
-   cannot change later.
+   cannot change later. Block 0 also carries the default parameters of pp-ledger's programs, those of
+   the pp-ledger library these apps are built with (its `lib-v` tag, in `cmake/PpPins.cmake`): every
+   node of the network runs that library or a later one, never an older one, which may not read them
+   ([pp-ledger RELEASE.md § Networks and formats](https://github.com/people-post/pp-ledger/blob/main/docs/ops/RELEASE.md#networks-and-formats)).
 6. *Make the plan…*, and hands a copy to each admin.
 
 ## Sign and start
