@@ -10,8 +10,10 @@
 #include "ledger/chain/AuthorityTrail.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace apps::net {
@@ -125,6 +127,74 @@ std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip);
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account);
 
 /**
+ * The chain's slot for `timestamp` (Unix seconds) under `config`'s slot timing, which genesis fixes: SlotCommittee's
+ * own formula, the one the chain admits records by. Refused for a config with no slot timing.
+ */
+pp::Roe<uint64_t> slotAt(const pp::ledger::BlockChainConfig &config, int64_t timestamp);
+
+/**
+ * A record's window as it signs it (validationTsMin, validationTsMax: Unix seconds). The chain admits it only into a
+ * block whose slot lies from slotAt(min) to slotAt(max), both included. A record kind with no window, or one whose
+ * idempotentId is 0 (the chain then checks no window): 0 to INT64_MAX, so it is never found missing.
+ */
+pp::Roe<std::pair<int64_t, int64_t>> recordWindow(const pp::ledger::Ledger::Record &record);
+
+/** What a record does, in a few words for a line that lists several ("500 to account 1048626"). */
+std::string recordWhat(const pp::ledger::Ledger::Record &record);
+
+/**
+ * An operation's records looked for in checked blocks (Verifier::watch, deepen, advance). The blocks from `bottom` up
+ * to `checkedTo` have been read under a signed tip, one run each the one under the last, their records the ones their
+ * headers commit. The walk goes down to the last block before the earliest window opened and up past the latest
+ * window's end; nothing outside the run counts until it is checked the same way and linked to it.
+ */
+struct InclusionWatch {
+  struct Item {
+    /** Type and data, as signed: matched without its signatures. */
+    pp::ledger::Ledger::Record record;
+    /** Its window in the chain's slots (recordWindow, slotAt). */
+    uint64_t slotFrom{0};
+    uint64_t slotUntil{0};
+    /** Its window's end (Unix seconds), for a clock to wait by. */
+    int64_t validUntil{0};
+    /** The checked block that holds it. */
+    std::optional<uint64_t> block;
+    /** What the node said when it refused it at sending (its word only: it may still land); "" when it took it. */
+    std::string refused;
+  };
+  std::vector<Item> items;
+  /** The top of the run: the signed tip it was read under last. */
+  uint64_t checkedTo{0};
+  std::string checkedHash;
+  uint64_t checkedSlot{0};
+  /** The bottom of the run, and the hash its header names for the block under it (the next page's top). */
+  uint64_t bottom{0};
+  std::string bottomPrevHash;
+  uint64_t bottomSlot{0};
+
+  /** Items found in a checked block. */
+  size_t landed() const;
+  bool found() const { return landed() == items.size(); }
+  /** Down to block 0, or to a block before `slotFrom`: no block under it can hold the record. */
+  bool belowWindow(uint64_t slotFrom) const { return bottom == 0 || bottomSlot < slotFrom; }
+  /** Past every window's start: the walk down is done. */
+  bool bottomReached() const;
+  /** Checked from before `item`'s window to past its end, and not found: it did not land. */
+  bool missed(const Item &item) const;
+  /** Every item found or missed: nothing more to check. */
+  bool complete() const;
+};
+
+/** Blocks one read holds and checks at once (a page): the walk to where a window opened takes as many as it needs. */
+inline constexpr uint64_t kInclusionPageBlocks = 1024;
+
+/**
+ * Whether the recovery `operation` announces is on the chain `chain` proves (Verifier::chain): pending, or applied
+ * (the admin set its keys). Refused for another kind of operation.
+ */
+pp::Roe<bool> recoveryOnChain(const ChainInfo &chain, const pp::ledger::operation::Operation &operation);
+
+/**
  * The whole account an operation is built from: the proven wallet, and its attachment from the node,
  * believed only if it hashes to the proven attachment hash. Refused under a tip that is not fresh (requireFresh).
  */
@@ -169,6 +239,24 @@ public:
   pp::Roe<bool> exists(ChainLink &link, uint64_t id);
   /** Who signs for account `id`, proven at a fresh tip; refused if it does not exist. */
   pp::Roe<pp::ledger::operation::SignerSet> signers(ChainLink &link, uint64_t id);
+  /**
+   * Start looking for `operation`'s records (once it is sent): the signed tip's block, checked, and each record's window
+   * in slots from the config that check proves. deepen then walks down from it, advance up. Refused for a recovery,
+   * which no account pays (recoveryOnChain).
+   */
+  pp::Roe<InclusionWatch> watch(ChainLink &link, const pp::ledger::operation::Operation &operation);
+  /**
+   * The next page down from `watch.bottom`, linked to it by hash and checked against its headers, looked through.
+   * Whether the walk has reached below every window (InclusionWatch::bottomReached).
+   */
+  pp::Roe<bool> deepen(ChainLink &link, InclusionWatch &watch, uint64_t pageBlocks = kInclusionPageBlocks);
+  /**
+   * The blocks from the signed tip down to `watch.checkedTo`, checked page by page and linked to `watch.checkedHash`,
+   * looked through; `watch` moves up to the tip only once they are. When they do not link (the chain under the tip
+   * is not the one checked before), the watch starts again from the tip and must be walked down again. Whether every
+   * record is found.
+   */
+  pp::Roe<bool> advance(ChainLink &link, InclusionWatch &watch, uint64_t pageBlocks = kInclusionPageBlocks);
 
   const pp::ledger::NetworkCard &card() const { return card_; }
 
@@ -183,6 +271,15 @@ private:
   };
   /** The signed tip checked, and the blocks from it down to `downTo` (the tip's alone by default). */
   pp::Roe<TipCheck> tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo);
+  /** The node's signed tip (none is an error). */
+  pp::Roe<pp::ledger::Client::SignedTip> signedTip(ChainLink &link);
+  /** `blocks` (the tip's first, each the one under the last) checked under `tip`: the trail from block 0, its
+      signature, the headers and their records. */
+  pp::Roe<TipCheck> checkUnder(ChainLink &link, const pp::ledger::Client::SignedTip &tip,
+                               std::vector<pp::ledger::Ledger::ChainNode> blocks);
+  /** The signed tip checked with up to `pageBlocks` blocks under it, stopping at `stop` (included) or block 0. */
+  pp::Roe<TipCheck> pageUnderTip(ChainLink &link, const pp::ledger::Client::SignedTip &tip, uint64_t pageBlocks,
+                                 const std::function<bool(const pp::ledger::Ledger::ChainNode &)> &stop);
   /** Account `id` proven, with the check of the tip it was proven under (its blocks and its trail): one read. */
   struct AccountCheck {
     VerifiedAccount account;

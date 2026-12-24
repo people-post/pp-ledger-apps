@@ -22,6 +22,8 @@ struct ChainInfo {
   uint64_t nextBlockId{0};
   /** The config in force (and any update pending), the admin keys, the authority. */
   pp::ledger::GenesisAccountMeta meta;
+  /** The slot of the tip block it was read at, when a checked read (Verifier::chain) fills it; else 0. */
+  uint64_t tipSlot{0};
 };
 
 class ChainLink {
@@ -63,7 +65,15 @@ public:
    * goes transfer by transfer; refused when any is (the others are sent).
    */
   pp::Roe<void> submit(const pp::ledger::operation::Operation &operation);
-  /** Whether the operation's transactions are all in blocks (looked for among their payer's latest). */
+  /**
+   * submit, record by record (the operation's record first, then its batch's): what the node said of each, "" when
+   * it took it. An error only when nothing was sent (short of its quorum, another network or chain, no node).
+   */
+  pp::Roe<std::vector<std::string>> send(const pp::ledger::operation::Operation &operation);
+  /**
+   * Whether the operation's transactions are all in blocks, by the node's word (looked for among their payer's
+   * latest; a recovery in its info()). With a network card, Verifier::watch and Verifier::advance check it instead.
+   */
   pp::Roe<bool> included(const pp::ledger::operation::Operation &operation);
 
 private:

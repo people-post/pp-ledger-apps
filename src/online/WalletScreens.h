@@ -15,7 +15,8 @@
 
 namespace apps::online {
 
-/** The wallet's records and its verifier, shared by its screens. */
+/** The wallet's records, shared by its screens; its card is handed to Online (useCard), whose verifier checks
+    every read. */
 class WalletDesk : public CardHolder {
 public:
   WalletDesk(Online &online, ui_host::Session &session) : online_(online), session_(session) {}
@@ -28,7 +29,7 @@ public:
   /** Pin `card`: the verifier starts from it, the node it talks to is its first. */
   pp::Roe<void> pinCard(const pp::ledger::NetworkCard &card) override;
   /** The verifier for the pinned card; none until one is pinned. Use it inside Online::withChain only. */
-  std::shared_ptr<net::Verifier> verifier() const { return verifier_; }
+  std::shared_ptr<net::Verifier> verifier() const { return online_.verifier(); }
   /** The account the person chose to send from or evacuate (Accounts). */
   std::optional<uint64_t> selected;
 
@@ -36,7 +37,6 @@ private:
   Online &online_;
   ui_host::Session &session_;
   wallet::WalletBook book_;
-  std::shared_ptr<net::Verifier> verifier_;
 };
 
 class AccountsScreen : public ui_host::Screen {
