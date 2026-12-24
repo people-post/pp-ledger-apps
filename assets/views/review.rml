@@ -41,13 +41,13 @@
         </div>
         <p class="notice" data-if="complete">Enough signatures: it can be submitted.</p>
         <div class="actions">
-          <button id="sign" class="primary big" data-for="key : signable" data-if="!expired" data-event-click="review_sign(it_index)">Sign with {{key.label}}…</button>
+          <button id="sign" class="primary big" data-for="key : signable" data-if="!expired" data-event-click="review_sign(it_index)">Sign with {{key.label}} and save a copy…</button>
           <button id="submit" class="primary big" data-if="can_submit &amp;&amp; !submitted" data-event-click="review_submit()" data-attrif-disabled="submitting">Submit to the chain</button>
           <button id="add-copies" class="big" data-event-click="review_add_copies()">Add signed copies…</button>
           <button id="save-merged" class="primary big" data-if="unsaved" data-event-click="review_save()">Save the merged operation…</button>
           <span class="grow"></span>
-          <span class="link" data-event-click="review_open()">Open another…</span>
-          <span class="link" data-event-click="review_close()">Close</span>
+          <button class="link" data-event-click="review_open()">Open another…</button>
+          <button class="link" data-event-click="review_close()">Close</button>
         </div>
         <p class="sub" data-if="can_submit &amp;&amp; submit_status != '' &amp;&amp; !submitted">{{submit_status}}</p>
         <p id="submit-done" class="done-text" data-if="can_submit &amp;&amp; submitted">{{submit_status}}</p>

@@ -33,14 +33,14 @@
             <p class="name">{{r.label}}</p>
             <p class="sub">account {{r.account}}<span data-if="r.domain != ''" data-attr-id="'account-domain-' + it_index"> · <strong>{{r.domain}}</strong></span></p>
           </div>
-          <span class="badge checked" data-if="r.proven" data-attr-id="'account-proven-' + it_index">proven</span>
+          <span class="badge checked" data-if="r.proven &amp;&amp; !r.absent" data-attr-id="'account-proven-' + it_index">proven</span>
           <span class="amount">{{r.balance}}</span>
           <span class="chev">&#x203A;</span>
         </label>
         <div class="warning" data-if="r.absent" data-attr-id="'account-absent-' + it_index">No account has this number
           yet. If someone is opening it for you, read again once they say it is open; if it stays absent, check the
           number with them.</div>
-        <div class="muted" data-if="r.not_mine" data-attr-id="'account-not-mine-' + it_index">Someone else's: it
+        <div class="note" data-if="r.not_mine" data-attr-id="'account-not-mine-' + it_index">Someone else's: it
           belongs to other keys, and this wallet holds none of them. You can watch it, not send from it. If it was
           opened for you, check the number, and that the card you gave was this wallet's key.</div>
         <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + it_index">{{r.alert}}</div>

@@ -208,6 +208,11 @@ button.full { display: block; width: 100%; box-sizing: border-box; }
 /* An action that is not the page's main one: reads as a link. */
 .link { color: #2563eb; cursor: pointer; font-size: 15dp; }
 .link:hover { color: #1d4ed8; }
+/* A button that reads as a link keeps a button's keyboard focus. */
+button.link, button.link:hover { background-color: transparent; padding: 0; color: #2563eb; }
+button.link:hover { color: #1d4ed8; }
+/* A quiet note under a row, inset as the warnings beside it are. */
+.note { color: #6b7280; padding: 8dp 12dp; margin: 8dp 0; }
 
 /* Badges: a short state beside a title. checked = authentic or signed (never "final"); attention = waiting or
    needs a look; plain = a neutral fact; alarm = something is wrong. */
