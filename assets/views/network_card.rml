@@ -1,0 +1,82 @@
+<rml>
+<head>
+  <title>Network</title>
+  <link type="text/template" href="frame.rml"/>
+</head>
+<!-- The Network page of every app that reads a network card. Until a card is pinned the app makes nothing, so the
+     page says so; once pinned, it leads with the network and its block 0, then its nodes. -->
+<body template="frame">
+  <div class="page" data-model="wnet">
+    <div data-if="pinned">
+      <div class="card summary">
+        <div class="row">
+          <div class="grow">
+            <p class="eyebrow">Network</p>
+            <p class="title">{{network}}</p>
+          </div>
+          <button id="wnet-copy" class="small" data-event-click="wnet_copy()">Copy id</button>
+        </div>
+        <p class="sub">Block 0's hash: everything shown and made here is checked back to it.</p>
+        <p id="wnet-hash" class="mono">{{genesis}}</p>
+      </div>
+      <div class="card">
+        <h2>Its nodes</h2>
+        <div class="item" data-for="n : nodes">
+          <span class="grow">
+            <span class="mono">{{n.address}}</span><br/>
+            <span data-attr-class="'node-state tone-' + n.tone">{{n.state}}</span>
+          </span>
+          <span class="badge plain" data-if="n.current">asked</span>
+          <button class="small" data-if="!n.current" data-attr-id="'wnet-use-' + it_index" data-event-click="wnet_use(n.address)">Ask this one</button>
+        </div>
+        <div class="actions">
+          <button id="wnet-check" class="primary big" data-event-click="wnet_check()" data-attrif-disabled="busy">Check the nodes</button>
+          <span class="grow"></span>
+          <button id="wnet-import" class="link" data-event-click="wnet_import()" data-attrif-disabled="busy">Pin another card…</button>
+        </div>
+        <p class="notice" data-if="notice != ''">{{notice}}</p>
+        <p class="error" data-if="error != ''">{{error}}</p>
+        <div class="fold-group" data-if="adds_nodes">
+          <input type="checkbox" id="fold-wnet-add" class="fold-toggle"/>
+          <label for="fold-wnet-add" id="wnet-add-open" class="fold"><span class="grow">Add a node that is not on the card</span><span class="chev">&#x203A;</span></label>
+          <div class="fold-body">
+            <p class="muted">Its operator gives you its address, which starts with /ip4/ or /dns4/ and ends with /p2p/
+              and a long id. Its answers are checked against this card's block 0, as the card's nodes are.</p>
+            <label>Node address</label>
+            <input id="wnet-address" class="field" type="text" data-value="typed_address" data-attrif-disabled="busy"/>
+            <button id="wnet-add-node" data-event-click="wnet_add_node()" data-attrif-disabled="busy">Add and check it</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div data-if="!pinned">
+      <div class="card summary">
+        <p class="title">Pin your network</p>
+        <p class="warning">No card is pinned, so nothing is made here: a node's answers cannot be checked yet.</p>
+        <p class="sub">Its operators publish a network card: its id, block 0's hash and a few nodes. Check the hash
+          against a second source you trust (their site, someone you know): a wrong hash means another chain.</p>
+        <div class="actions">
+          <button id="wnet-import-first" class="primary big" data-event-click="wnet_import()">Import a network card…</button>
+        </div>
+        <p class="notice" data-if="notice != ''">{{notice}}</p>
+        <p class="error" data-if="error != ''">{{error}}</p>
+      </div>
+      <div class="card">
+        <div class="fold-group">
+          <input type="checkbox" id="fold-wnet-type" class="fold-toggle"/>
+          <label for="fold-wnet-type" id="wnet-type-open" class="fold"><span class="grow">No card? Type it</span><span class="chev">&#x203A;</span></label>
+          <div class="fold-body">
+            <label>Network id</label>
+            <input id="wnet-network" class="field" type="text" data-value="typed_network"/>
+            <label>Block 0's hash (64 hex digits)</label>
+            <input id="wnet-genesis" class="field" type="text" data-value="typed_genesis"/>
+            <label>Node addresses (separated by commas)</label>
+            <input id="wnet-nodes" class="field" type="text" data-value="typed_nodes"/>
+            <button id="wnet-pin" data-event-click="wnet_pin()">Pin it</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</rml>

@@ -56,6 +56,8 @@ private:
   void use(const std::string &address) override;
   /** Copy the pinned card's network id, exactly. */
   void copyId() override;
+  /** The wallet offers no node besides its card's (NetworkView::addsNodes stays false): never asked. */
+  void addNode() override {}
 
   void pin(const pp::ledger::NetworkCard &card, const std::string &how);
   void say(const std::string &error, const std::string &notice = "");
