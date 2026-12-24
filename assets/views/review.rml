@@ -20,7 +20,7 @@
       <div class="card summary">
         <div class="row">
           <div class="grow">
-            <p class="eyebrow">{{title}} · {{file}}</p>
+            <p class="eyebrow">{{file}}</p>
             <p class="title" data-if="headline != ''">{{headline}}</p>
             <p class="title" data-if="headline == ''">{{title}}</p>
             <p class="sub">{{deadline}}</p>
