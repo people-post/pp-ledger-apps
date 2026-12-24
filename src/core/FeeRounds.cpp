@@ -73,6 +73,9 @@ std::shared_ptr<Object> reportObject(const Report &r) {
     relays.emplace_back(std::move(e));
   }
   o->set("relays", Object::array(std::move(relays)));
+  if (!r.minersSource.empty()) { // absent from rounds made before it was kept: their digest stays theirs
+    o->set("minersSource", r.minersSource);
+  }
   o->set("relaySource", r.relaySource);
   o->set("relaysEnteredBy", r.relaysEnteredBy);
   return o;
@@ -203,6 +206,7 @@ std::optional<Report> readReport(const Object *o) {
       r.relays.push_back({*relay, static_cast<uint32_t>(uptime)});
     }
   }
+  r.minersSource = o->getString("minersSource").value_or("");
   r.relaySource = o->getString("relaySource").value_or("");
   r.relaysEnteredBy = o->getString("relaysEnteredBy").value_or("");
   return ok ? std::optional<Report>(r) : std::nullopt;

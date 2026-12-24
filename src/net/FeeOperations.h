@@ -4,6 +4,7 @@
 // and the round's payouts made into one operation from the fee account.
 
 #include "net/AdminOperations.h"
+#include "net/WalletChain.h"
 #include "core/FeeRounds.h"
 
 #include <cstdint>
@@ -20,9 +21,11 @@ pp::Roe<uint64_t> blockAt(ChainLink &link, const ChainInfo &chain, int64_t unixT
 /**
  * The report of blocks [from, to) from the chain: PRODUCER_STATS page by page (`progress` gets the
  * blocks read so far and the period's length), each producer's registration now, the fee account's
- * balance now. Relays are the holders' to add (FD004).
+ * balance now. Relays are the holders' to add (FD004). The registrations and the balance are proven
+ * (`verifier`); the blocks, fees and misses per miner are the node's word, and the report says so
+ * (Report::minersSource).
  */
-pp::Roe<fees::Report> readPeriod(ChainLink &link, uint64_t from, uint64_t to,
+pp::Roe<fees::Report> readPeriod(ChainLink &link, Verifier &verifier, uint64_t from, uint64_t to,
                                  const std::function<void(uint64_t, uint64_t)> &progress);
 
 /** The least fee of a payout carrying `meta`, under the config in force. */

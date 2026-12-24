@@ -14,7 +14,9 @@ Install the `pp-ledger-system` set ([Getting started](getting-started.md)); your
    (`2026-10-31`, or `2026-10-31 18:00`, in UTC), or leave it empty for now — and *Read the chain*.
    You see the blocks, the fees in them, and each miner: blocks produced, fees in its blocks,
    **misses** (slots it was chosen for while it owed a block, and skipped — an idle chain's empty
-   slots are not misses), and whether it is still a registered miner.
+   slots are not misses), and whether it is still a registered miner. Whether each miner is
+   registered, and the fee account's balance, are checked back to the network card; the blocks, fees
+   and misses per miner are the node's word, and the round file says so, for reviewers to weigh.
 3. **Relays.** Relays sign nothing on the chain, so the round takes their work from you: list each
    relay, its peer id and the account it is paid to (kept for later rounds), then enter this round's
    **uptime** for each — typed, or *Import uptime (CSV)…* from a file of `relay,uptime` lines (the

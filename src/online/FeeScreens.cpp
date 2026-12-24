@@ -297,7 +297,7 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
           }
           to = at.value();
         }
-        auto read = net::readPeriod(link, start, to, [this](uint64_t done, uint64_t total) {
+        auto read = net::readPeriod(link, *verifier, start, to, [this](uint64_t done, uint64_t total) {
           app_->post([this, done, total] {
             notice_ = "Reading the chain: " + formatAmount(done) + " of " + formatAmount(total) + " blocks…";
             refresh();
@@ -859,6 +859,8 @@ void compareWithRounds(Online &online, FeeDesk &desk, const op::Operation &opera
     marked = marked && tx.meta == transfers.front().meta && tx.tokenId == 0;
   }
   lines.emplace_back("Period", "blocks " + blocksText(round->report.period));
+  lines.emplace_back("Miners' blocks, fees and misses",
+                     round->report.minersSource.empty() ? "the node's word, not checked" : round->report.minersSource);
   lines.emplace_back("Rules", "\"" + round->rules.name + "\" (" + fees::rulesHash(round->rules).substr(0, 16) + ")");
   lines.emplace_back("Against its round file", paid == expected && marked
                                                    ? "the same payouts, account by account"

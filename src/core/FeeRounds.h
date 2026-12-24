@@ -62,6 +62,8 @@ struct Report {
   uint64_t blocks{0};
   uint64_t fees{0};
   std::vector<MinerLine> miners;
+  /** Where the miners' blocks, fees and misses come from: a node's word, not checked (the node named). */
+  std::string minersSource;
   /** The fee account's native balance when the report was read: what there is to hand on. */
   uint64_t feeBalance{0};
   /** From outside the chain (FD004): kept apart, with where they come from and who entered them. */
