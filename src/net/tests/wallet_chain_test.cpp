@@ -199,3 +199,57 @@ TEST(WalletChainTest, NothingIsBuiltFromABalanceUnderAnOldTip) {
       << ahead.error().message;
   EXPECT_NE(ahead.error().message.find("Set the clock"), std::string::npos);
 }
+
+// Only tipAndBlocks says a tip is fresh: one nobody checked is not, and one that was not fresh when read asks for a
+// new read once it would be (the clock set since), not for another node.
+TEST(WalletChainTest, OnlyACheckedTipIsFresh) {
+  const int64_t now = 1'800'000'000;
+  EXPECT_FALSE(VerifiedTip{}.fresh);
+  EXPECT_FALSE(requireFresh(VerifiedTip{}, now));
+
+  VerifiedTip tip;
+  tip.freshForSeconds = 240;
+  tip.timestamp = now - 60;
+  auto again = requireFresh(tip, now);
+  ASSERT_FALSE(again);
+  EXPECT_NE(again.error().message.find("read it again"), std::string::npos) << again.error().message;
+  EXPECT_EQ(again.error().message.find("this node is behind"), std::string::npos) << again.error().message;
+  tip.fresh = true;
+  EXPECT_TRUE(requireFresh(tip, now));
+}
+
+// A domain resolved under an old tip names no account to build for, and its absence is not said either; the source
+// account being fresh does not make the domain's answer so.
+TEST(WalletChainTest, ADomainUnderAnOldTipNamesNoAccount) {
+  const int64_t now = 1'800'000'000;
+  VerifiedTip freshTip;
+  freshTip.freshForSeconds = 240;
+  freshTip.timestamp = now - 30;
+  freshTip.fresh = true;
+  VerifiedAccount source = proven({{pp::ledger::AccountIds::ID_GENESIS, 1'000}});
+  source.tip = freshTip;
+  ASSERT_TRUE(requireFresh(source.tip, now));
+
+  VerifiedDomain found;
+  found.domain = "acme";
+  found.accountId = 1'048'626;
+  found.tip = freshTip;
+  auto id = accountOfDomain(found, now);
+  ASSERT_TRUE(id) << id.error().message;
+  EXPECT_EQ(id.value(), 1'048'626u);
+
+  found.tip.timestamp = now - 3'600; // the node answered the domain at an older signed tip
+  found.tip.fresh = false;
+  auto old = accountOfDomain(found, now);
+  ASSERT_FALSE(old);
+  EXPECT_NE(old.error().message.find("this node is behind"), std::string::npos) << old.error().message;
+
+  found.accountId.reset();
+  auto none = accountOfDomain(found, now);
+  ASSERT_FALSE(none);
+  EXPECT_EQ(none.error().message.find("No account has the domain"), std::string::npos) << none.error().message;
+  found.tip = freshTip;
+  auto absent = accountOfDomain(found, now);
+  ASSERT_FALSE(absent);
+  EXPECT_NE(absent.error().message.find("No account has the domain acme"), std::string::npos);
+}

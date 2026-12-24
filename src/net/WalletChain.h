@@ -32,8 +32,9 @@ struct VerifiedTip {
   int64_t timestamp{0};
   /** How old the tip may be on this computer's clock (freshBoundSeconds of the config in force); 0: no bound. */
   int64_t freshForSeconds{0};
-  /** tipFresh when it was checked, on this computer's clock. */
-  bool fresh{true};
+  /** tipFresh when tipAndBlocks checked it, on this computer's clock. Only that check says fresh: a tip nobody
+   * checked is not. */
+  bool fresh{false};
 };
 
 /** Seconds a tip may trail this computer's clock beyond the chain's own heartbeat: room for clock skew. */
@@ -82,6 +83,12 @@ struct VerifiedDomain {
   uint64_t provenAtBlock{0};
   VerifiedTip tip;
 };
+
+/**
+ * The account a proven domain names, read only under a fresh tip (requireFresh): a domain resolved under an old tip
+ * names no account an operation is built for, and its absence is not said either. accountOf's decision.
+ */
+pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now);
 
 /**
  * Blocks a proof's block may stand under the tip the wallet verified: a node applies its state a moment after the

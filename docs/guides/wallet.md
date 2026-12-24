@@ -33,7 +33,8 @@ it while the node catches up (*2 blocks under the tip*), so a node cannot pick a
 older balance. Nor can it keep giving an old tip: the chain makes a block at least every heartbeat (a setting
 of the chain), so a tip older than two heartbeats and two minutes on this computer's clock is shown *OLDER than
 this chain allows*, the node *Behind* (Network), and nothing is made from a balance under it: no send, payment,
-evacuation or account opened. Choose another node, or, if the computer's clock is wrong, set it; a tip ahead of
+evacuation or account opened. The same holds for every other proof an operation rests on: the account it pays,
+the number it takes, a domain typed for an account. Choose another node, or, if the computer's clock is wrong, set it; a tip ahead of
 the clock by more than two minutes says the clock is behind, and is refused the same way. A chain that sets no
 heartbeat is the exception: its tip's age says nothing, and the wallet says so. An account that does not exist
 is *proven absent*. What the wallet cannot prove

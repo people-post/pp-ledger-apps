@@ -41,8 +41,14 @@ bool tipFresh(int64_t timestamp, int64_t now, int64_t boundSeconds) {
 }
 
 pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now) {
-  if (tip.fresh && tipFresh(tip.timestamp, now, tip.freshForSeconds)) {
+  const bool freshNow = tipFresh(tip.timestamp, now, tip.freshForSeconds);
+  if (tip.fresh && freshNow) {
     return {};
+  }
+  if (freshNow) {
+    // Not fresh when it was read (or never checked), and it would be now: the clock was set since, so read again.
+    return pp::Error("This was read when the node's latest block did not look fresh on this computer's clock, and "
+                     "it would now: read it again (Accounts) before anything is made from it");
   }
   if (clockBehind(tip.timestamp, now)) {
     return pp::Error("The node's latest block is " + std::to_string((tip.timestamp - now) / 60) +
@@ -241,10 +247,17 @@ pp::Roe<uint64_t> Verifier::accountOf(ChainLink &link, const std::string &typed)
   if (!found) {
     return found.error();
   }
-  if (!found.value().accountId) {
-    return pp::Error("No account has the domain " + found.value().domain + " (proven)");
+  return accountOfDomain(found.value(), std::time(nullptr));
+}
+
+pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now) {
+  if (auto fresh = requireFresh(found.tip, now); !fresh) {
+    return fresh.error();
   }
-  return *found.value().accountId;
+  if (!found.accountId) {
+    return pp::Error("No account has the domain " + found.domain + " (proven)");
+  }
+  return *found.accountId;
 }
 
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account) {
