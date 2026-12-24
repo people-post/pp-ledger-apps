@@ -31,5 +31,9 @@ different operation is refused.
 ## Submit (role apps)
 
 In the Reserve, Admin, Registrar or Genesis app, a complete operation shows *Submit to the chain*.
-The app sends it, then watches until it is in a block ("In a block: done"). Sending again is
-harmless.
+The app sends it, then watches until it is in a block ("In a block, checked back to block 0: done"). It
+looks for the operation in blocks it checks back to the network card's block 0 itself, from the last one
+before the operation's window opened, so a node cannot say it landed when it did not. If the window ends with
+it in none of them, the app says it did not land; if the chain past the window could not be checked, it says
+that it does not know, so check on another node before making it again. Sending again is harmless. Without a
+network card (a file reviewed only), the app can say only what the node says, and says so.

@@ -26,6 +26,7 @@ pp::Roe<pp::ledger::NetworkCard> readNetworkCard(const std::string &json);
 pp::Roe<std::vector<std::string>> withAddedNode(const pp::ledger::NetworkCard &pinned, std::vector<std::string> added,
                                                 const std::string &address,
                                                 const pp::ledger::NetworkCard &checkedAgainst);
+
 /** Block 0's hash as people compare it: hex, in groups of eight. */
 std::string hashForPeople(const std::string &hash);
 

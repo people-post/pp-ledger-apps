@@ -125,6 +125,35 @@ std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip);
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account);
 
 /**
+ * An operation's records looked for in checked blocks (Verifier::watch, then Verifier::advance). Every block from the
+ * one before the operation's window opened up to `checkedTo` has been read under a signed tip, its records the ones
+ * its header commits; nothing above `checkedTo` counts until it is checked the same way, linked to `checkedHash`.
+ */
+struct InclusionWatch {
+  /** The records not found yet (type and data, as signed). */
+  std::vector<pp::ledger::Ledger::Record> waiting;
+  uint64_t checkedTo{0};
+  std::string checkedHash;
+  /** checkedTo's timestamp: once past the operation's window, a record still waiting did not land. */
+  int64_t checkedTime{0};
+  /** The window's end (Unix seconds; 0: none). */
+  int64_t validUntil{0};
+
+  bool found() const { return waiting.empty(); }
+  /** Checked past the window's end with a record still missing: it did not land. */
+  bool missed() const { return !found() && validUntil != 0 && checkedTime > validUntil; }
+};
+
+/** Blocks one read may check, from a signed tip down to where the watch stands or the window opened. */
+inline constexpr uint64_t kInclusionMaxBlocks = 1024;
+
+/**
+ * Whether the recovery `operation` announces is on the chain `chain` proves (Verifier::chain): pending, or applied
+ * (the admin set its keys). Refused for another kind of operation.
+ */
+pp::Roe<bool> recoveryOnChain(const ChainInfo &chain, const pp::ledger::operation::Operation &operation);
+
+/**
  * The whole account an operation is built from: the proven wallet, and its attachment from the node,
  * believed only if it hashes to the proven attachment hash. Refused under a tip that is not fresh (requireFresh).
  */
@@ -169,6 +198,17 @@ public:
   pp::Roe<bool> exists(ChainLink &link, uint64_t id);
   /** Who signs for account `id`, proven at a fresh tip; refused if it does not exist. */
   pp::Roe<pp::ledger::operation::SignerSet> signers(ChainLink &link, uint64_t id);
+  /**
+   * Start looking for `operation`'s records (before sending it): the blocks from the signed tip down to the last one
+   * before its window opened, checked, and any record already in them found (a resend). Refused for a recovery, which
+   * no account pays (recoveryOnChain), and when its window opened more than kInclusionMaxBlocks blocks back.
+   */
+  pp::Roe<InclusionWatch> watch(ChainLink &link, const pp::ledger::operation::Operation &operation);
+  /**
+   * The blocks from the signed tip down to `watch.checkedTo`, checked and linked to `watch.checkedHash`, looked
+   * through; `watch` moves up to the tip only once they are. Whether every record is found.
+   */
+  pp::Roe<bool> advance(ChainLink &link, InclusionWatch &watch);
 
   const pp::ledger::NetworkCard &card() const { return card_; }
 
@@ -183,6 +223,12 @@ private:
   };
   /** The signed tip checked, and the blocks from it down to `downTo` (the tip's alone by default). */
   pp::Roe<TipCheck> tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo);
+  /** The node's signed tip (none is an error). */
+  pp::Roe<pp::ledger::Client::SignedTip> signedTip(ChainLink &link);
+  /** `blocks` (the tip's first, each the one under the last) checked under `tip`: the trail from block 0, its
+      signature, the headers and their records. */
+  pp::Roe<TipCheck> checkUnder(ChainLink &link, const pp::ledger::Client::SignedTip &tip,
+                               std::vector<pp::ledger::Ledger::ChainNode> blocks);
   /** Account `id` proven, with the check of the tip it was proven under (its blocks and its trail): one read. */
   struct AccountCheck {
     VerifiedAccount account;

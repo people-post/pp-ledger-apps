@@ -95,11 +95,7 @@ pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
   return *genesis_;
 }
 
-pp::Roe<Verifier::TipCheck> Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
-  auto zero = genesis(link);
-  if (!zero) {
-    return zero.error();
-  }
+pp::Roe<pp::ledger::Client::SignedTip> Verifier::signedTip(ChainLink &link) {
   auto signedTip = link.signedTip();
   if (!signedTip) {
     return signedTip.error();
@@ -107,7 +103,19 @@ pp::Roe<Verifier::TipCheck> Verifier::tipAndBlocks(ChainLink &link, std::optiona
   if (!signedTip.value()) {
     return pp::Error("The node holds no tip the beacon signed");
   }
-  const pp::ledger::Client::SignedTip tip = *signedTip.value();
+  return *signedTip.value();
+}
+
+pp::Roe<Verifier::TipCheck> Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
+  auto zero = genesis(link);
+  if (!zero) {
+    return zero.error();
+  }
+  auto signed_ = signedTip(link);
+  if (!signed_) {
+    return signed_.error();
+  }
+  const pp::ledger::Client::SignedTip &tip = signed_.value();
   // The bound is from the tip just verified below, never from a height the node states apart from it.
   const uint64_t bottom = downTo.value_or(tip.height);
   if (auto deep = checkProofDepth(tip.height, bottom); !deep) {
@@ -120,6 +128,18 @@ pp::Roe<Verifier::TipCheck> Verifier::tipAndBlocks(ChainLink &link, std::optiona
       return block.error();
     }
     blocks.push_back(std::move(block.value()));
+  }
+  return checkUnder(link, tip, std::move(blocks));
+}
+
+pp::Roe<Verifier::TipCheck> Verifier::checkUnder(ChainLink &link, const pp::ledger::Client::SignedTip &tip,
+                                                 std::vector<pp::ledger::Ledger::ChainNode> blocks) {
+  auto zero = genesis(link);
+  if (!zero) {
+    return zero.error();
+  }
+  if (blocks.empty() || blocks.front().block.index != tip.height) {
+    return pp::Error("No block read under the tip");
   }
   auto proof = link.authorityProof(tip.height);
   if (!proof) {
@@ -373,6 +393,129 @@ pp::Roe<pp::ledger::operation::SignerSet> Verifier::signers(ChainLink &link, uin
     return pp::Error("Account " + std::to_string(id) + " does not exist (proven)");
   }
   return signersOf(proven.value());
+}
+
+namespace {
+
+/** Drop from `waiting` every record `blocks` hold (type and data). */
+void dropFound(std::vector<pp::ledger::Ledger::Record> &waiting, const std::vector<pp::ledger::Ledger::ChainNode> &blocks) {
+  for (const auto &node : blocks) {
+    std::erase_if(waiting, [&node](const pp::ledger::Ledger::Record &want) {
+      return std::any_of(node.block.records.begin(), node.block.records.end(),
+                         [&want](const pp::ledger::Ledger::Record &r) { return r.type == want.type && r.data == want.data; });
+    });
+  }
+}
+
+} // namespace
+
+pp::Roe<InclusionWatch> Verifier::watch(ChainLink &link, const pp::ledger::operation::Operation &operation) {
+  if (operation.kind == pp::ledger::operation::Kind::Recovery) {
+    return pp::Error("A recovery is found on the chain itself (its pending or applied admin set), not in a payer's "
+                     "blocks");
+  }
+  auto summary = pp::ledger::operation::summarize(operation);
+  if (!summary) {
+    return pp::Error("The operation does not read: " + summary.error().message);
+  }
+  InclusionWatch out;
+  out.waiting.push_back(operation.record);
+  for (const auto &more : operation.moreRecords) {
+    out.waiting.push_back(more); // matched on type and data: its signatures are not compared
+  }
+  out.validUntil = summary.value().validUntil;
+  const int64_t opens = summary.value().validFrom;
+  auto signed_ = signedTip(link);
+  if (!signed_) {
+    return signed_.error();
+  }
+  const pp::ledger::Client::SignedTip &tip = signed_.value();
+  // Down from the tip to the last block made before the window opened: no record can be under it.
+  std::vector<pp::ledger::Ledger::ChainNode> blocks;
+  for (uint64_t id = tip.height + 1; id-- > 0;) {
+    if (blocks.size() >= kInclusionMaxBlocks) {
+      return pp::Error("The operation's window opened more than " + std::to_string(kInclusionMaxBlocks) +
+                       " blocks back: whether it is in a block cannot be checked from here");
+    }
+    auto block = link.block(id);
+    if (!block) {
+      return block.error();
+    }
+    const bool beforeWindow = block.value().block.timestamp < opens;
+    blocks.push_back(std::move(block.value()));
+    if (beforeWindow || opens == 0) {
+      break;
+    }
+  }
+  auto checked = checkUnder(link, tip, std::move(blocks));
+  if (!checked) {
+    return checked.error();
+  }
+  dropFound(out.waiting, checked.value().blocks);
+  out.checkedTo = tip.height;
+  out.checkedHash = checked.value().blocks.front().hash;
+  out.checkedTime = checked.value().blocks.front().block.timestamp;
+  return out;
+}
+
+pp::Roe<bool> Verifier::advance(ChainLink &link, InclusionWatch &watch) {
+  if (watch.found()) {
+    return true;
+  }
+  auto signed_ = signedTip(link);
+  if (!signed_) {
+    return signed_.error();
+  }
+  const pp::ledger::Client::SignedTip &tip = signed_.value();
+  if (tip.height <= watch.checkedTo) {
+    return false; // nothing new under a signature yet
+  }
+  if (tip.height - watch.checkedTo > kInclusionMaxBlocks) {
+    return pp::Error("The chain moved " + std::to_string(tip.height - watch.checkedTo) +
+                     " blocks since the last check: more than one read checks. Whether it is in a block cannot be "
+                     "checked from here");
+  }
+  // Down to the block checked last, included: the new ones must link to it, so no range is skipped.
+  std::vector<pp::ledger::Ledger::ChainNode> blocks;
+  for (uint64_t id = tip.height + 1; id-- > watch.checkedTo;) {
+    auto block = link.block(id);
+    if (!block) {
+      return block.error();
+    }
+    blocks.push_back(std::move(block.value()));
+  }
+  if (blocks.back().hash != watch.checkedHash) {
+    return pp::Error(kAnswerDoesNotCheck, "Block " + std::to_string(watch.checkedTo) +
+                                              " is not the one checked before: the node serves another chain");
+  }
+  auto checked = checkUnder(link, tip, std::move(blocks));
+  if (!checked) {
+    return checked.error();
+  }
+  dropFound(watch.waiting, checked.value().blocks);
+  watch.checkedTo = tip.height;
+  watch.checkedHash = checked.value().blocks.front().hash;
+  watch.checkedTime = checked.value().blocks.front().block.timestamp;
+  return watch.found();
+}
+
+pp::Roe<bool> recoveryOnChain(const ChainInfo &chain, const pp::ledger::operation::Operation &operation) {
+  if (operation.kind != pp::ledger::operation::Kind::Recovery) {
+    return pp::Error("Not a recovery");
+  }
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxRecovery>(operation.record.data);
+  pp::ledger::RecoveryAnnouncement announcement;
+  if (!tx || !announcement.ltsFromString(tx.value().meta)) {
+    return pp::Error("The recovery does not decode");
+  }
+  const auto &pending = chain.meta.authority.pendingRecovery.announcement;
+  const bool isPending = chain.meta.authority.hasPendingRecovery &&
+                         pending.adminPublicKeys == announcement.adminPublicKeys &&
+                         pending.adminMinSignatures == announcement.adminMinSignatures;
+  const auto &admin = chain.meta.genesis.wallet;
+  const bool applied =
+      admin.publicKeys == announcement.adminPublicKeys && admin.minSignatures == announcement.adminMinSignatures;
+  return isPending || applied;
 }
 
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account) {

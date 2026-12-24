@@ -1,7 +1,9 @@
 // The Verifier on pp-ledger's in-process test chain: real signed tips and proofs, and what it refuses.
 #include "net/WalletChain.h"
 
+#include "ledger/common/BinaryPack.hpp"
 #include "ledger/ledger/AccountIds.h"
+#include "ledger/operation/Operation.h"
 #include "ledger/test_chain/TestChain.h"
 
 #include <gtest/gtest.h>
@@ -138,4 +140,112 @@ TEST_F(VerifierTest, StateExistenceAndSignersAreProven) {
   ASSERT_FALSE(noSigners);
   EXPECT_NE(noSigners.error().code, kAnswerDoesNotCheck) << "proven absent, not a wrong answer";
   EXPECT_FALSE(verifier.state(link, nobody));
+}
+
+namespace {
+
+namespace op = pp::ledger::operation;
+
+/** A transfer from the chain's first account to its second, signed, valid for `validFor` seconds from the chain's
+    clock. */
+op::Operation transferOf(const TestChain &chain, uint64_t amount, int64_t validFor = 600) {
+  const auto &from = chain.accounts().at(0);
+  op::Common common;
+  common.networkId = chain.networkId();
+  common.genesisHash = chain.genesisHash();
+  common.signers.account = from.id;
+  common.signers.publicKeys = {from.publicKey};
+  common.window = op::windowFrom(chain.now(), validFor);
+  common.createdAt = chain.now();
+  auto built = op::transfer(common, chain.accounts().at(1).id, amount, 10'000);
+  EXPECT_TRUE(built) << (built ? "" : built.error().message);
+  op::Operation operation = built.value();
+  EXPECT_TRUE(op::sign(operation, from.privateKey));
+  return operation;
+}
+
+} // namespace
+
+TEST_F(VerifierTest, AnOperationIsFoundOnlyInBlocksCheckedAboveWhereTheWatchStood) {
+  Verifier verifier(card());
+  const op::Operation operation = transferOf(*chain, 500);
+  auto watch = verifier.watch(link, operation);
+  ASSERT_TRUE(watch) << watch.error().message;
+  EXPECT_FALSE(watch.value().found());
+  const uint64_t before = watch.value().checkedTo;
+  ASSERT_TRUE(link.submit(operation));
+  auto pooled = verifier.advance(link, watch.value());
+  ASSERT_TRUE(pooled) << pooled.error().message;
+  EXPECT_FALSE(pooled.value()) << "pooled, not in a block";
+  auto sealed = chain->step();
+  ASSERT_TRUE(sealed) << sealed.error().message;
+  auto in = verifier.advance(link, watch.value());
+  ASSERT_TRUE(in) << in.error().message;
+  EXPECT_TRUE(in.value());
+  EXPECT_EQ(watch.value().checkedTo, sealed.value().block.index);
+  EXPECT_GT(watch.value().checkedTo, before);
+}
+
+TEST_F(VerifierTest, AResendAlreadyInABlockIsFoundWhenTheWatchStarts) {
+  Verifier verifier(card());
+  const op::Operation operation = transferOf(*chain, 700);
+  ASSERT_TRUE(link.submit(operation));
+  ASSERT_TRUE(chain->step());
+  auto watch = verifier.watch(link, operation);
+  ASSERT_TRUE(watch) << watch.error().message;
+  EXPECT_TRUE(watch.value().found()) << "its block is above the last one before its window opened";
+}
+
+TEST_F(VerifierTest, NotFoundInBlocksPastItsWindowItDidNotLand) {
+  Verifier verifier(card());
+  const op::Operation never = transferOf(*chain, 900, 120); // made, never sent
+  auto watch = verifier.watch(link, never);
+  ASSERT_TRUE(watch) << watch.error().message;
+  ASSERT_TRUE(chain->advance(600));
+  ASSERT_TRUE(link.submit(transferOf(*chain, 1)));
+  ASSERT_TRUE(chain->step()); // a block after its window closed
+  auto in = verifier.advance(link, watch.value());
+  ASSERT_TRUE(in) << in.error().message;
+  EXPECT_FALSE(in.value());
+  EXPECT_TRUE(watch.value().missed());
+}
+
+TEST_F(VerifierTest, NewBlocksMustLinkToTheOneCheckedLast) {
+  Verifier verifier(card());
+  const op::Operation operation = transferOf(*chain, 300);
+  auto watch = verifier.watch(link, operation);
+  ASSERT_TRUE(watch) << watch.error().message;
+  watch.value().checkedHash[0] = static_cast<char>(watch.value().checkedHash[0] ^ 1); // as if another chain's
+  ASSERT_TRUE(link.submit(operation));
+  ASSERT_TRUE(chain->step());
+  auto in = verifier.advance(link, watch.value());
+  ASSERT_FALSE(in);
+  EXPECT_EQ(in.error().code, kAnswerDoesNotCheck) << in.error().message;
+  EXPECT_FALSE(watch.value().found()) << "nothing taken from blocks that do not link";
+}
+
+TEST(RecoveryOnChain, PendingOrAppliedIsOnChainAndAnotherSetIsNot) {
+  pp::ledger::RecoveryAnnouncement announced;
+  announced.networkId = "pp-test";
+  announced.adminPublicKeys = {"key-a", "key-b"};
+  announced.adminMinSignatures = 2;
+  pp::ledger::Ledger::TxRecovery tx;
+  tx.meta = announced.ltsToString();
+  pp::ledger::operation::Operation operation;
+  operation.kind = pp::ledger::operation::Kind::Recovery;
+  operation.record.data = pp::ledger::utl::binaryPack(tx);
+
+  ChainInfo chain;
+  EXPECT_FALSE(recoveryOnChain(chain, operation).value());
+  chain.meta.authority.hasPendingRecovery = true;
+  chain.meta.authority.pendingRecovery.announcement = announced;
+  EXPECT_TRUE(recoveryOnChain(chain, operation).value()) << "pending";
+  chain.meta.authority.hasPendingRecovery = false;
+  chain.meta.genesis.wallet.publicKeys = announced.adminPublicKeys;
+  chain.meta.genesis.wallet.minSignatures = 2;
+  EXPECT_TRUE(recoveryOnChain(chain, operation).value()) << "applied";
+  chain.meta.genesis.wallet.minSignatures = 1;
+  EXPECT_FALSE(recoveryOnChain(chain, operation).value()) << "another threshold is another set";
+  operation.kind = pp::ledger::operation::Kind::Other;
+  EXPECT_FALSE(recoveryOnChain(chain, operation));
 }
