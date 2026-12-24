@@ -146,9 +146,9 @@ namespace {
 
 namespace op = pp::ledger::operation;
 
-/** A transfer from the chain's first account to its second, signed, valid for `validFor` seconds from the chain's
+/** Common fields for an operation the chain's first account signs, valid for `validFor` seconds from the chain's
     clock. */
-op::Operation transferOf(const TestChain &chain, uint64_t amount, int64_t validFor = 600) {
+op::Common commonOf(const TestChain &chain, int64_t validFor) {
   const auto &from = chain.accounts().at(0);
   op::Common common;
   common.networkId = chain.networkId();
@@ -157,11 +157,41 @@ op::Operation transferOf(const TestChain &chain, uint64_t amount, int64_t validF
   common.signers.publicKeys = {from.publicKey};
   common.window = op::windowFrom(chain.now(), validFor);
   common.createdAt = chain.now();
-  auto built = op::transfer(common, chain.accounts().at(1).id, amount, 10'000);
+  return common;
+}
+
+op::Operation signedBy(const TestChain &chain, pp::Roe<op::Operation> built) {
   EXPECT_TRUE(built) << (built ? "" : built.error().message);
   op::Operation operation = built.value();
-  EXPECT_TRUE(op::sign(operation, from.privateKey));
+  EXPECT_TRUE(op::sign(operation, chain.accounts().at(0).privateKey));
   return operation;
+}
+
+/** A transfer from the chain's first account to its second, signed. */
+op::Operation transferOf(const TestChain &chain, uint64_t amount, int64_t validFor = 600) {
+  return signedBy(chain, op::transfer(commonOf(chain, validFor), chain.accounts().at(1).id, amount, 10'000));
+}
+
+/** A block sealed with one small transfer in it (no empty block is made before a heartbeat is due). */
+pp::ledger::Ledger::ChainNode sealOne(TestChain &chain, ChainLink &link, uint64_t amount) {
+  EXPECT_TRUE(link.submit(transferOf(chain, amount)));
+  auto sealed = chain.step();
+  EXPECT_TRUE(sealed) << (sealed ? "" : sealed.error().message);
+  return sealed.value();
+}
+
+/** Deepen `watch` page by page until it is below every window; the pages read. */
+size_t walkDown(Verifier &verifier, ChainLink &link, InclusionWatch &watch, uint64_t pageBlocks) {
+  size_t pages = 0;
+  while (!watch.bottomReached()) {
+    auto down = verifier.deepen(link, watch, pageBlocks);
+    EXPECT_TRUE(down) << (down ? "" : down.error().message);
+    if (!down) {
+      break;
+    }
+    ++pages;
+  }
+  return pages;
 }
 
 } // namespace
@@ -169,11 +199,12 @@ op::Operation transferOf(const TestChain &chain, uint64_t amount, int64_t validF
 TEST_F(VerifierTest, AnOperationIsFoundOnlyInBlocksCheckedAboveWhereTheWatchStood) {
   Verifier verifier(card());
   const op::Operation operation = transferOf(*chain, 500);
+  ASSERT_TRUE(link.submit(operation)); // sent first; the watch starts after
   auto watch = verifier.watch(link, operation);
   ASSERT_TRUE(watch) << watch.error().message;
+  walkDown(verifier, link, watch.value(), kInclusionPageBlocks);
   EXPECT_FALSE(watch.value().found());
   const uint64_t before = watch.value().checkedTo;
-  ASSERT_TRUE(link.submit(operation));
   auto pooled = verifier.advance(link, watch.value());
   ASSERT_TRUE(pooled) << pooled.error().message;
   EXPECT_FALSE(pooled.value()) << "pooled, not in a block";
@@ -184,44 +215,176 @@ TEST_F(VerifierTest, AnOperationIsFoundOnlyInBlocksCheckedAboveWhereTheWatchStoo
   EXPECT_TRUE(in.value());
   EXPECT_EQ(watch.value().checkedTo, sealed.value().block.index);
   EXPECT_GT(watch.value().checkedTo, before);
+  EXPECT_EQ(watch.value().items.at(0).block, sealed.value().block.index);
 }
 
-TEST_F(VerifierTest, AResendAlreadyInABlockIsFoundWhenTheWatchStarts) {
+TEST_F(VerifierTest, TheWalkDownGoesPageByPageToTheBlockBeforeTheWindowOpened) {
   Verifier verifier(card());
+  sealOne(*chain, link, 1);
+  const auto lastBefore = sealOne(*chain, link, 2);
+  ASSERT_TRUE(chain->advance(120));
+  const op::Operation never = transferOf(*chain, 600); // opens 60 s back: after lastBefore
   const op::Operation operation = transferOf(*chain, 700);
   ASSERT_TRUE(link.submit(operation));
-  ASSERT_TRUE(chain->step());
-  auto watch = verifier.watch(link, operation);
+  auto sealed = chain->step();
+  ASSERT_TRUE(sealed) << sealed.error().message;
+  for (uint64_t i = 3; i <= 6; ++i) {
+    sealOne(*chain, link, i); // blocks above it: the walk reads down through them
+  }
+
+  auto resend = verifier.watch(link, operation);
+  ASSERT_TRUE(resend) << resend.error().message;
+  EXPECT_FALSE(resend.value().found()) << "the tip's block alone is read first";
+  EXPECT_EQ(walkDown(verifier, link, resend.value(), 2), 2u) << "4 blocks above it, 2 a page";
+  EXPECT_TRUE(resend.value().found()) << "a resend already in a block";
+  EXPECT_EQ(resend.value().items.at(0).block, sealed.value().block.index);
+
+  auto watch = verifier.watch(link, never);
   ASSERT_TRUE(watch) << watch.error().message;
-  EXPECT_TRUE(watch.value().found()) << "its block is above the last one before its window opened";
+  walkDown(verifier, link, watch.value(), 2);
+  EXPECT_EQ(watch.value().bottom, lastBefore.block.index) << "down to the last block before it opened, not block 0";
+  EXPECT_LT(watch.value().bottomSlot, watch.value().items.at(0).slotFrom);
+  EXPECT_FALSE(watch.value().found());
 }
 
-TEST_F(VerifierTest, NotFoundInBlocksPastItsWindowItDidNotLand) {
+TEST_F(VerifierTest, APageThatDoesNotLinkToTheOneAboveIsRefused) {
+  Verifier verifier(card());
+  for (uint64_t i = 1; i <= 3; ++i) {
+    sealOne(*chain, link, i);
+  }
+  const op::Operation operation = transferOf(*chain, 800);
+  auto watch = verifier.watch(link, operation);
+  ASSERT_TRUE(watch) << watch.error().message;
+  ASSERT_GT(watch.value().bottom, 0u);
+  watch.value().bottomPrevHash[0] = static_cast<char>(watch.value().bottomPrevHash[0] ^ 1); // as if another chain's
+  auto down = verifier.deepen(link, watch.value(), 1);
+  ASSERT_FALSE(down);
+  EXPECT_EQ(down.error().code, kAnswerDoesNotCheck) << down.error().message;
+}
+
+TEST_F(VerifierTest, NotFoundFromBeforeItsWindowToPastItsEndItDidNotLand) {
   Verifier verifier(card());
   const op::Operation never = transferOf(*chain, 900, 120); // made, never sent
   auto watch = verifier.watch(link, never);
   ASSERT_TRUE(watch) << watch.error().message;
+  walkDown(verifier, link, watch.value(), kInclusionPageBlocks);
+  EXPECT_FALSE(watch.value().complete()) << "its window is still open";
   ASSERT_TRUE(chain->advance(600));
-  ASSERT_TRUE(link.submit(transferOf(*chain, 1)));
-  ASSERT_TRUE(chain->step()); // a block after its window closed
+  sealOne(*chain, link, 1); // a block after its window closed
   auto in = verifier.advance(link, watch.value());
   ASSERT_TRUE(in) << in.error().message;
   EXPECT_FALSE(in.value());
-  EXPECT_TRUE(watch.value().missed());
+  EXPECT_TRUE(watch.value().complete());
+  EXPECT_TRUE(watch.value().missed(watch.value().items.at(0)));
 }
 
-TEST_F(VerifierTest, NewBlocksMustLinkToTheOneCheckedLast) {
+TEST_F(VerifierTest, ABatchPartlyInABlockSaysWhichLanded) {
+  Verifier verifier(card());
+  const op::Operation batch =
+      signedBy(*chain, op::transfers(commonOf(*chain, 120),
+                                     {{chain->accounts().at(1).id, 11, 0}, {chain->accounts().at(1).id, 22, 0}}, 10'000));
+  ASSERT_EQ(batch.moreRecords.size(), 1u);
+  op::Operation firstOnly = batch;
+  firstOnly.moreRecords.clear(); // only its first transfer reaches the chain
+  ASSERT_TRUE(link.submit(firstOnly));
+  auto sealed = chain->step();
+  ASSERT_TRUE(sealed) << sealed.error().message;
+  auto watch = verifier.watch(link, batch);
+  ASSERT_TRUE(watch) << watch.error().message;
+  walkDown(verifier, link, watch.value(), kInclusionPageBlocks);
+  ASSERT_TRUE(chain->advance(600));
+  sealOne(*chain, link, 1);
+  ASSERT_TRUE(verifier.advance(link, watch.value()));
+  ASSERT_EQ(watch.value().items.size(), 2u);
+  EXPECT_EQ(watch.value().landed(), 1u);
+  EXPECT_EQ(watch.value().items.at(0).block, sealed.value().block.index);
+  EXPECT_TRUE(watch.value().missed(watch.value().items.at(1)));
+  EXPECT_TRUE(watch.value().complete());
+  EXPECT_EQ(recordWhat(watch.value().items.at(1).record),
+            "22 to account " + std::to_string(chain->accounts().at(1).id));
+}
+
+TEST_F(VerifierTest, WhenTheChainUnderTheTipIsNotTheOneCheckedTheWatchStartsAgain) {
   Verifier verifier(card());
   const op::Operation operation = transferOf(*chain, 300);
   auto watch = verifier.watch(link, operation);
   ASSERT_TRUE(watch) << watch.error().message;
+  walkDown(verifier, link, watch.value(), kInclusionPageBlocks);
   watch.value().checkedHash[0] = static_cast<char>(watch.value().checkedHash[0] ^ 1); // as if another chain's
   ASSERT_TRUE(link.submit(operation));
-  ASSERT_TRUE(chain->step());
+  auto sealed = chain->step();
+  ASSERT_TRUE(sealed) << sealed.error().message;
   auto in = verifier.advance(link, watch.value());
-  ASSERT_FALSE(in);
-  EXPECT_EQ(in.error().code, kAnswerDoesNotCheck) << in.error().message;
-  EXPECT_FALSE(watch.value().found()) << "nothing taken from blocks that do not link";
+  ASSERT_TRUE(in) << in.error().message;
+  EXPECT_EQ(watch.value().checkedTo, sealed.value().block.index) << "from the tip again";
+  EXPECT_EQ(watch.value().bottom, sealed.value().block.index) << "to be walked down again";
+  EXPECT_TRUE(in.value()) << "found in the tip's block, read afresh";
+}
+
+TEST_F(VerifierTest, TheChainReadCarriesItsTipsSlot) {
+  Verifier verifier(card());
+  sealOne(*chain, link, 1);
+  auto read = verifier.chain(link);
+  ASSERT_TRUE(read) << read.error().message;
+  auto tip = link.block(read.value().nextBlockId - 1);
+  ASSERT_TRUE(tip) << tip.error().message;
+  EXPECT_GT(read.value().tipSlot, 0u);
+  EXPECT_EQ(read.value().tipSlot, tip.value().block.slot);
+}
+
+TEST(SlotAt, IsTheChainsOwnFormula) {
+  pp::ledger::BlockChainConfig config;
+  config.genesisTime = 1'000'000;
+  config.slotDuration = 7;
+  config.slotsPerEpoch = 100;
+  EXPECT_EQ(slotAt(config, 999'999).value(), 0u) << "before genesis: slot 0";
+  EXPECT_EQ(slotAt(config, 1'000'000).value(), 0u);
+  EXPECT_EQ(slotAt(config, 1'000'006).value(), 0u);
+  EXPECT_EQ(slotAt(config, 1'000'007).value(), 1u) << "a slot starts at its first second";
+  EXPECT_EQ(slotAt(config, 1'000'000 + 7 * 41 - 1).value(), 40u);
+  EXPECT_EQ(slotAt(config, 1'000'000 + 7 * 41).value(), 41u);
+  config.slotDuration = 0;
+  EXPECT_FALSE(slotAt(config, 1'000'000)) << "no slot timing";
+}
+
+TEST(InclusionWatchEdges, TheWindowsFirstAndLastSlotsCountAsInIt) {
+  InclusionWatch watch;
+  InclusionWatch::Item item;
+  item.slotFrom = 10;
+  item.slotUntil = 20;
+  watch.items = {item};
+  watch.bottom = 5;
+  watch.checkedSlot = 21;
+  watch.bottomSlot = 10;
+  EXPECT_FALSE(watch.belowWindow(10)) << "a block in slotMin may hold it";
+  EXPECT_FALSE(watch.bottomReached());
+  EXPECT_FALSE(watch.missed(watch.items[0]));
+  watch.bottomSlot = 9;
+  EXPECT_TRUE(watch.bottomReached()) << "slotMin - 1 is before the window";
+  EXPECT_TRUE(watch.missed(watch.items[0]));
+  watch.checkedSlot = 20;
+  EXPECT_FALSE(watch.missed(watch.items[0])) << "a block in slotMax may still hold it";
+  EXPECT_FALSE(watch.complete());
+  watch.checkedSlot = 21;
+  EXPECT_TRUE(watch.complete()) << "slotMax + 1 is past the window";
+  watch.bottomSlot = 15;
+  watch.bottom = 0;
+  EXPECT_TRUE(watch.bottomReached()) << "block 0: nothing under it";
+  watch.items[0].block = 7;
+  EXPECT_FALSE(watch.missed(watch.items[0]));
+  EXPECT_TRUE(watch.found());
+}
+
+TEST(RecordWindow, IsTheWindowTheRecordSigns) {
+  pp::ledger::Ledger::TxDefault tx;
+  tx.validationTsMin = 100;
+  tx.validationTsMax = 200;
+  pp::ledger::Ledger::Record record;
+  record.type = pp::ledger::Ledger::T_DEFAULT;
+  record.data = pp::ledger::utl::binaryPack(tx);
+  auto window = recordWindow(record);
+  ASSERT_TRUE(window) << window.error().message;
+  EXPECT_EQ(window.value(), (std::pair<int64_t, int64_t>{100, 200}));
 }
 
 TEST(RecoveryOnChain, PendingOrAppliedIsOnChainAndAnotherSetIsNot) {

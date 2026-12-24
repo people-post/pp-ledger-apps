@@ -348,6 +348,24 @@ bool UiApp::stepScript() {
         scriptFailed_ = true;
         return false;
       }
+    } else if (verb == "expect-text-not") { // `#id words`: fails the run when that element shows the words
+      const size_t space = rest.find(' ');
+      std::string id = rest.substr(0, space);
+      const std::string words = space == std::string::npos ? std::string() : rest.substr(space + 1);
+      if (!id.empty() && id.front() == '#') {
+        id.erase(0, 1);
+      }
+      if (words.empty()) {
+        SDL_Log("script: expect-text-not names no words");
+        scriptFailed_ = true;
+        return false;
+      }
+      ui::Element *element = shown_ && shown_->document() ? shown_->document()->GetElementById(id) : nullptr;
+      if (element && element->IsVisible(true) && element->GetInnerRML().find(words) != ui::String::npos) {
+        SDL_Log("script: did not expect \"%s\" in %s", words.c_str(), id.c_str());
+        scriptFailed_ = true;
+        return false;
+      }
     } else if (verb == "clipboard") { // the clipboard holds exactly the rest of the line
       ui::String held;
       if (ui::SystemInterface *system = ui::GetSystemInterface()) {

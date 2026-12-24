@@ -19,6 +19,7 @@ idle
 wait 3
 click #wnet-copy
 clipboard @NETWORK@
+expect-text-not #nav-status No network card
 shot @OUT@/wallet-1-network.png
 click #nav-accounts
 idle
@@ -77,6 +78,7 @@ idle
 wait 5
 idle
 wait 5
+expect-text-not #nav-status No network card
 shot @OUT@/wallet-4-sent.png
 click #pay-request
 type @PAYREQ@

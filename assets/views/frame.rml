@@ -19,7 +19,7 @@
       </div>
     </span>
     <span class="bar-end">
-      <span class="status" data-if="status != ''">{{status}}</span>
+      <span id="nav-status" class="status" data-if="status != ''">{{status}}</span>
       <span id="nav-lock" class="tab" data-event-click="nav_lock()">Lock</span>
     </span>
   </div>

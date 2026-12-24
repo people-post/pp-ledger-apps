@@ -53,7 +53,10 @@ public:
    */
   void withChain(std::function<std::string(net::ChainLink &)> work, std::function<void(const std::string &)> done);
 
-  /** Session::submit: send, then look for it in a block every few seconds until its window ends. */
+  /**
+   * Session::submit: send, then look for it in blocks checked back to the card's block 0 (Verifier::watch, deepen,
+   * advance) until every record is found or its window is past; a batch's last line says which landed.
+   */
   void submit(const pp::ledger::operation::Operation &operation,
               std::function<void(const ui_host::Session::SubmitProgress &)> report);
 

@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <thread>
 
@@ -217,6 +219,68 @@ void Online::withChain(std::function<std::string(net::ChainLink &)> work,
       [error, done = std::move(done)] { done(*error); });
 }
 
+namespace {
+
+/** Seconds past the latest window's end a submit keeps checking while the chain past it is not checked yet. */
+constexpr int64_t kSubmitPatienceSeconds = 1800;
+
+/** Waits ~`seconds`, leaving promptly once `running` says the app is closing. */
+void pause(const std::function<bool()> &running, int seconds) {
+  for (int i = 0; i < seconds * 10 && running(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+}
+
+/** The latest end of `operation`'s windows (Unix seconds); none: an hour from `now`. */
+int64_t latestEnd(const op::Operation &operation, int64_t now) {
+  int64_t until = 0;
+  std::vector<pp::ledger::Ledger::Record> records{operation.record};
+  records.insert(records.end(), operation.moreRecords.begin(), operation.moreRecords.end());
+  for (const auto &record : records) {
+    auto window = net::recordWindow(record);
+    if (window && window.value().second != std::numeric_limits<int64_t>::max()) {
+      until = std::max(until, window.value().second);
+    }
+  }
+  return until != 0 ? until : now + 3600;
+}
+
+/** "500 to account 7 (block 12), 20 to account 9 (block 12)": the items `pick` takes, with their blocks if found. */
+std::string listItems(const net::InclusionWatch &watch, const std::function<bool(const net::InclusionWatch::Item &)> &pick) {
+  std::string out;
+  for (const auto &item : watch.items) {
+    if (pick(item)) {
+      out += (out.empty() ? "" : ", ") + net::recordWhat(item.record) +
+             (item.block ? " (block " + std::to_string(*item.block) + ")" : "");
+    }
+  }
+  return out;
+}
+
+/** The last line of a checked submit that did not find every record (`unchecked`: why the last check failed). */
+std::string notAllLanded(const net::InclusionWatch *watch, const std::string &unchecked) {
+  const std::string why = unchecked.empty() ? std::string() : " (" + unchecked + ")";
+  if (watch && watch->landed() > 0) {
+    const bool complete = watch->complete();
+    return std::to_string(watch->landed()) + " of " + std::to_string(watch->items.size()) +
+           " in a block, checked back to block 0: " + listItems(*watch, [](const auto &i) { return i.block.has_value(); }) +
+           ". Not in a block: " + listItems(*watch, [](const auto &i) { return !i.block; }) +
+           (complete ? ", which did not land (in no block from before its window opened to past its end). Make only "
+                       "those again, never the whole operation."
+                     : ", and whether they landed is not known" + why +
+                           ". Check on another node (Network) before making only those again, never the whole "
+                           "operation.");
+  }
+  if (watch && watch->complete()) {
+    return "In no block from before its window opened to past its end, checked back to block 0: it did not land. Make "
+           "it again.";
+  }
+  return "Not seen in a block, and the chain from before its window opened to past its end could not be checked" + why +
+         ": whether it landed is not known. Check on another node (Network) before making it again.";
+}
+
+} // namespace
+
 void Online::submit(const op::Operation &operation,
                     std::function<void(const ui_host::Session::SubmitProgress &)> report) {
   auto progress = [this, report](std::string status, bool done, bool failed) {
@@ -224,115 +288,149 @@ void Online::submit(const op::Operation &operation,
   };
   app_.runInBackground(
       [this, operation, progress, verifier = verifier_] {
-        // Seen in a block: in blocks checked back to the card's block 0, or (no card; Review needs none) by the node's
-        // word, said so. A recovery is seen on the proven chain itself: its admin set pending or applied.
-        const bool recovery = operation.kind == op::Kind::Recovery;
-        const std::string done = verifier ? "In a block, checked back to block 0: done."
-                                          : "In a block, by the node's word (no network card is set, so it is not "
-                                            "checked): done.";
-        std::optional<net::InclusionWatch> watch;
-        bool provenAbsent = false; // the last check proved it not (yet) there
-        int64_t provenAt = 0;      // when that check was made
-        auto landed = [&]() -> pp::Roe<bool> {
-          if (!verifier) {
-            return link_.included(operation);
-          }
-          if (recovery) {
-            auto chain = verifier->chain(link_);
-            if (!chain) {
-              return chain.error();
-            }
-            return net::recoveryOnChain(chain.value(), operation);
-          }
-          if (!watch) {
-            return pp::Error("Not looked for: the chain could not be read before sending");
-          }
-          return verifier->advance(link_, *watch);
-        };
-        std::string sentStatus = "Sent. Waiting for it to be in a block…";
+        const auto running = [this] { return app_.running(); };
+        // Sent first, every time: a resend is the same record (the same idempotent id), refused as a duplicate once
+        // the chain has it (pp-specs PAYMENT.md: a resend is the same payment), and it is then looked for like any.
+        std::string sentStatus = "Sent.";
         {
           std::lock_guard lock(mutex_);
           std::string error = linkLocked();
-          if (error.empty() && verifier && !recovery) {
-            // Before sending: the checked blocks its records are looked for from, back to before its window opened.
-            auto started = verifier->watch(link_, operation);
-            if (!started) {
-              progress("Not sent: " + started.error().message, false, true);
-              return;
-            }
-            watch = std::move(started.value());
-            if (watch->found()) { // sent before, and in a block already
-              progress(done, true, false);
-              return;
-            }
-          }
           if (error.empty()) {
             auto sent = link_.submit(operation);
             error = sent ? "" : sent.error().message;
           }
-          if (!error.empty() && linkLocked().empty()) {
-            // Sent again (the same record: the same idempotent id): refused as a duplicate once the chain has it, or
-            // in a block already (pp-specs PAYMENT.md: a resend is the same payment).
-            if (auto in = landed(); in && in.value()) {
-              progress(done, true, false);
-              return;
-            }
-            if (error.find("Duplicate idempotent id") != std::string::npos) {
-              error.clear();
-              sentStatus = "Sent before. Waiting for it to be in a block…";
-            }
+          if (error.find("Duplicate idempotent id") != std::string::npos) {
+            error.clear();
+            sentStatus = "Sent before.";
           }
           if (!error.empty()) {
             progress(error, false, true);
             return;
           }
         }
-        progress(sentStatus, false, false);
-        auto summary = op::summarize(operation);
-        const int64_t until = summary && summary.value().validUntil != 0 ? summary.value().validUntil
-                                                                         : nowSeconds() + 3600;
-        std::string unchecked; // why the last check could not be made
-        while (app_.running() && nowSeconds() <= until + 60) {
-          for (int i = 0; i < 50 && app_.running(); ++i) { // ~5 s, leaving promptly on exit
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        const int64_t until = latestEnd(operation, nowSeconds());
+        if (!verifier) {
+          // No card (Review needs none): the node's word, said so.
+          progress(sentStatus + " Waiting for it to be in a block…", false, false);
+          while (running() && nowSeconds() <= until + 60) {
+            pause(running, 5);
+            std::lock_guard lock(mutex_);
+            if (!linkLocked().empty()) {
+              continue;
+            }
+            if (auto in = link_.included(operation); in && in.value()) {
+              progress("In a block, by the node's word (no network card is set, so it is not checked): done.", true,
+                       false);
+              return;
+            }
           }
+          if (running()) {
+            progress("Not in a block before its deadline, by the node's word: it did not go through. Make it again.",
+                     false, true);
+          }
+          return;
+        }
+        std::string unchecked; // why the last check could not be made
+        if (operation.kind == op::Kind::Recovery) {
+          // Found on the proven chain itself: its admin set pending or applied. Not there once the proven tip's own
+          // slot is past the window's end: it did not land.
+          progress(sentStatus + " Waiting for it to be on the chain…", false, false);
+          while (running() && nowSeconds() <= until + kSubmitPatienceSeconds) {
+            pause(running, 5);
+            std::lock_guard lock(mutex_);
+            if (std::string down = linkLocked(); !down.empty()) {
+              unchecked = down;
+              continue;
+            }
+            auto chain = verifier->chain(link_);
+            auto on = chain ? net::recoveryOnChain(chain.value(), operation) : pp::Roe<bool>(chain.error());
+            if (!on) {
+              unchecked = on.error().message;
+              continue;
+            }
+            unchecked.clear();
+            if (on.value()) {
+              progress("On the chain, checked back to block 0: done.", true, false);
+              return;
+            }
+            if (auto window = net::recordWindow(operation.record)) {
+              auto end = net::slotAt(chain.value().meta.config, window.value().second);
+              if (end && chain.value().tipSlot > end.value()) {
+                progress("Not on the chain with its window past, checked back to block 0: it did not land. Make it "
+                         "again.",
+                         false, true);
+                return;
+              }
+            }
+          }
+          if (running()) {
+            progress(notAllLanded(nullptr, unchecked), false, true);
+          }
+          return;
+        }
+        // Looked for in blocks checked back to the card's block 0: down from the signed tip, page by page, to before
+        // its window opened, then up as the chain goes on, until every record is found or its window is past.
+        std::optional<net::InclusionWatch> watch;
+        progress(sentStatus + " Looking for it in checked blocks…", false, false);
+        bool walking = false; // pages down are read one after another, with no wait between
+        size_t seen = 0;
+        while (running() && nowSeconds() <= until + kSubmitPatienceSeconds) {
+          if (!walking) {
+            pause(running, 5);
+          }
+          walking = false;
           std::lock_guard lock(mutex_);
           if (std::string down = linkLocked(); !down.empty()) {
             unchecked = down; // the node may be back next time
             continue;
           }
-          auto in = landed();
-          if (!in) {
-            unchecked = in.error().message;
-            continue;
+          if (!watch) {
+            auto started = verifier->watch(link_, operation);
+            if (!started) {
+              unchecked = started.error().message;
+              continue;
+            }
+            watch = std::move(started.value());
+          }
+          if (!watch->bottomReached()) {
+            auto down = verifier->deepen(link_, *watch);
+            if (!down) {
+              unchecked = down.error().message;
+              continue;
+            }
+            walking = !down.value();
+            if (walking) {
+              progress(sentStatus + " Checking blocks down to where its window opened: at block " +
+                           std::to_string(watch->bottom) + "…",
+                       false, false);
+            }
+          } else {
+            auto up = verifier->advance(link_, *watch);
+            if (!up) {
+              unchecked = up.error().message;
+              continue;
+            }
+            walking = !watch->bottomReached(); // the chain under the tip changed: walk down again
           }
           unchecked.clear();
-          if (in.value()) {
-            progress(done, true, false);
+          if (watch->found()) {
+            progress("In a block, checked back to block 0: done. (A new block is not final yet: the chain makes it "
+                     "final as it goes on.)",
+                     true, false);
             return;
           }
-          provenAbsent = true;
-          provenAt = nowSeconds();
-          if (watch && watch->missed()) {
-            break; // checked past the end of its window
+          if (watch->complete()) {
+            break;
+          }
+          if (!walking && watch->landed() != seen) {
+            seen = watch->landed();
+            progress(std::to_string(seen) + " of " + std::to_string(watch->items.size()) +
+                         " in a block so far, checked back to block 0. Waiting for the rest…",
+                     false, false);
           }
         }
-        if (!app_.running()) {
-          return;
-        }
-        const bool didNotLand = watch ? watch->missed() : provenAbsent && unchecked.empty() && provenAt > until;
-        if (!verifier) {
-          progress("Not in a block before its deadline, by the node's word: it did not go through. Make it again.",
-                   false, true);
-        } else if (didNotLand) {
-          progress("Not in any block up to the end of its window, checked back to block 0: it did not land. Make it "
-                   "again.",
-                   false, true);
-        } else {
-          progress("Not seen in a block before its deadline, and the chain past it could not be checked" +
-                       (unchecked.empty() ? std::string() : " (" + unchecked + ")") +
-                       ": whether it landed is not known. Check on another node (Network) before making it again.",
-                   false, true);
+        if (running()) {
+          progress(notAllLanded(watch ? &*watch : nullptr, unchecked), false, true);
         }
       },
       [] {});

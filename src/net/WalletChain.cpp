@@ -7,11 +7,15 @@
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
+#include "ledger/consensus/SlotCommittee.h"
 
 #include <algorithm>
 #include <cctype>
 #include <ctime>
+#include <limits>
 #include <string>
+#include <type_traits>
+#include <variant>
 
 namespace apps::net {
 
@@ -352,6 +356,7 @@ pp::Roe<ChainInfo> Verifier::chain(ChainLink &link) {
   out.networkId = card_.networkId;
   out.genesisHash = card_.genesisHash;
   out.nextBlockId = tip.height + 1;
+  out.tipSlot = checked.blocks.front().block.slot;
   out.meta.config = trail.config();
   out.meta.authority = trail.authority();
   out.meta.hasPending = trail.pending().has_value();
@@ -395,70 +400,214 @@ pp::Roe<pp::ledger::operation::SignerSet> Verifier::signers(ChainLink &link, uin
   return signersOf(proven.value());
 }
 
+pp::Roe<uint64_t> slotAt(const pp::ledger::BlockChainConfig &config, int64_t timestamp) {
+  if (config.slotDuration == 0 || config.slotsPerEpoch == 0) {
+    return pp::Error("The chain's config sets no slot timing");
+  }
+  pp::ledger::consensus::SlotCommittee slots;
+  pp::ledger::consensus::SlotCommittee::Config timing;
+  timing.genesisTime = config.genesisTime;
+  timing.slotDuration = config.slotDuration;
+  timing.slotsPerEpoch = config.slotsPerEpoch;
+  slots.init(timing);
+  return slots.getSlotFromTimestamp(timestamp);
+}
+
+pp::Roe<std::pair<int64_t, int64_t>> recordWindow(const pp::ledger::Ledger::Record &record) {
+  auto typed = record.decode();
+  if (!typed) {
+    return pp::Error("The record does not decode: " + typed.error().message);
+  }
+  return std::visit(
+      [](const auto &tx) -> std::pair<int64_t, int64_t> {
+        if constexpr (std::is_base_of_v<pp::ledger::Ledger::TxIdempotencyWindow, std::decay_t<decltype(tx)>>) {
+          return {tx.validationTsMin, tx.validationTsMax};
+        } else {
+          return {0, std::numeric_limits<int64_t>::max()};
+        }
+      },
+      typed.value());
+}
+
+std::string recordWhat(const pp::ledger::Ledger::Record &record) {
+  if (record.type == pp::ledger::Ledger::T_DEFAULT) {
+    if (auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(record.data)) {
+      return pp::ledger::operation::groupDigits(tx.value().amount) +
+             (tx.value().tokenId ? " of token " + std::to_string(tx.value().tokenId) : "") + " to account " +
+             std::to_string(tx.value().toWalletId);
+    }
+  }
+  return "a record of type " + std::to_string(record.type);
+}
+
+size_t InclusionWatch::landed() const {
+  return static_cast<size_t>(std::count_if(items.begin(), items.end(), [](const Item &i) { return i.block.has_value(); }));
+}
+
+bool InclusionWatch::bottomReached() const {
+  return std::all_of(items.begin(), items.end(), [this](const Item &i) { return i.block || belowWindow(i.slotFrom); });
+}
+
+bool InclusionWatch::missed(const Item &item) const {
+  return !item.block && belowWindow(item.slotFrom) && checkedSlot > item.slotUntil;
+}
+
+bool InclusionWatch::complete() const {
+  return std::all_of(items.begin(), items.end(), [this](const Item &i) { return i.block || missed(i); });
+}
+
 namespace {
 
-/** Drop from `waiting` every record `blocks` hold (type and data). */
-void dropFound(std::vector<pp::ledger::Ledger::Record> &waiting, const std::vector<pp::ledger::Ledger::ChainNode> &blocks) {
+/** Mark in `watch` every record `blocks` hold (type and data) with the block that holds it. */
+void markFound(InclusionWatch &watch, const std::vector<pp::ledger::Ledger::ChainNode> &blocks) {
   for (const auto &node : blocks) {
-    std::erase_if(waiting, [&node](const pp::ledger::Ledger::Record &want) {
-      return std::any_of(node.block.records.begin(), node.block.records.end(),
-                         [&want](const pp::ledger::Ledger::Record &r) { return r.type == want.type && r.data == want.data; });
-    });
+    for (auto &item : watch.items) {
+      if (item.block) {
+        continue;
+      }
+      for (const auto &r : node.block.records) {
+        if (r.type == item.record.type && r.data == item.record.data) {
+          item.block = node.block.index;
+          break;
+        }
+      }
+    }
   }
 }
 
+/** The run's bottom moved down to `blocks.back()`. */
+void setBottom(InclusionWatch &watch, const std::vector<pp::ledger::Ledger::ChainNode> &blocks) {
+  watch.bottom = blocks.back().block.index;
+  watch.bottomPrevHash = blocks.back().block.previousHash;
+  watch.bottomSlot = blocks.back().block.slot;
+}
+
+/** The run's top moved up to `blocks.front()`, the signed tip's. */
+void setTop(InclusionWatch &watch, const std::vector<pp::ledger::Ledger::ChainNode> &blocks) {
+  watch.checkedTo = blocks.front().block.index;
+  watch.checkedHash = blocks.front().hash;
+  watch.checkedSlot = blocks.front().block.slot;
+}
+
+/**
+ * Up to `count` blocks from `top` down, stopping at `stop` (included) or block 0, checked against `topHash`: each
+ * hashes to its hash and holds the records its header commits, each the one its upper neighbour names. The page under
+ * a page already checked: `topHash` is that page's lowest block's previousHash.
+ */
+pp::Roe<std::vector<pp::ledger::Ledger::ChainNode>>
+linkedPage(ChainLink &link, uint64_t top, const std::string &topHash, uint64_t count,
+           const std::function<bool(const pp::ledger::Ledger::ChainNode &)> &stop) {
+  std::vector<pp::ledger::Ledger::ChainNode> blocks;
+  for (uint64_t id = top + 1; id-- > 0 && blocks.size() < count;) {
+    auto block = link.block(id);
+    if (!block) {
+      return block.error();
+    }
+    blocks.push_back(std::move(block.value()));
+    if (stop(blocks.back())) {
+      break;
+    }
+  }
+  pp::ledger::Client::SignedTip anchor;
+  anchor.height = top;
+  anchor.blockHash = topHash;
+  if (auto ok = pp::ledger::verify::checkBlocksUnderTip(anchor, blocks); !ok) {
+    return pp::Error(kAnswerDoesNotCheck, ok.error().message);
+  }
+  return blocks;
+}
+
+/** The run is `blocks` alone (the signed tip's first), its records looked through. */
+void startRun(InclusionWatch &watch, const std::vector<pp::ledger::Ledger::ChainNode> &blocks) {
+  markFound(watch, blocks);
+  setTop(watch, blocks);
+  setBottom(watch, blocks);
+}
+
 } // namespace
+
+pp::Roe<Verifier::TipCheck> Verifier::pageUnderTip(ChainLink &link, const pp::ledger::Client::SignedTip &tip,
+                                                   uint64_t pageBlocks,
+                                                   const std::function<bool(const pp::ledger::Ledger::ChainNode &)> &stop) {
+  std::vector<pp::ledger::Ledger::ChainNode> blocks;
+  for (uint64_t id = tip.height + 1; id-- > 0 && blocks.size() < std::max<uint64_t>(pageBlocks, 1);) {
+    auto block = link.block(id);
+    if (!block) {
+      return block.error();
+    }
+    blocks.push_back(std::move(block.value()));
+    if (stop(blocks.back())) {
+      break;
+    }
+  }
+  return checkUnder(link, tip, std::move(blocks));
+}
 
 pp::Roe<InclusionWatch> Verifier::watch(ChainLink &link, const pp::ledger::operation::Operation &operation) {
   if (operation.kind == pp::ledger::operation::Kind::Recovery) {
     return pp::Error("A recovery is found on the chain itself (its pending or applied admin set), not in a payer's "
                      "blocks");
   }
-  auto summary = pp::ledger::operation::summarize(operation);
-  if (!summary) {
-    return pp::Error("The operation does not read: " + summary.error().message);
-  }
-  InclusionWatch out;
-  out.waiting.push_back(operation.record);
-  for (const auto &more : operation.moreRecords) {
-    out.waiting.push_back(more); // matched on type and data: its signatures are not compared
-  }
-  out.validUntil = summary.value().validUntil;
-  const int64_t opens = summary.value().validFrom;
   auto signed_ = signedTip(link);
   if (!signed_) {
     return signed_.error();
   }
-  const pp::ledger::Client::SignedTip &tip = signed_.value();
-  // Down from the tip to the last block made before the window opened: no record can be under it.
-  std::vector<pp::ledger::Ledger::ChainNode> blocks;
-  for (uint64_t id = tip.height + 1; id-- > 0;) {
-    if (blocks.size() >= kInclusionMaxBlocks) {
-      return pp::Error("The operation's window opened more than " + std::to_string(kInclusionMaxBlocks) +
-                       " blocks back: whether it is in a block cannot be checked from here");
+  InclusionWatch out;
+  std::vector<pp::ledger::Ledger::Record> records{operation.record};
+  records.insert(records.end(), operation.moreRecords.begin(), operation.moreRecords.end());
+  std::vector<std::pair<int64_t, int64_t>> windows;
+  for (const auto &record : records) {
+    auto window = recordWindow(record);
+    if (!window) {
+      return pp::Error("The operation does not read: " + window.error().message);
     }
-    auto block = link.block(id);
-    if (!block) {
-      return block.error();
-    }
-    const bool beforeWindow = block.value().block.timestamp < opens;
-    blocks.push_back(std::move(block.value()));
-    if (beforeWindow || opens == 0) {
-      break;
-    }
+    windows.push_back(window.value());
   }
-  auto checked = checkUnder(link, tip, std::move(blocks));
+  // The tip's block alone first: the slots the windows span need the config it checks back to block 0. deepen walks
+  // down from it.
+  auto checked = pageUnderTip(link, signed_.value(), 1, [](const auto &) { return true; });
   if (!checked) {
     return checked.error();
   }
-  dropFound(out.waiting, checked.value().blocks);
-  out.checkedTo = tip.height;
-  out.checkedHash = checked.value().blocks.front().hash;
-  out.checkedTime = checked.value().blocks.front().block.timestamp;
+  const pp::ledger::BlockChainConfig &config = checked.value().trail.config();
+  for (size_t i = 0; i < records.size(); ++i) {
+    auto from = slotAt(config, windows[i].first);
+    auto until = slotAt(config, windows[i].second);
+    if (!from || !until) {
+      return from ? until.error() : from.error();
+    }
+    InclusionWatch::Item item;
+    item.record = records[i]; // matched on type and data: its signatures are not compared
+    item.slotFrom = from.value();
+    item.slotUntil = until.value();
+    item.validUntil = windows[i].second;
+    out.items.push_back(std::move(item));
+  }
+  startRun(out, checked.value().blocks);
   return out;
 }
 
-pp::Roe<bool> Verifier::advance(ChainLink &link, InclusionWatch &watch) {
+pp::Roe<bool> Verifier::deepen(ChainLink &link, InclusionWatch &watch, uint64_t pageBlocks) {
+  if (watch.bottomReached()) {
+    return true;
+  }
+  uint64_t from = std::numeric_limits<uint64_t>::max();
+  for (const auto &item : watch.items) {
+    if (!item.block) {
+      from = std::min(from, item.slotFrom);
+    }
+  }
+  auto page = linkedPage(link, watch.bottom - 1, watch.bottomPrevHash, std::max<uint64_t>(pageBlocks, 1),
+                         [from](const pp::ledger::Ledger::ChainNode &node) { return node.block.slot < from; });
+  if (!page) {
+    return page.error();
+  }
+  markFound(watch, page.value());
+  setBottom(watch, page.value());
+  return watch.bottomReached();
+}
+
+pp::Roe<bool> Verifier::advance(ChainLink &link, InclusionWatch &watch, uint64_t pageBlocks) {
   if (watch.found()) {
     return true;
   }
@@ -467,35 +616,46 @@ pp::Roe<bool> Verifier::advance(ChainLink &link, InclusionWatch &watch) {
     return signed_.error();
   }
   const pp::ledger::Client::SignedTip &tip = signed_.value();
-  if (tip.height <= watch.checkedTo) {
-    return false; // nothing new under a signature yet
-  }
-  if (tip.height - watch.checkedTo > kInclusionMaxBlocks) {
-    return pp::Error("The chain moved " + std::to_string(tip.height - watch.checkedTo) +
-                     " blocks since the last check: more than one read checks. Whether it is in a block cannot be "
-                     "checked from here");
+  if (tip.height < watch.checkedTo || (tip.height == watch.checkedTo && tip.blockHash == watch.checkedHash)) {
+    return false; // nothing new under a signature yet (or a node behind the one read before)
   }
   // Down to the block checked last, included: the new ones must link to it, so no range is skipped.
-  std::vector<pp::ledger::Ledger::ChainNode> blocks;
-  for (uint64_t id = tip.height + 1; id-- > watch.checkedTo;) {
-    auto block = link.block(id);
-    if (!block) {
-      return block.error();
+  const uint64_t to = watch.checkedTo;
+  auto atTop = [to](const pp::ledger::Ledger::ChainNode &node) { return node.block.index <= to; };
+  bool links = tip.height > to;
+  std::vector<pp::ledger::Ledger::ChainNode> run;
+  if (links) {
+    auto checked = pageUnderTip(link, tip, pageBlocks, atTop);
+    if (!checked) {
+      return checked.error();
     }
-    blocks.push_back(std::move(block.value()));
+    run = std::move(checked.value().blocks);
+    while (run.back().block.index > to) {
+      auto page = linkedPage(link, run.back().block.index - 1, run.back().block.previousHash,
+                             std::max<uint64_t>(pageBlocks, 1), atTop);
+      if (!page) {
+        return page.error();
+      }
+      run.insert(run.end(), page.value().begin(), page.value().end());
+    }
+    links = run.back().hash == watch.checkedHash;
   }
-  if (blocks.back().hash != watch.checkedHash) {
-    return pp::Error(kAnswerDoesNotCheck, "Block " + std::to_string(watch.checkedTo) +
-                                              " is not the one checked before: the node serves another chain");
+  if (!links) {
+    // The chain under the signed tip is not the one checked before (another block at the height checked last): what
+    // was found there may not be on it. Start again from this tip; the walk down is made again.
+    auto checked = pageUnderTip(link, tip, 1, [](const auto &) { return true; });
+    if (!checked) {
+      return checked.error();
+    }
+    for (auto &item : watch.items) {
+      item.block.reset();
+    }
+    startRun(watch, checked.value().blocks);
+    return watch.found();
   }
-  auto checked = checkUnder(link, tip, std::move(blocks));
-  if (!checked) {
-    return checked.error();
-  }
-  dropFound(watch.waiting, checked.value().blocks);
-  watch.checkedTo = tip.height;
-  watch.checkedHash = checked.value().blocks.front().hash;
-  watch.checkedTime = checked.value().blocks.front().block.timestamp;
+  run.pop_back(); // the block checked before: looked through already
+  markFound(watch, run);
+  setTop(watch, run);
   return watch.found();
 }
 

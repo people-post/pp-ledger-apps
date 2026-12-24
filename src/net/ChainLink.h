@@ -22,6 +22,8 @@ struct ChainInfo {
   uint64_t nextBlockId{0};
   /** The config in force (and any update pending), the admin keys, the authority. */
   pp::ledger::GenesisAccountMeta meta;
+  /** The slot of the tip block it was read at, when a checked read (Verifier::chain) fills it; else 0. */
+  uint64_t tipSlot{0};
 };
 
 class ChainLink {
