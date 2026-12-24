@@ -742,6 +742,9 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         if (!target) {
           return "The account it goes to could not be proven: " + target.error().message;
         }
+        if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
+          return fresh.error().message;
+        }
         if (!target.value().exists) {
           return "Account " + formatAmount(toId.value()) + " does not exist (proven): check the number";
         }
@@ -827,6 +830,9 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         auto target = verifier->account(link, request.pay_to);
         if (!target) {
           return "The account it pays could not be proven: " + target.error().message;
+        }
+        if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
+          return fresh.error().message;
         }
         if (!target.value().exists) {
           return "Account " + formatAmount(request.pay_to) + ", which the request pays, does not exist (proven)";
@@ -1016,8 +1022,14 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
           return account ? "The account does not exist (proven)" : account.error().message;
         }
         auto target = verifier->account(link, toId);
-        if (!target || !target.value().exists) {
-          return target ? "Account " + formatAmount(toId) + " does not exist (proven)" : target.error().message;
+        if (!target) {
+          return target.error().message;
+        }
+        if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
+          return fresh.error().message;
+        }
+        if (!target.value().exists) {
+          return "Account " + formatAmount(toId) + " does not exist (proven)";
         }
         auto state = net::provenState(link, account.value());
         auto chain = link.info();
@@ -1191,6 +1203,9 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
         auto target = verifier->account(link, idValue);
         if (!target) {
           return "Whether account " + formatAmount(idValue) + " is free could not be proven: " + target.error().message;
+        }
+        if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
+          return fresh.error().message;
         }
         if (target.value().exists) {
           return "Account " + formatAmount(idValue) + " exists already (proven): pick another number";
