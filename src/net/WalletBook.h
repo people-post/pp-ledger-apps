@@ -17,6 +17,15 @@ namespace apps::wallet {
 
 /** A network card read from its file; its errors as the app's. */
 pp::Roe<pp::ledger::NetworkCard> readNetworkCard(const std::string &json);
+
+/**
+ * The nodes added besides `pinned`'s own, with `address` among them: refused unless `checkedAgainst` (the card a check
+ * of the node ran against) is still `pinned` (its network and block 0), so a node checked against one card is never
+ * kept for another. Unchanged when the card or `added` names it already.
+ */
+pp::Roe<std::vector<std::string>> withAddedNode(const pp::ledger::NetworkCard &pinned, std::vector<std::string> added,
+                                                const std::string &address,
+                                                const pp::ledger::NetworkCard &checkedAgainst);
 /** Block 0's hash as people compare it: hex, in groups of eight. */
 std::string hashForPeople(const std::string &hash);
 

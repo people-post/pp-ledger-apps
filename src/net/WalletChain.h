@@ -91,6 +91,9 @@ struct VerifiedDomain {
  */
 pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now);
 
+/** The least fee `record` pays under `chain`'s config (a proven one: Verifier::chain). */
+pp::Roe<uint64_t> minimumFee(const ChainInfo &chain, const pp::ledger::Ledger::Record &record);
+
 /**
  * Whether the genesis account proven at blocks.back() and the admin set the authority trail holds at blocks.front()
  * (the tip) are one state, for an operation built from both (Verifier::chain). `blocks` runs from the tip down to the
@@ -99,9 +102,6 @@ pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now);
  * the tip yet, and asking again once it has applied the blocks it holds finds one state (no new block is needed).
  * Keys that differ with neither does not check.
  */
-/** The least fee `record` pays under `chain`'s config (a proven one: Verifier::chain). */
-pp::Roe<uint64_t> minimumFee(const ChainInfo &chain, const pp::ledger::Ledger::Record &record);
-
 pp::Roe<void> checkAdminSnapshot(const std::vector<pp::ledger::Ledger::ChainNode> &blocks,
                                  const pp::ledger::Client::Wallet &proven, const pp::ledger::Client::Wallet &trailAdmin);
 

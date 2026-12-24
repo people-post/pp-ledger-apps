@@ -48,3 +48,27 @@ TEST(WalletBookTest, TheVaultKeepsTheCardAndTheAccounts) {
   EXPECT_EQ(back.value().card, book.card);
   EXPECT_EQ(back.value().accounts, book.accounts);
 }
+
+TEST(WalletBookTest, ANodeIsAddedOnlyForTheCardItWasCheckedAgainst) {
+  const pp::ledger::NetworkCard pinned = card();
+  const std::string mine = "/ip4/10.0.0.9/udp/8519/adp/2/p2p/QmMine";
+  auto added = withAddedNode(pinned, {}, mine, pinned);
+  ASSERT_TRUE(added) << added.error().message;
+  EXPECT_EQ(added.value(), std::vector<std::string>{mine});
+  // Named already, by the card or as added: unchanged.
+  EXPECT_EQ(withAddedNode(pinned, added.value(), mine, pinned).value(), added.value());
+  EXPECT_TRUE(withAddedNode(pinned, {}, pinned.nodes.front(), pinned).value().empty());
+
+  // Checked against another card (another chain, or another network): not kept for this one.
+  pp::ledger::NetworkCard otherChain = pinned;
+  otherChain.genesisHash[0] = static_cast<char>(otherChain.genesisHash[0] ^ 1);
+  EXPECT_FALSE(withAddedNode(pinned, {}, mine, otherChain));
+  pp::ledger::NetworkCard otherNetwork = pinned;
+  otherNetwork.networkId = "pp-test";
+  EXPECT_FALSE(withAddedNode(pinned, {}, mine, otherNetwork));
+  // The same network and block 0 with other nodes or notes is the same card for this.
+  pp::ledger::NetworkCard renoted = pinned;
+  renoted.notes = "a newer copy";
+  renoted.nodes.pop_back();
+  EXPECT_TRUE(withAddedNode(pinned, {}, mine, renoted));
+}

@@ -3,6 +3,7 @@
 #include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -75,6 +76,21 @@ pp::Roe<void> WalletBook::save(Vault &vault) const {
   }
   root.set("accounts", Object::array(std::move(list)));
   return vault.writeFile(kFileName, pp::common::io::objectToJsonString(root));
+}
+
+pp::Roe<std::vector<std::string>> withAddedNode(const pp::ledger::NetworkCard &pinned, std::vector<std::string> added,
+                                                const std::string &address,
+                                                const pp::ledger::NetworkCard &checkedAgainst) {
+  if (pinned.networkId != checkedAgainst.networkId || pinned.genesisHash != checkedAgainst.genesisHash) {
+    return pp::Error("Another card was pinned while the node was checked: it is not added. Add it again to check it "
+                     "against this card");
+  }
+  const bool known = std::find(pinned.nodes.begin(), pinned.nodes.end(), address) != pinned.nodes.end() ||
+                     std::find(added.begin(), added.end(), address) != added.end();
+  if (!known) {
+    added.push_back(address);
+  }
+  return added;
 }
 
 } // namespace apps::wallet

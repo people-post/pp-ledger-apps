@@ -20,8 +20,12 @@ public:
   virtual bool addsNodes() const { return false; }
   /** The nodes added besides the card's, for the card pinned: asked and checked as its own are. */
   virtual std::vector<std::string> addedNodes() const { return {}; }
-  /** Keep `address` besides the card's nodes (checked against its block 0 first, by the caller). */
-  virtual pp::Roe<void> addNode(const std::string &address) {
+  /**
+   * Keep `address` besides the card's nodes. `checkedAgainst` is the card the caller checked it against (its network
+   * and block 0): refused unless that is still the card pinned.
+   */
+  virtual pp::Roe<void> addNode(const std::string &address, const pp::ledger::NetworkCard &checkedAgainst) {
+    (void)checkedAgainst;
     return pp::Error("This app asks only its card's nodes: " + address + " is not added");
   }
 
