@@ -59,6 +59,13 @@ pp::Roe<void> ChainLink::connect(const std::string &multiaddr) {
   return {};
 }
 
+void ChainLink::connect(std::unique_ptr<pp::ledger::ILedgerTransport> transport, const std::string &address) {
+  auto state = std::make_unique<State>();
+  state->client.setTransport(std::move(transport));
+  state_ = std::move(state);
+  address_ = address;
+}
+
 pp::Roe<ChainInfo> ChainLink::info() {
   if (!state_) {
     return pp::Error("Not linked to a node");

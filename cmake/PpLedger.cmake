@@ -7,6 +7,9 @@ include(PpPins)
 # folder. A pp-ledger release before PP_LEDGER_WARNINGS_AS_ERRORS ignores it.
 set(PP_LEDGER_WARNINGS_AS_ERRORS ${PP_APPS_WARNINGS_AS_ERRORS})
 
+# Its in-process test chain (a beacon's handlers and a miner on a test clock) for our tests: never in an app.
+set(PP_LEDGER_BUILD_TEST_CHAIN ${PP_APPS_BUILD_TESTS})
+
 pp_pin_make_available(pp-ledger)
 foreach(_target pp::operation pp::client)
   if(NOT TARGET ${_target})

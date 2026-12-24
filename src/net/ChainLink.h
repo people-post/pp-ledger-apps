@@ -33,6 +33,8 @@ public:
 
   /** Link to the node at `multiaddr` (an ADP multiaddr, as its operator gives it). */
   pp::Roe<void> connect(const std::string &multiaddr);
+  /** Link through a transport made elsewhere (the tests' in-process chain); `address` names it. */
+  void connect(std::unique_ptr<pp::ledger::ILedgerTransport> transport, const std::string &address);
   bool connected() const;
   const std::string &address() const { return address_; }
 
