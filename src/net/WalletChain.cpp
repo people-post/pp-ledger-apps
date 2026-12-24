@@ -14,12 +14,27 @@
 
 namespace apps::net {
 
-namespace {
+pp::Roe<void> checkProofDepth(uint64_t tipHeight, uint64_t proofBlock) {
+  if (proofBlock > tipHeight) {
+    return pp::Error("The node's state is ahead of its signed tip: ask again");
+  }
+  if (tipHeight - proofBlock > kProofLagBlocks) {
+    return pp::Error("The node's proof is from block " + std::to_string(proofBlock) + ", " +
+                     std::to_string(tipHeight - proofBlock) + " under its signed tip " + std::to_string(tipHeight) +
+                     ": only a proof at the tip is taken");
+  }
+  return {};
+}
 
-/** Blocks the wallet reads down from a signed tip to a proof's block, at most. */
-constexpr uint64_t kMaxBlocksUnderTip = 64;
-
-} // namespace
+std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
+  const std::string at = "at block " + pp::ledger::operation::groupDigits(provenAtBlock);
+  if (provenAtBlock >= tip.height) {
+    return at + ", the tip";
+  }
+  const uint64_t under = tip.height - provenAtBlock;
+  return at + ", " + std::to_string(under) + (under == 1 ? " block" : " blocks") + " under the tip " +
+         pp::ledger::operation::groupDigits(tip.height);
+}
 
 pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
   if (genesis_) {
@@ -58,9 +73,10 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
     return pp::Error("The node holds no tip the beacon signed");
   }
   const pp::ledger::Client::SignedTip tip = *signedTip.value();
+  // The bound is from the tip just verified below, never from a height the node states apart from it.
   const uint64_t bottom = downTo.value_or(tip.height);
-  if (bottom > tip.height || tip.height - bottom > kMaxBlocksUnderTip) {
-    return pp::Error("The node's state is not near its signed tip: ask again");
+  if (auto deep = checkProofDepth(tip.height, bottom); !deep) {
+    return deep.error();
   }
   std::vector<pp::ledger::Ledger::ChainNode> blocks;
   for (uint64_t id = tip.height + 1; id-- > bottom;) {

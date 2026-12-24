@@ -122,3 +122,26 @@ TEST(NodeCheck, NoVerifiedTipMarksNothing) {
   EXPECT_EQ(views[0].state, NodeState::NoAnswer);
   EXPECT_EQ(views[0].behindBy, 0u);
 }
+
+// A proof is taken at the verified tip, or a block or two under it while the node's state catches up; one from
+// further down is refused, so a node cannot choose an older block, and with it an older balance.
+TEST(WalletChainTest, AProofFromUnderTheTipIsTakenOnlyWithinTheLag) {
+  EXPECT_TRUE(checkProofDepth(100, 100)) << "at the tip";
+  EXPECT_TRUE(checkProofDepth(100, 100 - kProofLagBlocks)) << "within the lag";
+  auto lagging = checkProofDepth(100, 100 - kProofLagBlocks - 1);
+  ASSERT_FALSE(lagging) << "beyond the lag";
+  EXPECT_NE(lagging.error().message.find("only a proof at the tip is taken"), std::string::npos);
+  EXPECT_NE(lagging.error().code, kAnswerDoesNotCheck) << "an old state is no failed check: ask again";
+  EXPECT_FALSE(checkProofDepth(100, 40)) << "the old bound of 64 blocks is gone";
+  EXPECT_FALSE(checkProofDepth(100, 101)) << "a state ahead of the signature: ask again";
+  EXPECT_FALSE(checkProofDepth(100, 0)) << "block 0's state, under a tip far above";
+  EXPECT_TRUE(checkProofDepth(0, 0)) << "a chain of one block";
+}
+
+TEST(WalletChainTest, WhereAProofStandsIsSaid) {
+  VerifiedTip tip;
+  tip.height = 1'052;
+  EXPECT_EQ(provenWhere(1'052, tip), "at block 1,052, the tip");
+  EXPECT_EQ(provenWhere(1'051, tip), "at block 1,051, 1 block under the tip 1,052");
+  EXPECT_EQ(provenWhere(1'050, tip), "at block 1,050, 2 blocks under the tip 1,052");
+}

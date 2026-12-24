@@ -25,10 +25,13 @@ Check the download against the release's `SHA256SUMS` ([how to rebuild it](../RE
 
 ## What "proven" means
 
-Next to each account: *proven at block N*. The node you asked gave the account with a proof — the
+Next to each account: *proven at block N, the tip*. The node you asked gave the account with a proof — the
 block's signed hash back to the first block, and the account's place in that block's state — and the
 wallet checked it. A node can refuse to answer, or answer late; it cannot make the wallet show a balance
-the chain does not hold. An account that does not exist is *proven absent*. What the wallet cannot prove
+the chain does not hold. The wallet takes a proof only at the tip the beacon signed, or a block or two under
+it while the node catches up (*2 blocks under the tip*), so a node cannot pick an older block to show an
+older balance. It can still give an older signed tip: the tip's time is at the top of Accounts. An account
+that does not exist is *proven absent*. What the wallet cannot prove
 (the renewal fee, from the node's settings) it marks as *the node's word*.
 
 ## Send and receive

@@ -32,7 +32,7 @@ struct VerifiedTip {
   int64_t timestamp{0};
 };
 
-/** An account proven in a block under a verified tip. */
+/** An account proven at a verified tip, or at most kProofLagBlocks under it. */
 struct VerifiedAccount {
   uint64_t id{0};
   bool exists{false};
@@ -43,13 +43,30 @@ struct VerifiedAccount {
   VerifiedTip tip;
 };
 
-/** A domain proven under a verified tip (pp-ledger projects/domains): its account, or nobody's. */
+/** A domain proven at a verified tip, or at most kProofLagBlocks under it (pp-ledger projects/domains): its account,
+ * or nobody's. */
 struct VerifiedDomain {
   std::string domain;
   std::optional<uint64_t> accountId;
   uint64_t provenAtBlock{0};
   VerifiedTip tip;
 };
+
+/**
+ * Blocks a proof's block may stand under the tip the wallet verified: a node applies its state a moment after the
+ * beacon signs. A proof from further down is refused, so the node does not choose which balance the wallet shows.
+ */
+inline constexpr uint64_t kProofLagBlocks = 2;
+
+/**
+ * Whether a proof at block `proofBlock` may be read under a verified tip at `tipHeight`: at the tip, or at most
+ * kProofLagBlocks under it. Above the tip is the node's state a block ahead of the signature (ask again); further
+ * under is a state the wallet does not take.
+ */
+pp::Roe<void> checkProofDepth(uint64_t tipHeight, uint64_t proofBlock);
+
+/** Where a proof stands, as people read it: "at block N, the tip", or "at block N, M under the tip T". */
+std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip);
 
 /** Who signs for a proven account: its keys and threshold as the proof shows them. */
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account);

@@ -383,7 +383,7 @@ void AccountsScreen::read() {
             row.state = "not verified: " + (r ? r->error : error);
           } else if (!r->account->exists) {
             row.balance = "—";
-            row.state = "proven absent at block " + formatAmount(r->account->provenAtBlock);
+            row.state = "proven absent " + net::provenWhere(r->account->provenAtBlock, r->account->tip);
             row.absent = true;
             row.proven = true;
           } else {
@@ -413,7 +413,7 @@ void AccountsScreen::read() {
             row.recovery = w.recovery.hasSet() ? "Recovery: " + recoveryText(w.recovery) : "";
             row.alert = announcedText(w.recovery, r->account->tip.epoch, r->epochSeconds,
                                       "If you did not ask for it, ask its recovery keys' holders to withdraw it.");
-            row.state = "proven at block " + formatAmount(r->account->provenAtBlock);
+            row.state = "proven " + net::provenWhere(r->account->provenAtBlock, r->account->tip);
             row.proven = true;
             row.notMine = !held;
           }
