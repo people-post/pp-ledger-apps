@@ -12,7 +12,7 @@ include(PpFetchPin)
 #      repo           tag                  used by
 pp_pin(pp-cpp-common  TAG v1.15.0)         # all: the runtime, JSON
 pp_pin(pp-cpp-crypto  TAG v2.2.0)          # all: sodium, ML-DSA, BoringSSL (namespace pp::crypto)
-pp_pin(pp-ledger      TAG lib-v4.4.0)      # all: the operation file, the client and chain libraries (pp::ledger)
+pp_pin(pp-ledger      TAG lib-v7.10.0)     # all: the operation file, the client and chain libraries (pp::ledger)
 pp_pin(pp-cpp-ui      TAG v0.9.3)          # the apps' GUI
 pp_pin(pp-cpp-core    TAG v7.20.1)         # the relay certificate codec (pp_core_net_cert), the card (pp_core_people_card),
                                            # the payment request (pp_core_payment_codec)
