@@ -421,7 +421,10 @@ pp::Roe<std::pair<int64_t, int64_t>> recordWindow(const pp::ledger::Ledger::Reco
   return std::visit(
       [](const auto &tx) -> std::pair<int64_t, int64_t> {
         if constexpr (std::is_base_of_v<pp::ledger::Ledger::TxIdempotencyWindow, std::decay_t<decltype(tx)>>) {
-          return {tx.validationTsMin, tx.validationTsMax};
+          if (tx.idempotentId != 0) { // the chain skips the window of a record with none (validateIdempotencyRules)
+            return {tx.validationTsMin, tx.validationTsMax};
+          }
+          return {0, std::numeric_limits<int64_t>::max()};
         } else {
           return {0, std::numeric_limits<int64_t>::max()};
         }

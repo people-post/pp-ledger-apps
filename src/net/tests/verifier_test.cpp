@@ -7,6 +7,7 @@
 #include "ledger/test_chain/TestChain.h"
 
 #include <gtest/gtest.h>
+#include <limits>
 #include <memory>
 
 using namespace apps::net;
@@ -304,6 +305,29 @@ TEST_F(VerifierTest, ABatchPartlyInABlockSaysWhichLanded) {
             "22 to account " + std::to_string(chain->accounts().at(1).id));
 }
 
+TEST_F(VerifierTest, ABatchTheNodePartlyRefusesIsSentRecordByRecordAndTheRestWatched) {
+  Verifier verifier(card());
+  const uint64_t to = chain->accounts().at(1).id;
+  const uint64_t tooMuch = TestChain::Options{}.balance * 4; // more than the account holds
+  const op::Operation batch =
+      signedBy(*chain, op::transfers(commonOf(*chain, 120), {{to, 33, 0}, {to, tooMuch, 0}}, 10'000));
+  auto said = link.send(batch);
+  ASSERT_TRUE(said) << said.error().message;
+  ASSERT_EQ(said.value().size(), 2u);
+  EXPECT_EQ(said.value()[0], "") << "taken";
+  EXPECT_NE(said.value()[1], "") << "refused, with the node's reason";
+  auto watch = verifier.watch(link, batch);
+  ASSERT_TRUE(watch) << watch.error().message;
+  watch.value().items[1].refused = said.value()[1];
+  walkDown(verifier, link, watch.value(), kInclusionPageBlocks);
+  auto sealed = chain->step();
+  ASSERT_TRUE(sealed) << sealed.error().message;
+  ASSERT_TRUE(verifier.advance(link, watch.value()));
+  EXPECT_EQ(watch.value().items[0].block, sealed.value().block.index) << "the one it took is found";
+  EXPECT_FALSE(watch.value().items[1].block);
+  EXPECT_FALSE(watch.value().complete()) << "the refused one is not proven absent while its window is open";
+}
+
 TEST_F(VerifierTest, WhenTheChainUnderTheTipIsNotTheOneCheckedTheWatchStartsAgain) {
   Verifier verifier(card());
   const op::Operation operation = transferOf(*chain, 300);
@@ -375,8 +399,25 @@ TEST(InclusionWatchEdges, TheWindowsFirstAndLastSlotsCountAsInIt) {
   EXPECT_TRUE(watch.found());
 }
 
-TEST(RecordWindow, IsTheWindowTheRecordSigns) {
+TEST(RecordWindow, IsTheWindowTheRecordSignsAndNoneWithoutAnIdempotentId) {
   pp::ledger::Ledger::TxDefault tx;
+  tx.idempotentId = 0; // the chain checks no window then (validateIdempotencyRules)
+  tx.validationTsMin = 100;
+  tx.validationTsMax = 200;
+  pp::ledger::Ledger::Record none;
+  none.type = pp::ledger::Ledger::T_DEFAULT;
+  none.data = pp::ledger::utl::binaryPack(tx);
+  auto open = recordWindow(none);
+  ASSERT_TRUE(open) << open.error().message;
+  EXPECT_EQ(open.value(), (std::pair<int64_t, int64_t>{0, std::numeric_limits<int64_t>::max()}));
+  InclusionWatch watch; // so a watch never finds it missing
+  InclusionWatch::Item item;
+  item.slotUntil = std::numeric_limits<uint64_t>::max();
+  watch.items = {item};
+  watch.checkedSlot = 1'000'000;
+  EXPECT_FALSE(watch.missed(watch.items[0]));
+
+  tx.idempotentId = 7;
   tx.validationTsMin = 100;
   tx.validationTsMax = 200;
   pp::ledger::Ledger::Record record;

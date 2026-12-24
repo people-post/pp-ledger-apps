@@ -45,6 +45,10 @@ whose slot lies in its window, so the app compares slots, as the chain does.
   window ended): it says it does not know. Check on another node before making it again.
 - A batch with only some of its transfers in a block names the ones that landed and the ones that did not. Make
   only the missing ones again, never the whole batch.
+- The node refuses a record when it is sent (short of funds, say): that is the node's word, and the record can
+  still land until its window ends. The app watches the records the node took and names the refused ones with
+  the node's reason. Check on another node before making them again.
+- A record with no idempotent id has no window the chain checks, so the app never says it did not land.
 
 A recovery is looked for on the chain itself: its new admin set pending or applied. It did not land once the
 checked tip's slot is past the window's end. Sending again is harmless: it is the same record, and the chain

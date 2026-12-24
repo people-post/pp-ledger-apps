@@ -257,26 +257,59 @@ std::string listItems(const net::InclusionWatch &watch, const std::function<bool
   return out;
 }
 
+/** Why a check could not be made, as " (why)", or nothing. */
+std::string because(const std::string &unchecked) { return unchecked.empty() ? std::string() : " (" + unchecked + ")"; }
+
+/** A refusal at sending is the node's word: the record can still land until its window ends. */
+constexpr const char *kRefusalIsAWord = "that is the node's word: a record it refused can still land until its window "
+                                        "ends";
+
 /** The last line of a checked submit that did not find every record (`unchecked`: why the last check failed). */
 std::string notAllLanded(const net::InclusionWatch *watch, const std::string &unchecked) {
-  const std::string why = unchecked.empty() ? std::string() : " (" + unchecked + ")";
-  if (watch && watch->landed() > 0) {
-    const bool complete = watch->complete();
-    return std::to_string(watch->landed()) + " of " + std::to_string(watch->items.size()) +
-           " in a block, checked back to block 0: " + listItems(*watch, [](const auto &i) { return i.block.has_value(); }) +
-           ". Not in a block: " + listItems(*watch, [](const auto &i) { return !i.block; }) +
-           (complete ? ", which did not land (in no block from before its window opened to past its end). Make only "
-                       "those again, never the whole operation."
-                     : ", and whether they landed is not known" + why +
-                           ". Check on another node (Network) before making only those again, never the whole "
-                           "operation.");
+  if (!watch) {
+    return "Not looked for: the chain could not be checked" + because(unchecked) +
+           ". Whether it landed is not known: check on another node (Network) before making it again.";
   }
-  if (watch && watch->complete()) {
+  const auto missed = [watch](const auto &i) { return watch->missed(i); };
+  const auto refused = [watch](const auto &i) { return !i.block && !watch->missed(i) && !i.refused.empty(); };
+  const auto unknown = [watch](const auto &i) { return !i.block && !watch->missed(i) && i.refused.empty(); };
+  const auto any = [watch](const auto &pick) { return std::any_of(watch->items.begin(), watch->items.end(), pick); };
+  if (std::all_of(watch->items.begin(), watch->items.end(), missed)) {
     return "In no block from before its window opened to past its end, checked back to block 0: it did not land. Make "
            "it again.";
   }
-  return "Not seen in a block, and the chain from before its window opened to past its end could not be checked" + why +
-         ": whether it landed is not known. Check on another node (Network) before making it again.";
+  if (watch->items.size() == 1) {
+    return "Not seen in a block, and the chain from before its window opened to past its end could not be checked" +
+           because(unchecked) + ": whether it landed is not known. Check on another node (Network) before making it "
+                                "again.";
+  }
+  std::string out = std::to_string(watch->landed()) + " of " + std::to_string(watch->items.size()) +
+                    " in a block, checked back to block 0";
+  if (watch->landed() > 0) {
+    out += ": " + listItems(*watch, [](const auto &i) { return i.block.has_value(); });
+  }
+  out += ".";
+  if (any(missed)) {
+    out += " Did not land (in no block from before its window opened to past its end): " + listItems(*watch, missed) +
+           ".";
+  }
+  if (any(refused)) {
+    std::string whys;
+    for (const auto &item : watch->items) {
+      if (refused(item) && whys.find(item.refused) == std::string::npos) {
+        whys += (whys.empty() ? "" : "; ") + item.refused;
+      }
+    }
+    out += " Refused by the node (" + whys + "): " + listItems(*watch, refused) + "; " + kRefusalIsAWord + ".";
+  }
+  if (any(unknown)) {
+    out += " Not known" + because(unchecked) + ": " + listItems(*watch, unknown) + ".";
+  }
+  out += any(missed) ? " Make again only the ones that did not land, never the whole operation." : "";
+  out += any(refused) || any(unknown) ? " Check the others on another node (Network) before making them again, never "
+                                        "the whole operation."
+                                      : "";
+  return out;
 }
 
 } // namespace
@@ -292,25 +325,57 @@ void Online::submit(const op::Operation &operation,
         // Sent first, every time: a resend is the same record (the same idempotent id), refused as a duplicate once
         // the chain has it (pp-specs PAYMENT.md: a resend is the same payment), and it is then looked for like any.
         std::string sentStatus = "Sent.";
+        std::vector<std::string> refusals; // per record, as the node said at sending; "" taken
         {
           std::lock_guard lock(mutex_);
-          std::string error = linkLocked();
-          if (error.empty()) {
-            auto sent = link_.submit(operation);
-            error = sent ? "" : sent.error().message;
-          }
-          if (error.find("Duplicate idempotent id") != std::string::npos) {
-            error.clear();
-            sentStatus = "Sent before.";
-          }
-          if (!error.empty()) {
-            progress(error, false, true);
+          if (std::string down = linkLocked(); !down.empty()) {
+            progress(down, false, true);
             return;
+          }
+          auto said = link_.send(operation);
+          if (!said) { // nothing sent
+            progress(said.error().message, false, true);
+            return;
+          }
+          size_t before = 0;
+          for (auto &why : said.value()) {
+            if (why.find("Duplicate idempotent id") != std::string::npos) {
+              why.clear(); // the chain has it already, or holds it pooled: looked for like any
+              ++before;
+            }
+          }
+          refusals = std::move(said.value());
+          const size_t refused = static_cast<size_t>(
+              std::count_if(refusals.begin(), refusals.end(), [](const std::string &w) { return !w.empty(); }));
+          if (refused == refusals.size()) {
+            std::string whys;
+            for (const auto &why : refusals) {
+              if (whys.find(why) == std::string::npos) {
+                whys += (whys.empty() ? "" : "; ") + why;
+              }
+            }
+            progress((refusals.size() == 1 ? "The node refused it: " : "The node refused all its records: ") + whys +
+                         ". That is the node's word: it can still land until its window ends, so check on another "
+                         "node (Network) before making it again.",
+                     false, true);
+            return;
+          }
+          if (refused > 0) {
+            sentStatus = "Sent " + std::to_string(refusals.size() - refused) + " of " +
+                         std::to_string(refusals.size()) + " (the node refused the others).";
+          } else if (before == refusals.size()) {
+            sentStatus = "Sent before.";
           }
         }
         const int64_t until = latestEnd(operation, nowSeconds());
         if (!verifier) {
-          // No card (Review needs none): the node's word, said so.
+          // No card (Review needs none): the node's word, said so. Its word of a batch partly refused ends here.
+          if (std::any_of(refusals.begin(), refusals.end(), [](const std::string &w) { return !w.empty(); })) {
+            progress(sentStatus + " With no network card set, which landed cannot be checked: check on a node with "
+                                  "the network's card before making any again.",
+                     false, true);
+            return;
+          }
           progress(sentStatus + " Waiting for it to be in a block…", false, false);
           while (running() && nowSeconds() <= until + 60) {
             pause(running, 5);
@@ -391,6 +456,9 @@ void Online::submit(const op::Operation &operation,
               continue;
             }
             watch = std::move(started.value());
+            for (size_t i = 0; i < watch->items.size() && i < refusals.size(); ++i) {
+              watch->items[i].refused = refusals[i];
+            }
           }
           if (!watch->bottomReached()) {
             auto down = verifier->deepen(link_, *watch);
@@ -413,6 +481,11 @@ void Online::submit(const op::Operation &operation,
             walking = !watch->bottomReached(); // the chain under the tip changed: walk down again
           }
           unchecked.clear();
+          const bool tookAllFound = std::all_of(watch->items.begin(), watch->items.end(),
+                                                [](const auto &i) { return i.block || !i.refused.empty(); });
+          if (tookAllFound && !watch->found()) {
+            break; // the ones the node took are in; the refused ones are reported as its word
+          }
           if (watch->found()) {
             progress("In a block, checked back to block 0: done. (A new block is not final yet: the chain makes it "
                      "final as it goes on.)",

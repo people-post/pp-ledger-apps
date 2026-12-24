@@ -194,7 +194,7 @@ pp::Roe<std::vector<pp::ledger::Ledger::Record>> ChainLink::transactions(uint64_
   return std::move(found.value().transactions);
 }
 
-pp::Roe<void> ChainLink::submit(const op::Operation &operation) {
+pp::Roe<std::vector<std::string>> ChainLink::send(const op::Operation &operation) {
   if (!state_) {
     return pp::Error("Not linked to a node");
   }
@@ -216,20 +216,33 @@ pp::Roe<void> ChainLink::submit(const op::Operation &operation) {
   if (!operation.genesisHash.empty() && chain.value().genesisHash != operation.genesisHash) {
     return pp::Error("This operation is for another chain of network " + operation.networkId);
   }
+  std::vector<std::string> said;
+  for (const auto &record : records.value()) {
+    auto sent = state_->client.submitTransaction(record);
+    said.push_back(sent ? "" : sent.error().message);
+  }
+  return said;
+}
+
+pp::Roe<void> ChainLink::submit(const op::Operation &operation) {
+  auto said = send(operation);
+  if (!said) {
+    return said.error();
+  }
   size_t refused = 0;
   std::string why;
-  for (const auto &record : records.value()) {
-    if (auto sent = state_->client.submitTransaction(record); !sent) {
+  for (const auto &one : said.value()) {
+    if (!one.empty()) {
       ++refused;
-      why = sent.error().message;
+      why = one;
     }
   }
-  if (refused == records.value().size() && refused == 1) {
+  if (refused == said.value().size() && refused == 1) {
     return pp::Error("The node refused it: " + why);
   }
   if (refused > 0) {
-    return pp::Error("The node refused " + std::to_string(refused) + " of its " +
-                     std::to_string(records.value().size()) + " transfers (the others were sent): " + why);
+    return pp::Error("The node refused " + std::to_string(refused) + " of its " + std::to_string(said.value().size()) +
+                     " transfers (the others were sent): " + why);
   }
   return {};
 }

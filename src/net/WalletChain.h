@@ -134,7 +134,8 @@ pp::Roe<uint64_t> slotAt(const pp::ledger::BlockChainConfig &config, int64_t tim
 
 /**
  * A record's window as it signs it (validationTsMin, validationTsMax: Unix seconds). The chain admits it only into a
- * block whose slot lies from slotAt(min) to slotAt(max), both included. A record kind with no window: 0 to INT64_MAX.
+ * block whose slot lies from slotAt(min) to slotAt(max), both included. A record kind with no window, or one whose
+ * idempotentId is 0 (the chain then checks no window): 0 to INT64_MAX, so it is never found missing.
  */
 pp::Roe<std::pair<int64_t, int64_t>> recordWindow(const pp::ledger::Ledger::Record &record);
 
@@ -158,6 +159,8 @@ struct InclusionWatch {
     int64_t validUntil{0};
     /** The checked block that holds it. */
     std::optional<uint64_t> block;
+    /** What the node said when it refused it at sending (its word only: it may still land); "" when it took it. */
+    std::string refused;
   };
   std::vector<Item> items;
   /** The top of the run: the signed tip it was read under last. */
