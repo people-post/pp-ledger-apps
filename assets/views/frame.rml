@@ -12,7 +12,7 @@
     <span class="tab" data-for="tab : tabs" data-if="it_index &lt; 3" data-attr-id="it_index &lt; 3 ? 'nav-' + tab.id : ''" data-class-current="current == tab.id" data-event-click="nav_go(tab.id)">{{tab.title}}</span>
     <span class="more" data-if="tabs.size &gt; 3">
       <input type="checkbox" id="nav-more-open" class="fold-toggle"/>
-      <label for="nav-more-open" id="nav-more" class="tab" data-class-current="current != tabs[0].id &amp;&amp; current != tabs[1].id &amp;&amp; current != tabs[2].id"><span>More</span><span class="chev">&#x203A;</span></label>
+      <label for="nav-more-open" id="nav-more" class="tab" data-class-current="tabs.size &gt; 3 ? (current != tabs[0].id &amp;&amp; current != tabs[1].id &amp;&amp; current != tabs[2].id) : false"><span>More</span><span class="chev">&#x203A;</span></label>
       <div class="menu">
         <div class="menu-item" data-for="tab : tabs" data-if="it_index &gt;= 3" data-attr-id="it_index &gt;= 3 ? 'nav-' + tab.id : ''" data-class-current="current == tab.id" data-event-click="nav_go(tab.id)">{{tab.title}}</div>
       </div>

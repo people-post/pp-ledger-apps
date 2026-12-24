@@ -19,6 +19,7 @@ idle
 wait 5
 click #registrar-id
 type @ACCOUNT@
+click #registrar-more
 click #registrar-domain
 type @DOMAIN@
 answer @OUT@/owner.pub

@@ -5,26 +5,42 @@
 </head>
 <body template="frame">
   <div class="page" data-model="rounds">
-    <div class="card">
-      <h1>Fee rounds</h1>
-      <p class="muted">Every fee collects in the fee account (balance {{balance}}). A round hands it on to the
-        network's miners and relays: its period read from the chain, the relays' measures, the rules, the
-        payouts signed by the fee account's holders.</p>
-      <div class="row">
-        <button id="rounds-next" class="primary" data-event-click="rounds_next()">Start the next round</button>
-        <button id="rounds-import" data-event-click="rounds_import()">Import a round file…</button>
+    <div class="card summary">
+      <p class="eyebrow">The fee account's balance</p>
+      <p class="figure">{{balance}}</p>
+      <div class="actions">
+        <button id="rounds-next" class="primary big" data-event-click="rounds_next()">Start the next round</button>
+        <button id="rounds-import" class="big" data-event-click="rounds_import()">Import a round file…</button>
       </div>
       <p class="notice" data-if="notice != ''">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
+      <div class="fold-group">
+        <input type="checkbox" id="fold-rounds-how" class="fold-toggle"/>
+        <label for="fold-rounds-how" class="fold"><span class="grow">How a round works</span><span class="chev">&#x203A;</span></label>
+        <div class="fold-body">
+          <p class="sub">Every fee collects in the fee account. A round hands it on to the network's miners and relays:
+            its period read from the chain, the relays' measures, the rules, the payouts signed by the fee account's
+            holders.</p>
+        </div>
+      </div>
     </div>
     <div class="card">
       <h2>Rounds so far</h2>
       <p class="muted" data-if="rows.size == 0">None yet. Another holder's rounds come in as round files (Import).</p>
-      <div class="item" data-for="row : rows">
-        <span style="width: 60dp;"><strong>{{row.number}}</strong></span>
-        <span class="grow">blocks {{row.blocks}} · paid {{row.paid}}</span>
-        <span class="mono" style="width: 170dp;">{{row.digest}}</span>
-        <button class="small" data-attr-id="'round-export-' + it_index" data-event-click="rounds_export(it_index)">Save round file…</button>
+      <div class="fold-group" data-for="row : rows">
+        <input type="checkbox" class="fold-toggle" data-attr-id="'fold-round-' + it_index"/>
+        <label class="list-row" data-attr-for="'fold-round-' + it_index">
+          <span class="name" style="width: 60dp;">{{row.number}}</span>
+          <span class="grow">blocks {{row.blocks}}</span>
+          <span class="sub">paid {{row.paid}}</span>
+          <span class="chev">&#x203A;</span>
+        </label>
+        <div class="fold-body opened">
+          <div class="kv"><span class="k">Its digest</span><span class="v mono">{{row.digest}}</span></div>
+          <div class="actions">
+            <button class="small" data-attr-id="'round-export-' + it_index" data-event-click="rounds_export(it_index)">Save round file…</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
