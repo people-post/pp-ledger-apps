@@ -35,6 +35,10 @@ public:
   const std::optional<pp::ledger::NetworkCard> &networkCard() const override { return card_; }
   /** Keep `card` with the node, and ask its first node from now on. */
   pp::Roe<void> pinCard(const pp::ledger::NetworkCard &card) override;
+  /** A role app takes nodes besides its card's: kept with the card, dropped when another card is pinned. */
+  bool addsNodes() const override { return true; }
+  std::vector<std::string> addedNodes() const override { return added_; }
+  pp::Roe<void> addNode(const std::string &address) override;
   /** Checked reads from the card's block 0; null while no card is set. */
   std::shared_ptr<net::Verifier> verifier() const { return verifier_; }
 
@@ -58,8 +62,9 @@ public:
 private:
   /** Link to the address set, if not linked to it yet; "" or the error. Holds `mutex_`. */
   std::string linkLocked();
-  /** network.json: the card and the node. */
-  pp::Roe<void> saveSettings(const std::optional<pp::ledger::NetworkCard> &card, const std::string &address);
+  /** network.json: the card, the nodes added besides its own, and the node asked. */
+  pp::Roe<void> saveSettings(const std::optional<pp::ledger::NetworkCard> &card, const std::vector<std::string> &added,
+                             const std::string &address);
 
   ui_host::UiApp &app_;
   ui_host::Session &session_;
@@ -67,6 +72,7 @@ private:
   net::ChainLink link_;
   std::string address_;
   std::optional<pp::ledger::NetworkCard> card_;
+  std::vector<std::string> added_;
   std::shared_ptr<net::Verifier> verifier_;
 };
 

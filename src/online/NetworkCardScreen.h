@@ -31,7 +31,12 @@ private:
   void use(const std::string &address) override;
   /** Copy the pinned card's network id, exactly. */
   void copyId() override;
+  /** Add the typed node once it verifies back to the card's block 0 (CardHolder::addNode); offered when the holder
+      takes nodes besides the card's. */
+  void addNode() override;
 
+  /** The card's nodes and those added besides them: every node this page asks and checks. */
+  std::vector<std::string> nodesToAsk(const pp::ledger::NetworkCard &card) const;
   void pin(const pp::ledger::NetworkCard &card, const std::string &how);
   void say(const std::string &error, const std::string &notice = "");
 

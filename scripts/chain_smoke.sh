@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Chain smoke (development builds, PP_APPS_DEV_HOOKS=ON): drive the role apps against pp-ledger's
 # local smoke network and check the chain after —
-#   pp-ledger-reserve: a reserve → registrar transfer (the registrar's balance);
+#   pp-ledger-reserve: the network pinned from the card and a node besides the card's added, checked back to
+#   block 0; a reserve → registrar transfer (the registrar's balance);
 #   pp-ledger-admin: a config update raising the mint cap (the config in force), a mint to the
 #   reserve (the reserve's balance), a rotation of the admin set (2 of 4);
 #   pp-ledger-registrar: an issued account for an owner key, with its domain, funded by the registrar;
@@ -33,13 +34,14 @@ mkdir -p "$out"
 "$ledger/scripts/test/pp_ledger_network.sh" up >"$out/network.log" 2>&1 || { echo "FAIL: network up"; exit 1; }
 trap '"$ledger/scripts/test/pp_ledger_network.sh" stop >/dev/null 2>&1 || true' EXIT
 node=$(cat "$smoke/relay/listen.multiaddr")
+second=$(cat "$smoke/multiaddrs/beacon") # a node not on the card, added on the Reserve's Network page
 
 balance() { # account $1's native balance
   "$client" -b --host "$node" account "$1" 2>/dev/null | tr -d ' \n' | sed -n 's/.*"mBalances":{"0":\(-\{0,1\}[0-9]*\).*/\1/p'
 }
 run_app() { # <app> <home> <script>
   local app=$1 home=$2 script=$3
-  sed -e "s|@OUT@|$out|g" -e "s|@NODE@|$node|g" -e "s|@AMOUNT@|$amount|g" -e "s|@MINT@|$mint|g" -e "s|@CAP@|$cap|g" \
+  sed -e "s|@OUT@|$out|g" -e "s|@NODE@|$node|g" -e "s|@SECOND@|$second|g" -e "s|@AMOUNT@|$amount|g" -e "s|@MINT@|$mint|g" -e "s|@CAP@|$cap|g" \
     -e "s|@ACCOUNT@|$account|g" -e "s|@FUND@|$fund|g" -e "s|@ISSUE@|$issue|g" -e "s|@SEND@|$send|g" \
     -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" -e "s|@NETWORK@|${networkId:-}|g" -e "s|@FRIEND@|${friend:-}|g" \
     "$here/tests/ui/$script" >"$out/$script"

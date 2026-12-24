@@ -4,6 +4,7 @@
 #include "common/io/Json.h"
 #include "ledger/common/BinaryPack.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -95,6 +96,7 @@ void Online::compare(const op::Operation &operation,
 void Online::load() {
   address_.clear();
   card_.reset();
+  added_.clear();
   if (auto json = session_.vault.readFile(kSettingsFile); json && !json.value().empty()) {
     pp::common::Object root;
     if (pp::common::io::objectFromJsonString(root, json.value())) {
@@ -102,6 +104,13 @@ void Online::load() {
       if (const pp::common::Object *card = root.getObject("card")) {
         if (auto read = pp::ledger::NetworkCard::fromObject(*card)) {
           card_ = std::move(read.value());
+        }
+      }
+      if (const pp::common::Array *added = card_ ? root.getArray("added") : nullptr) {
+        for (const auto &node : added->elements) {
+          if (const auto *address = std::get_if<std::string>(&node)) {
+            added_.push_back(*address);
+          }
         }
       }
     }
@@ -112,17 +121,20 @@ void Online::load() {
   }
 }
 
-pp::Roe<void> Online::saveSettings(const std::optional<pp::ledger::NetworkCard> &card, const std::string &address) {
+pp::Roe<void> Online::saveSettings(const std::optional<pp::ledger::NetworkCard> &card,
+                                   const std::vector<std::string> &added, const std::string &address) {
   pp::common::Object root;
   if (card) {
     root.set("card", card->toObject());
+    std::vector<pp::common::Value> nodes(added.begin(), added.end());
+    root.set("added", pp::common::Object::array(std::move(nodes)));
   }
   root.set("node", address);
   return session_.vault.writeFile(kSettingsFile, pp::common::io::objectToJsonString(root));
 }
 
 pp::Roe<void> Online::saveAddress(const std::string &address) {
-  if (auto saved = saveSettings(card_, address); !saved) {
+  if (auto saved = saveSettings(card_, added_, address); !saved) {
     return saved;
   }
   address_ = address;
@@ -136,15 +148,34 @@ pp::Roe<void> Online::pinCard(const pp::ledger::NetworkCard &card) {
   if (card.nodes.empty()) {
     return pp::Error("The card names no node to ask");
   }
-  if (auto saved = saveSettings(card, card.nodes.front()); !saved) {
+  if (auto saved = saveSettings(card, {}, card.nodes.front()); !saved) {
     return saved;
   }
   card_ = card;
+  added_.clear(); // another network's nodes, or the same card's again: added afresh
   verifier_ = std::make_shared<net::Verifier>(card);
   address_ = card.nodes.front();
   if (onStatus) {
     onStatus("");
   }
+  return {};
+}
+
+pp::Roe<void> Online::addNode(const std::string &address) {
+  if (!card_) {
+    return pp::Error("Pin the network's card first: an added node is checked against its block 0");
+  }
+  const bool known = std::find(card_->nodes.begin(), card_->nodes.end(), address) != card_->nodes.end() ||
+                     std::find(added_.begin(), added_.end(), address) != added_.end();
+  if (known) {
+    return {};
+  }
+  auto added = added_;
+  added.push_back(address);
+  if (auto saved = saveSettings(card_, added, address_); !saved) {
+    return saved;
+  }
+  added_ = std::move(added);
   return {};
 }
 

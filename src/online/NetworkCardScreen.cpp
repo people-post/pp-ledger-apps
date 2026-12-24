@@ -25,6 +25,31 @@ int64_t now() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
+/** A node's row as its check came out. */
+views::NodeRow rowOf(const net::NodeView &v, bool current) {
+  views::NodeRow row{v.address, "", views::NodeTone::NoAnswer, current};
+  switch (v.state) {
+  case net::NodeState::Verified:
+    row.state = "verified: " + tipText(*v.tip);
+    row.tone = views::NodeTone::Checked;
+    break;
+  case net::NodeState::Behind:
+    row.state = "verified: " + tipText(*v.tip) +
+                (v.behindBy > 0 ? " — BEHIND the others by " + formatAmount(v.behindBy) + " blocks" : "");
+    row.tone = views::NodeTone::Behind;
+    break;
+  case net::NodeState::NoAnswer:
+    row.state = "no answer: " + v.error;
+    row.tone = views::NodeTone::NoAnswer;
+    break;
+  case net::NodeState::Failed:
+    row.state = "its answer does not check: " + v.error;
+    row.tone = views::NodeTone::Failed;
+    break;
+  }
+  return row;
+}
+
 } // namespace
 
 std::string ago(int64_t timestamp) {
@@ -59,22 +84,33 @@ void NetworkCardScreen::say(const std::string &error, const std::string &notice)
   refresh();
 }
 
+std::vector<std::string> NetworkCardScreen::nodesToAsk(const pp::ledger::NetworkCard &card) const {
+  std::vector<std::string> nodes = card.nodes;
+  for (const auto &node : holder_.addedNodes()) {
+    if (std::find(nodes.begin(), nodes.end(), node) == nodes.end()) {
+      nodes.push_back(node);
+    }
+  }
+  return nodes;
+}
+
 void NetworkCardScreen::willShow() {
   const auto &card = holder_.networkCard();
   view_.pinned = card.has_value();
+  view_.addsNodes = holder_.addsNodes();
   view_.nodes.clear();
   if (!card) {
     view_.network.clear();
     view_.genesis.clear();
-    say("", "Pin your network: import the network card its operators publish, or type it. Check block 0's hash "
-            "against a second source you trust — everything shown and made here is checked back to it. Until "
-            "a card is set, nothing is made: a node's answers cannot be checked.");
+    say(""); // the page itself says what to do, and that nothing is made until a card is pinned
     return;
   }
   view_.network = card->networkId;
   view_.genesis = wallet::hashForPeople(card->genesisHash);
-  for (const auto &node : card->nodes) {
-    view_.nodes.push_back({node, "not asked yet", views::NodeTone::NotAsked, node == online_.address()});
+  for (const auto &node : nodesToAsk(*card)) {
+    const bool added = std::find(card->nodes.begin(), card->nodes.end(), node) == card->nodes.end();
+    view_.nodes.push_back({node, added ? "added by you, not on the card; not asked yet" : "not asked yet",
+                           views::NodeTone::NotAsked, node == online_.address()});
   }
   say("");
 }
@@ -140,38 +176,16 @@ void NetworkCardScreen::check() {
   view_.busy = true;
   say("", "Asking each node, and checking what it says back to block 0…");
   auto views = std::make_shared<std::vector<net::NodeView>>();
-  const pp::ledger::NetworkCard pinned = *card;
+  pp::ledger::NetworkCard pinned = *card;
+  pinned.nodes = nodesToAsk(*card);
   app_->runInBackground([views, pinned] { *views = net::checkNodes(pinned); },
                         [this, views] {
                           view_.busy = false;
                           view_.nodes.clear();
                           size_t good = 0;
                           for (const auto &v : *views) {
-                            std::string state;
-                            views::NodeTone tone = views::NodeTone::NoAnswer;
-                            switch (v.state) {
-                            case net::NodeState::Verified:
-                              ++good;
-                              state = "verified: " + tipText(*v.tip);
-                              tone = views::NodeTone::Checked;
-                              break;
-                            case net::NodeState::Behind:
-                              ++good;
-                              state = "verified: " + tipText(*v.tip) +
-                                      (v.behindBy > 0 ? " — BEHIND the others by " + formatAmount(v.behindBy) + " blocks"
-                                                      : "");
-                              tone = views::NodeTone::Behind;
-                              break;
-                            case net::NodeState::NoAnswer:
-                              state = "no answer: " + v.error;
-                              tone = views::NodeTone::NoAnswer;
-                              break;
-                            case net::NodeState::Failed:
-                              state = "its answer does not check: " + v.error;
-                              tone = views::NodeTone::Failed;
-                              break;
-                            }
-                            view_.nodes.push_back({v.address, state, tone, v.address == online_.address()});
+                            good += v.state == net::NodeState::Verified || v.state == net::NodeState::Behind ? 1 : 0;
+                            view_.nodes.push_back(rowOf(v, v.address == online_.address()));
                           }
                           say(good == 0 ? "No node's answer could be verified." : "",
                               std::to_string(good) + " of " + std::to_string(views->size()) +
@@ -193,10 +207,14 @@ void NetworkCardScreen::copyId() {
 }
 
 void NetworkCardScreen::use(const std::string &address) {
-  // By address, not by row: a check that finished since the click may have rebuilt the rows. An address the pinned
-  // card no longer names is ignored.
+  // By address, not by row: a check that finished since the click may have rebuilt the rows. An address neither the
+  // pinned card nor the nodes added besides it name is ignored.
   const auto &card = holder_.networkCard();
-  if (!card || std::find(card->nodes.begin(), card->nodes.end(), address) == card->nodes.end()) {
+  if (!card) {
+    return;
+  }
+  const auto nodes = nodesToAsk(*card);
+  if (std::find(nodes.begin(), nodes.end(), address) == nodes.end()) {
     return;
   }
   if (auto saved = online_.saveAddress(address); !saved) {
@@ -207,6 +225,60 @@ void NetworkCardScreen::use(const std::string &address) {
     node.current = node.address == address;
   }
   say("", "Asked from now on: this node.");
+}
+
+void NetworkCardScreen::addNode() {
+  const auto &card = holder_.networkCard();
+  if (!card || view_.busy || !holder_.addsNodes()) {
+    return;
+  }
+  const std::string address = trimmed(view_.typedAddress);
+  if (address.empty()) {
+    say("Type the node's address: it starts with /ip4/ or /dns4/ and ends with /p2p/ and a long id.");
+    return;
+  }
+  // The node alone, with the card's network and block 0: the card's own checks of an address, then its answers.
+  pp::ledger::NetworkCard alone = *card;
+  alone.nodes = {address};
+  if (auto checked = pp::ledger::NetworkCard::fromObject(alone.toObject()); !checked) {
+    say(checked.error().message + ".");
+    return;
+  }
+  view_.busy = true;
+  say("", "Asking " + address + ", and checking what it says back to block 0…");
+  auto views = std::make_shared<std::vector<net::NodeView>>();
+  app_->runInBackground([views, alone] { *views = net::checkNodes(alone); },
+                        [this, views, address] {
+                          view_.busy = false;
+                          if (views->empty()) {
+                            say("The node was not asked. It is not added.");
+                            return;
+                          }
+                          const net::NodeView &v = views->front();
+                          if (v.state == net::NodeState::NoAnswer) {
+                            say("No answer from it: " + v.error + ". It is not added.");
+                            return;
+                          }
+                          if (v.state == net::NodeState::Failed) {
+                            say("Its answer does not check against this card's block 0: " + v.error +
+                                ". It is not added.");
+                            return;
+                          }
+                          if (auto kept = holder_.addNode(address); !kept) {
+                            say(kept.error().message + ".");
+                            return;
+                          }
+                          view_.typedAddress.clear();
+                          // The rows as they are (the card's nodes keep their last check), and this one's.
+                          auto row = std::find_if(view_.nodes.begin(), view_.nodes.end(),
+                                                  [&](const views::NodeRow &r) { return r.address == address; });
+                          if (row != view_.nodes.end()) {
+                            *row = rowOf(v, row->current);
+                          } else {
+                            view_.nodes.push_back(rowOf(v, address == online_.address()));
+                          }
+                          say("", "Added: it verifies back to block 0. Choose Ask this one to read through it.");
+                        });
 }
 
 } // namespace apps::online

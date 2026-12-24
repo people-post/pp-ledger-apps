@@ -65,5 +65,9 @@ network's operators publish, or type it, and **check that hash against a second 
 hash means a wrong chain. Then *Check* asks each node. Until a card is set, the app makes no operation: a node's
 answers cannot be checked. Reviewing and signing a file needs no card. The Signer never connects to anything.
 
+A node the card does not name (your own relay, say) can be added under **Add a node that is not on the card**:
+it is kept only once its answers check back to the card's first block, as the card's nodes do, and *Ask this
+one* then reads through it. Pinning another card drops the nodes added for the last one.
+
 Next: [Signing](signing.md) · [Reserve](reserve.md) · [Admin](admin.md) · [Registrar](registrar.md) ·
 [The genesis ceremony](genesis-ceremony.md) · [Fees](fees.md) · [Token](token.md) · [Wallet](wallet.md)

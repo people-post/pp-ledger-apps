@@ -6,6 +6,8 @@
 #include "common/Error.h"
 
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace apps::online {
 
@@ -14,6 +16,14 @@ public:
   virtual const std::optional<pp::ledger::NetworkCard> &networkCard() const = 0;
   /** Keep `card`: every read is checked from it from now on, and the node asked is its first. */
   virtual pp::Roe<void> pinCard(const pp::ledger::NetworkCard &card) = 0;
+  /** Whether the person may add a node besides the card's (addNode). */
+  virtual bool addsNodes() const { return false; }
+  /** The nodes added besides the card's, for the card pinned: asked and checked as its own are. */
+  virtual std::vector<std::string> addedNodes() const { return {}; }
+  /** Keep `address` besides the card's nodes (checked against its block 0 first, by the caller). */
+  virtual pp::Roe<void> addNode(const std::string &address) {
+    return pp::Error("This app asks only its card's nodes: " + address + " is not added");
+  }
 
 protected:
   ~CardHolder() = default;
