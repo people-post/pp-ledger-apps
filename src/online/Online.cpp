@@ -98,6 +98,7 @@ void Online::load() {
   address_.clear();
   card_.reset();
   added_.clear();
+  ownsCard_ = true;
   if (auto json = session_.vault.readFile(kSettingsFile); json && !json.value().empty()) {
     pp::common::Object root;
     if (pp::common::io::objectFromJsonString(root, json.value())) {
@@ -125,7 +126,7 @@ void Online::load() {
 pp::Roe<void> Online::saveSettings(const std::optional<pp::ledger::NetworkCard> &card,
                                    const std::vector<std::string> &added, const std::string &address) {
   pp::common::Object root;
-  if (card) {
+  if (card && ownsCard_) {
     root.set("card", card->toObject());
     std::vector<pp::common::Value> nodes(added.begin(), added.end());
     root.set("added", pp::common::Object::array(std::move(nodes)));
@@ -153,6 +154,7 @@ pp::Roe<void> Online::pinCard(const pp::ledger::NetworkCard &card) {
     return saved;
   }
   card_ = card;
+  ownsCard_ = true;
   added_.clear(); // another network's nodes, or the same card's again: added afresh
   verifier_ = std::make_shared<net::Verifier>(card);
   address_ = card.nodes.front();
@@ -160,6 +162,16 @@ pp::Roe<void> Online::pinCard(const pp::ledger::NetworkCard &card) {
     onStatus("");
   }
   return {};
+}
+
+void Online::useCard(const std::optional<pp::ledger::NetworkCard> &card) {
+  card_ = card;
+  ownsCard_ = false;
+  added_.clear();
+  verifier_ = card ? std::make_shared<net::Verifier>(*card) : nullptr;
+  if (onStatus) {
+    onStatus(!card_ ? "No network card: nothing is checked" : address_.empty() ? "No node set" : "");
+  }
 }
 
 pp::Roe<void> Online::addNode(const std::string &address, const pp::ledger::NetworkCard &checkedAgainst) {

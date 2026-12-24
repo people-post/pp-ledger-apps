@@ -60,7 +60,7 @@ uint64_t native(const pp::ledger::Client::Wallet &wallet) {
 std::string WalletDesk::load() {
   auto book = wallet::WalletBook::load(session_.vault);
   book_ = book ? std::move(book.value()) : wallet::WalletBook{};
-  verifier_ = book_.card ? std::make_shared<net::Verifier>(*book_.card) : nullptr;
+  online_.useCard(book_.card);
   return book ? "" : book.error().message;
 }
 
@@ -74,7 +74,7 @@ pp::Roe<void> WalletDesk::pinCard(const pp::ledger::NetworkCard &card) {
   if (auto saved = save(); !saved) {
     return saved;
   }
-  verifier_ = std::make_shared<net::Verifier>(card);
+  online_.useCard(card);
   return online_.saveAddress(card.nodes.front());
 }
 

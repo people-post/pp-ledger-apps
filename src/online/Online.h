@@ -35,6 +35,11 @@ public:
   const std::optional<pp::ledger::NetworkCard> &networkCard() const override { return card_; }
   /** Keep `card` with the node, and ask its first node from now on. */
   pp::Roe<void> pinCard(const pp::ledger::NetworkCard &card) override;
+  /**
+   * Check every read from `card`, kept elsewhere (the wallet's book): the status, Review's comparison and what is
+   * submitted use it as a pinned card's, and network.json keeps the node only. None: unchecked again.
+   */
+  void useCard(const std::optional<pp::ledger::NetworkCard> &card);
   /** A role app takes nodes besides its card's: kept with the card, dropped when another card is pinned. */
   bool addsNodes() const override { return true; }
   std::vector<std::string> addedNodes() const override { return added_; }
@@ -73,6 +78,8 @@ private:
   std::string address_;
   std::optional<pp::ledger::NetworkCard> card_;
   std::vector<std::string> added_;
+  /** Whether card_ is this app's own (kept in network.json), not one handed over by useCard. */
+  bool ownsCard_{true};
   std::shared_ptr<net::Verifier> verifier_;
 };
 
