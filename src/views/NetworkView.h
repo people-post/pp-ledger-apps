@@ -1,5 +1,6 @@
 #pragma once
-// The wallet's Network page (assets/views/wallet_network.rml): what it shows, and what it asks the screen to do.
+// The Network page of an app that reads a network card (assets/views/network_card.rml): what it shows, and what it
+// asks the screen to do. An app makes nothing until a card is pinned.
 
 #include <ui/data/DataModelHandle.h>
 
@@ -10,7 +11,7 @@ namespace apps::views {
 
 /** The data model the page binds (its data-model attribute) and the view file. */
 inline constexpr const char *kNetworkModel = "wnet";
-inline constexpr const char *kNetworkViewFile = "wallet_network.rml";
+inline constexpr const char *kNetworkViewFile = "network_card.rml";
 
 /** How a node's last check came out; the row's colour follows it, its words say it. */
 enum class NodeTone {
@@ -25,7 +26,7 @@ struct NodeRow {
   std::string address;
   std::string state; ///< the words under the address
   NodeTone tone{NodeTone::NotAsked};
-  bool current{false}; ///< the node the wallet asks
+  bool current{false}; ///< the node the app asks
 
   /** The tone as the view's class suffix (tone-<name>); non-const for the data model's getter. */
   std::string toneName();
@@ -40,6 +41,10 @@ struct NetworkView {
   std::string typedNetwork;
   std::string typedGenesis;
   std::string typedNodes;
+  /** The page offers a node besides the card's (NetworkActions::addNode). */
+  bool addsNodes{false};
+  /** A node the person types besides the card's (written back by the view). */
+  std::string typedAddress;
   std::string error;
   std::string notice;
   bool busy{false};
@@ -58,6 +63,10 @@ public:
   virtual void use(const std::string &address) = 0;
   /** Copy the network's id. */
   virtual void copyId() = 0;
+  /** Add NetworkView::typedAddress as a node, checked against the card's block 0 like the card's own; it then
+      shows in NetworkView::nodes. Asked only when NetworkView::addsNodes. Its error goes to NetworkView::error, as
+      use()'s does. */
+  virtual void addNode() = 0;
 
 protected:
   ~NetworkActions() = default;

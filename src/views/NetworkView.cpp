@@ -35,6 +35,8 @@ void bindNetworkView(ui::DataModelConstructor &model, NetworkView &view, Network
   model.Bind("typed_network", &view.typedNetwork);
   model.Bind("typed_genesis", &view.typedGenesis);
   model.Bind("typed_nodes", &view.typedNodes);
+  model.Bind("adds_nodes", &view.addsNodes);
+  model.Bind("typed_address", &view.typedAddress);
   model.Bind("error", &view.error);
   model.Bind("notice", &view.notice);
   model.Bind("busy", &view.busy);
@@ -46,6 +48,7 @@ void bindNetworkView(ui::DataModelConstructor &model, NetworkView &view, Network
   model.BindEventCallback("wnet_pin", plain(&NetworkActions::pinTyped));
   model.BindEventCallback("wnet_check", plain(&NetworkActions::check));
   model.BindEventCallback("wnet_copy", plain(&NetworkActions::copyId));
+  model.BindEventCallback("wnet_add_node", plain(&NetworkActions::addNode));
   model.BindEventCallback("wnet_use", [&actions](ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
     if (!args.empty()) {
       actions.use(args[0].Get<ui::String>());
