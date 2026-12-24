@@ -8,7 +8,7 @@
     <div class="card summary">
       <p class="eyebrow">The registrar's balance</p>
       <p class="figure">{{balance}}</p>
-      <p class="sub">Its operations are signed by {{signers}} of its keys.</p>
+      <p class="sub" data-if="signers != 'unknown'">Its operations are signed by {{signers}} of its keys.</p>
     </div>
     <div class="card">
       <p class="title">Create an account</p>
