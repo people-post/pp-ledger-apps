@@ -5,39 +5,60 @@
 </head>
 <body template="frame">
   <div class="page" data-model="accounts">
-    <div class="card">
-      <h1>Your accounts</h1>
-      <p class="muted">Each proven from block 0's hash: the beacon's signed tip, the blocks under it, the
-        account in the block's state. Tip: {{tip}}.</p>
-      <p class="muted" data-if="rows.size == 0">No accounts yet: add your account's number below.</p>
-      <p class="muted" data-if="rows.size > 0">To receive, give the payer your account's number (or its domain, an issuer's).</p>
-      <div class="item" data-for="r : rows">
-        <div class="grow"><strong>{{r.label}}</strong> account {{r.account}}<span data-if="r.domain != ''" data-attr-id="'account-domain-' + it_index"> · <strong>{{r.domain}}</strong></span><br/>
-          <span class="muted">{{r.state}}</span><br/>
-          <span class="muted" data-if="r.keys != ''">{{r.keys}} · {{r.renewal}}</span>
-          <span class="muted" data-if="r.tokens != ''"><br/>{{r.tokens}}</span>
-          <span class="muted" data-if="r.recovery != ''"><br/>{{r.recovery}}</span>
-          <div class="warning" data-if="r.absent" data-attr-id="'account-absent-' + it_index">No account has this number
-            yet. If someone is opening it for you, read again once they say it is open; if it stays absent, check the
-            number with them.</div>
-          <div class="muted" data-if="r.not_mine" data-attr-id="'account-not-mine-' + it_index">Someone else's: it
-            belongs to other keys, and this wallet holds none of them. You can watch it, not send from it. If it was
-            opened for you, check the number, and that the card you gave was this wallet's key.</div>
-          <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + it_index">{{r.alert}}</div>
-          <div class="row">
+    <div class="card summary">
+      <p class="title">Your accounts</p>
+      <p class="sub">Tip: {{tip}}.</p>
+      <p class="sub" data-if="rows.size == 0">No accounts yet: add your account's number below.</p>
+      <p class="sub" data-if="rows.size > 0">To receive, give the payer your account's number (or its domain, an issuer's).</p>
+      <div class="actions">
+        <button id="accounts-refresh" class="small" data-event-click="accounts_refresh()" data-attrif-disabled="busy">Read again</button>
+      </div>
+      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <p class="error" data-if="error != ''">{{error}}</p>
+      <div class="fold-group">
+        <input type="checkbox" id="fold-accounts-proof" class="fold-toggle"/>
+        <label for="fold-accounts-proof" class="fold"><span class="grow">How an account is proven</span><span class="chev">&#x203A;</span></label>
+        <div class="fold-body">
+          <p class="sub">Each from block 0's hash: the beacon's signed tip, the blocks under it, the account in the block's
+            state.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card" data-if="rows.size > 0">
+      <!-- A row opens to the account's detail and actions; what is wrong with it stays in view. -->
+      <div class="fold-group" data-for="r : rows">
+        <input type="checkbox" class="fold-toggle" data-attr-id="'fold-account-' + it_index"/>
+        <label class="list-row" data-attr-for="'fold-account-' + it_index" data-attr-id="'account-row-' + it_index">
+          <div class="grow">
+            <p class="name">{{r.label}}</p>
+            <p class="sub">account {{r.account}}<span data-if="r.domain != ''" data-attr-id="'account-domain-' + it_index"> · <strong>{{r.domain}}</strong></span></p>
+          </div>
+          <span class="badge checked" data-if="r.proven" data-attr-id="'account-proven-' + it_index">proven</span>
+          <span class="amount">{{r.balance}}</span>
+          <span class="chev">&#x203A;</span>
+        </label>
+        <div class="warning" data-if="r.absent" data-attr-id="'account-absent-' + it_index">No account has this number
+          yet. If someone is opening it for you, read again once they say it is open; if it stays absent, check the
+          number with them.</div>
+        <div class="muted" data-if="r.not_mine" data-attr-id="'account-not-mine-' + it_index">Someone else's: it
+          belongs to other keys, and this wallet holds none of them. You can watch it, not send from it. If it was
+          opened for you, check the number, and that the card you gave was this wallet's key.</div>
+        <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + it_index">{{r.alert}}</div>
+        <div class="fold-body opened">
+          <div class="kv"><span class="k">State</span><span class="v">{{r.state}}</span></div>
+          <div class="kv" data-if="r.keys != ''"><span class="k">Keys</span><span class="v">{{r.keys}} · {{r.renewal}}</span></div>
+          <div class="kv" data-if="r.tokens != ''"><span class="k">Tokens</span><span class="v">{{r.tokens}}</span></div>
+          <div class="kv" data-if="r.recovery != ''"><span class="k">Recovery</span><span class="v">{{r.recovery}}</span></div>
+          <div class="actions">
+            <button class="small primary" data-attr-id="'account-send-' + it_index" data-event-click="accounts_send(it_index)">Send…</button>
             <button class="small" data-attr-id="'account-copy-' + it_index" data-event-click="accounts_copy(it_index)">Copy number</button>
-            <button class="small" data-attr-id="'account-send-' + it_index" data-event-click="accounts_send(it_index)">Send…</button>
             <button class="small" data-attr-id="'account-open-' + it_index" data-event-click="accounts_open(it_index)">Open one…</button>
             <button class="small" data-attr-id="'account-evacuate-' + it_index" data-event-click="accounts_evacuate(it_index)">Evacuate…</button>
             <button class="small" data-attr-id="'account-recovery-' + it_index" data-event-click="accounts_recovery(it_index)">Recovery…</button>
             <button class="small" data-event-click="accounts_remove(it_index)">Remove</button>
-          </div></div>
-        <span style="width: 160dp;"><strong>{{r.balance}}</strong></span>
-        <span data-if="r.proven" data-attr-id="'account-proven-' + it_index" class="muted">proven</span>
+          </div>
+        </div>
       </div>
-      <button id="accounts-refresh" data-event-click="accounts_refresh()" data-attrif-disabled="busy">Read again</button>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
-      <p class="error" data-if="error != ''">{{error}}</p>
     </div>
     <div class="card">
       <h2>Add an account</h2>

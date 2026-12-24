@@ -96,7 +96,7 @@ strong { font-weight: bold; }
 .bar .more .menu { display: none; position: absolute; top: 100%; left: 0; margin-top: 6dp; min-width: 180dp;
   z-index: 10; background-color: #ffffff; border-radius: 8dp; border-width: 1dp; border-color: #e5e7eb; padding: 6dp 0; }
 .bar .more input.fold-toggle:checked ~ .menu { display: block; }
-.menu-item { padding: 9dp 16dp; color: #1f2937; cursor: pointer; white-space: nowrap; }
+.menu-item { display: block; padding: 9dp 16dp; color: #1f2937; cursor: pointer; white-space: nowrap; }
 .menu-item:hover { background-color: #f3f4f6; }
 .menu-item.current { color: #1d4ed8; }
 .bar .status { color: #9ca3af; font-size: 14dp; margin-right: 8dp; white-space: nowrap; }

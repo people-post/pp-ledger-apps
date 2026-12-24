@@ -51,6 +51,7 @@ expect #account-proven-1
 expect #account-proven-2
 expect #account-domain-0
 expect #account-domain-1
+click #account-row-0
 click #account-copy-0
 clipboard @ACCOUNT@
 shot @OUT@/wallet-2-accounts.png

@@ -12,6 +12,7 @@ wait 5
 idle
 wait 5
 expect #account-proven-0
+click #account-row-0
 click #account-recovery-0
 idle
 wait 5

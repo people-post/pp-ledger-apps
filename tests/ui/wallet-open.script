@@ -13,6 +13,7 @@ idle
 wait 5
 idle
 wait 3
+click #account-row-0
 click #account-open-0
 idle
 wait 3
