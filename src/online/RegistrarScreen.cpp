@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
 #include <filesystem>
 #include <memory>
 
@@ -44,13 +45,17 @@ pp::Roe<std::string> domainOf(const std::string &typed) {
 }
 
 /** `domain` is nobody's, as the node says (the chain refuses one that is). */
-pp::Roe<void> checkFree(net::ChainLink &link, const std::string &domain) {
-  auto proof = link.domainProof(domain);
-  if (!proof) {
-    return proof.error();
+/** The domain is nobody's, proven at a fresh tip. */
+pp::Roe<void> checkFree(net::ChainLink &link, net::Verifier &verifier, const std::string &domain) {
+  auto found = verifier.domain(link, domain);
+  if (!found) {
+    return found.error();
   }
-  if (proof.value().present) {
-    return pp::Error("Domain " + domain + " is account " + formatAmount(proof.value().accountId) + "'s");
+  if (auto fresh = net::requireFresh(found.value().tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
+  if (found.value().accountId) {
+    return pp::Error("Domain " + domain + " is account " + formatAmount(*found.value().accountId) + "'s (proven)");
   }
   return {};
 }
@@ -270,17 +275,21 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
   const uint64_t amountValue = amount.value();
   const uint64_t feeValue = fee.value();
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        if (link.account(idValue)) {
-          return pp::Error("Account " + formatAmount(idValue) + " exists already");
+        auto taken = verifier.exists(link, idValue);
+        if (!taken) {
+          return taken.error();
+        }
+        if (taken.value()) {
+          return pp::Error("Account " + formatAmount(idValue) + " exists already (proven)");
         }
         if (!named.empty()) {
-          if (auto free = checkFree(link, named); !free) {
+          if (auto free = checkFree(link, verifier, named); !free) {
             return free.error();
           }
         }
-        auto registrar = link.signersOf(pp::ledger::AccountIds::ID_REGISTRAR);
+        auto registrar = verifier.signers(link, pp::ledger::AccountIds::ID_REGISTRAR);
         if (!registrar) {
           return registrar.error();
         }
@@ -304,16 +313,16 @@ void RegistrarScreen::makeAssignment(ui::DataModelHandle, ui::Event &, const ui:
   const uint64_t idValue = id.value();
   const std::string named = domain.value();
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto account = link.account(idValue);
+        auto account = verifier.state(link, idValue);
         if (!account) {
           return pp::Error("Account " + formatAmount(idValue) + ": " + account.error().message);
         }
-        if (auto free = checkFree(link, named); !free) {
+        if (auto free = checkFree(link, verifier, named); !free) {
           return free.error();
         }
-        auto registrar = link.signersOf(pp::ledger::AccountIds::ID_REGISTRAR);
+        auto registrar = verifier.signers(link, pp::ledger::AccountIds::ID_REGISTRAR);
         if (!registrar) {
           return registrar.error();
         }

@@ -95,8 +95,7 @@ pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
   return *genesis_;
 }
 
-pp::Roe<std::pair<VerifiedTip, std::vector<pp::ledger::Ledger::ChainNode>>>
-Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
+pp::Roe<Verifier::TipCheck> Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   auto zero = genesis(link);
   if (!zero) {
     return zero.error();
@@ -147,7 +146,7 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   // computer's clock.
   verified.freshForSeconds = freshBoundSeconds(trail.value().config());
   verified.fresh = tipFresh(verified.timestamp, std::time(nullptr), verified.freshForSeconds);
-  return std::make_pair(verified, std::move(blocks));
+  return TipCheck{verified, std::move(blocks), std::move(trail.value())};
 }
 
 pp::Roe<VerifiedTip> Verifier::tip(ChainLink &link) {
@@ -155,7 +154,7 @@ pp::Roe<VerifiedTip> Verifier::tip(ChainLink &link) {
   if (!checked) {
     return checked.error();
   }
-  return checked.value().first;
+  return checked.value().tip;
 }
 
 pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
@@ -175,7 +174,7 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
       why = checked.error();
       continue;
     }
-    auto proven = pp::ledger::verify::checkAccountProof(checked.value().second.back().block, proof.value(), id);
+    auto proven = pp::ledger::verify::checkAccountProof(checked.value().blocks.back().block, proof.value(), id);
     if (!proven) {
       return pp::Error(kAnswerDoesNotCheck,
                        "The node's account proof does not hold: " + proven.error().message);
@@ -188,7 +187,7 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
     }
     out.attachmentHash = proven.value().attachmentHash;
     out.provenAtBlock = proven.value().blockId;
-    out.tip = checked.value().first;
+    out.tip = checked.value().tip;
     return out;
   }
   return why;
@@ -214,7 +213,7 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
       why = checked.error();
       continue;
     }
-    auto proven = pp::ledger::verify::checkDomainProof(checked.value().second.back().block, proof.value(), *name);
+    auto proven = pp::ledger::verify::checkDomainProof(checked.value().blocks.back().block, proof.value(), *name);
     if (!proven) {
       return pp::Error(kAnswerDoesNotCheck,
                        "The node's domain proof does not hold: " + proven.error().message);
@@ -223,7 +222,7 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
     out.domain = *name;
     out.accountId = proven.value().accountId;
     out.provenAtBlock = proven.value().blockId;
-    out.tip = checked.value().first;
+    out.tip = checked.value().tip;
     return out;
   }
   return why;
@@ -258,6 +257,82 @@ pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now) {
     return pp::Error("No account has the domain " + found.domain + " (proven)");
   }
   return *found.accountId;
+}
+
+pp::Roe<ChainInfo> Verifier::chain(ChainLink &link) {
+  auto checked = tipAndBlocks(link, std::nullopt);
+  if (!checked) {
+    return checked.error();
+  }
+  const VerifiedTip &tip = checked.value().tip;
+  if (auto fresh = requireFresh(tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
+  const pp::ledger::AuthorityTrail &trail = checked.value().trail;
+  if (trail.config().networkId != card_.networkId) {
+    return pp::Error(kAnswerDoesNotCheck, "The chain's config names network '" + trail.config().networkId +
+                                              "', and the network card '" + card_.networkId + "'");
+  }
+  // The genesis account's state (its attachment) from its proof; its signer set must be the trail's at the tip.
+  auto genesis = account(link, pp::ledger::AccountIds::ID_GENESIS);
+  if (!genesis) {
+    return genesis.error();
+  }
+  auto state = provenState(link, genesis.value());
+  if (!state) {
+    return state.error();
+  }
+  const auto &admin = trail.admin();
+  if (state.value().wallet.publicKeys != admin.publicKeys ||
+      state.value().wallet.minSignatures != admin.minSignatures) {
+    // The admin set changed between the account's proof and the tip (a block or two): a moment later it agrees.
+    return pp::Error("The admin set changed a moment ago: ask again");
+  }
+  ChainInfo out;
+  out.networkId = card_.networkId;
+  out.genesisHash = card_.genesisHash;
+  out.nextBlockId = tip.height + 1;
+  out.meta.config = trail.config();
+  out.meta.authority = trail.authority();
+  out.meta.hasPending = trail.pending().has_value();
+  if (trail.pending()) {
+    out.meta.pending = *trail.pending();
+  }
+  out.meta.genesis = std::move(state.value());
+  return out;
+}
+
+pp::Roe<pp::ledger::UserAccount> Verifier::state(ChainLink &link, uint64_t id) {
+  auto proven = account(link, id);
+  if (!proven) {
+    return proven.error();
+  }
+  return provenState(link, proven.value());
+}
+
+pp::Roe<bool> Verifier::exists(ChainLink &link, uint64_t id) {
+  auto proven = account(link, id);
+  if (!proven) {
+    return proven.error();
+  }
+  if (auto fresh = requireFresh(proven.value().tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
+  return proven.value().exists;
+}
+
+pp::Roe<pp::ledger::operation::SignerSet> Verifier::signers(ChainLink &link, uint64_t id) {
+  auto proven = account(link, id);
+  if (!proven) {
+    return proven.error();
+  }
+  if (auto fresh = requireFresh(proven.value().tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
+  if (!proven.value().exists) {
+    return pp::Error("Account " + std::to_string(id) + " does not exist (proven)");
+  }
+  return signersOf(proven.value());
 }
 
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account) {

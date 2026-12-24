@@ -93,9 +93,9 @@ void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::Va
   const uint64_t amountValue = amount.value();
   const uint64_t feeValue = fee.value();
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto signers = link.signersOf(from);
+        auto signers = verifier.signers(link, from);
         if (!signers) {
           return signers.error();
         }

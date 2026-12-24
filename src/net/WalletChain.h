@@ -7,6 +7,7 @@
 #include "net/AdminOperations.h"
 #include "net/ChainLink.h"
 #include "net/WalletBook.h"
+#include "ledger/chain/AuthorityTrail.h"
 
 #include <cstdint>
 #include <optional>
@@ -142,15 +143,32 @@ public:
    * domain names it.
    */
   pp::Roe<uint64_t> accountOf(ChainLink &link, const std::string &typed);
+  /**
+   * What an operation is built against, proven: the network and genesis hash from the card, the config in force,
+   * any update pending, the authority and the admin set from the trail checked back to block 0 at a fresh tip,
+   * the genesis account (its attachment) from its proof, the next block from the tip. Nothing from the node's word.
+   */
+  pp::Roe<ChainInfo> chain(ChainLink &link);
+  /** Account `id`'s state, proven at a fresh tip (account, then provenState); refused if it does not exist. */
+  pp::Roe<pp::ledger::UserAccount> state(ChainLink &link, uint64_t id);
+  /** Whether account `id` exists, proven at a fresh tip. */
+  pp::Roe<bool> exists(ChainLink &link, uint64_t id);
+  /** Who signs for account `id`, proven at a fresh tip; refused if it does not exist. */
+  pp::Roe<pp::ledger::operation::SignerSet> signers(ChainLink &link, uint64_t id);
 
   const pp::ledger::NetworkCard &card() const { return card_; }
 
 private:
   /** Block 0, checked against the card (its hash, its network) once. */
   pp::Roe<pp::ledger::Ledger::ChainNode> genesis(ChainLink &link);
+  /** A signed tip checked: the tip, the blocks from it down to a proof's, the authority trail at it. */
+  struct TipCheck {
+    VerifiedTip tip;
+    std::vector<pp::ledger::Ledger::ChainNode> blocks;
+    pp::ledger::AuthorityTrail trail;
+  };
   /** The signed tip checked, and the blocks from it down to `downTo` (the tip's alone by default). */
-  pp::Roe<std::pair<VerifiedTip, std::vector<pp::ledger::Ledger::ChainNode>>> tipAndBlocks(ChainLink &link,
-                                                                                 std::optional<uint64_t> downTo);
+  pp::Roe<TipCheck> tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo);
 
   pp::ledger::NetworkCard card_;
   std::optional<pp::ledger::Ledger::ChainNode> genesis_;

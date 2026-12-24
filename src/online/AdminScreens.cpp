@@ -97,7 +97,7 @@ void MintScreen::makeMint(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   const uint64_t amountValue = amount.value();
   const uint64_t feeValue = fee.value();
   make(
-      [=](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
+      [=](net::ChainLink &, net::Verifier &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         return net::makeMint(chain, amountValue, feeValue, making(validFor, notes));
       },
       "mint-" + std::to_string(amountValue) + ".ppop");
@@ -179,7 +179,7 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
   }
   heartbeatWarnedFor_.clear();
   make(
-      [values](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
+      [values](net::ChainLink &, net::Verifier &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         pp::ledger::BlockChainConfig next = chain.meta.config;
         for (const auto &[name, value] : values) {
           for (const auto &field : net::configFields()) {
@@ -271,7 +271,7 @@ void AdminKeysScreen::makeRotation(ui::DataModelHandle, ui::Event &, const ui::V
   }
   next.minSignatures = static_cast<uint8_t>(threshold.value());
   make(
-      [next](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
+      [next](net::ChainLink &, net::Verifier &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         return net::makeConfigUpdate(chain, chain.meta.config, next, making(validFor, notes));
       },
       "admin-keys.ppop");
@@ -351,7 +351,7 @@ void BeaconScreen::makeCertificate(ui::DataModelHandle, ui::Event &, const ui::V
   }
   const std::string key = chosenKey_;
   make(
-      [key, hints](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
+      [key, hints](net::ChainLink &, net::Verifier &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         return net::makeBeaconCertificate(chain, key, hints, making(validFor, notes));
       },
       "beacon-certificate.ppop");

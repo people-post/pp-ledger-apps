@@ -1,7 +1,7 @@
 // pp-ledger-token: for a token issuer's operators (projects/token-app). The issuer's overview, issuing
 // its token, sending from it, replacing its signers; sign, collect, submit.
 // Usage: pp-ledger-token [operation file]
-#include "online/NetworkScreen.h"
+#include "online/NetworkCardScreen.h"
 #include "online/Online.h"
 #include "online/TokenScreens.h"
 #include "ui/IdleLock.h"
@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
   VaultScreen vault(session);
   ReviewScreen review(session);
   KeysScreen keys(session, "owner");
-  NetworkScreen network(online);
+  NetworkCardScreen network(online, online);
   auto made = [&](const std::string &path) {
     review.open(path);
     session.navigate("review");

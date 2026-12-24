@@ -407,7 +407,7 @@ void RecoveryScreen::makeRecovery(ui::DataModelHandle, ui::Event &, const ui::Va
   }
   const auto min = static_cast<uint32_t>(threshold.value());
   make(
-      [keys, min](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
+      [keys, min](net::ChainLink &, net::Verifier &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         return net::makeRecovery(chain, keys, min, {nowSeconds(), validFor, notes});
       },
       "recovery.ppop");

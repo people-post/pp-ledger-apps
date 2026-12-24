@@ -55,12 +55,15 @@ Under **Keys and people**:
    the fingerprint (four groups of four characters). Check the fingerprint with its owner, by phone or in
    person, then *Add to people*.
 
-## The node (role apps)
+## The network card (role apps)
 
 The Reserve, Admin, Registrar, Genesis, Fees and Token apps talk to one node of the chain: a relay or the beacon.
-Its operator gives you its address (it starts with `/ip4/` or `/dns4/` and ends with `/p2p/` and a
-long id). Paste it under **Network** and press *Check and save*. The Signer never connects to
-anything.
+They check what it says the way the [Wallet](wallet.md) does, back to the network's first block, so each one
+first needs the network's **card**: its name, the hash of its first block and a few nodes (addresses starting
+with `/ip4/` or `/dns4/` and ending with `/p2p/` and a long id). Under **Network**, import the card the
+network's operators publish, or type it, and **check that hash against a second source** you trust: a wrong
+hash means a wrong chain. Then *Check* asks each node. Until a card is set, the app makes no operation: a node's
+answers cannot be checked. Reviewing and signing a file needs no card. The Signer never connects to anything.
 
 Next: [Signing](signing.md) · [Reserve](reserve.md) · [Admin](admin.md) · [Registrar](registrar.md) ·
 [The genesis ceremony](genesis-ceremony.md) · [Fees](fees.md) · [Token](token.md) · [Wallet](wallet.md)

@@ -35,10 +35,14 @@ void Online::compare(const op::Operation &operation,
                      std::function<void(std::vector<std::pair<std::string, std::string>>)> done) {
   auto lines = std::make_shared<std::vector<std::pair<std::string, std::string>>>();
   withChain(
-      [operation, lines](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [operation, lines, verifier = verifier_](net::ChainLink &link) -> std::string {
+        // Proven from the network card when one is set; with none (Review needs none), the node's answer, said so.
+        auto chain = verifier ? verifier->chain(link) : link.info();
         if (!chain) {
           return chain.error().message;
+        }
+        if (!verifier) {
+          lines->emplace_back("Compared against", "a node's answer, not checked: no network card is set");
         }
         const auto &now = chain.value().meta;
         if (operation.kind == op::Kind::ConfigUpdate) {
@@ -58,7 +62,7 @@ void Online::compare(const op::Operation &operation,
                                                  std::to_string(b.minSignatures) + " of " +
                                                  std::to_string(b.publicKeys.size()) + " (keys below)");
           }
-          if (lines->empty()) {
+          if (lines->size() == (verifier ? 0u : 1u)) {
             lines->emplace_back("Changes", "none: the chain is already so");
           }
           if (now.hasPending) {
@@ -90,26 +94,56 @@ void Online::compare(const op::Operation &operation,
 
 void Online::load() {
   address_.clear();
+  card_.reset();
   if (auto json = session_.vault.readFile(kSettingsFile); json && !json.value().empty()) {
     pp::common::Object root;
     if (pp::common::io::objectFromJsonString(root, json.value())) {
       address_ = root.getString("node").value_or("");
+      if (const pp::common::Object *card = root.getObject("card")) {
+        if (auto read = pp::ledger::NetworkCard::fromObject(*card)) {
+          card_ = std::move(read.value());
+        }
+      }
     }
   }
+  verifier_ = card_ ? std::make_shared<net::Verifier>(*card_) : nullptr;
   if (onStatus) {
-    onStatus(address_.empty() ? "No node set" : "");
+    onStatus(!card_ ? "No network card: nothing is checked" : address_.empty() ? "No node set" : "");
   }
 }
 
-pp::Roe<void> Online::saveAddress(const std::string &address) {
+pp::Roe<void> Online::saveSettings(const std::optional<pp::ledger::NetworkCard> &card, const std::string &address) {
   pp::common::Object root;
+  if (card) {
+    root.set("card", card->toObject());
+  }
   root.set("node", address);
-  if (auto saved = session_.vault.writeFile(kSettingsFile, pp::common::io::objectToJsonString(root)); !saved) {
+  return session_.vault.writeFile(kSettingsFile, pp::common::io::objectToJsonString(root));
+}
+
+pp::Roe<void> Online::saveAddress(const std::string &address) {
+  if (auto saved = saveSettings(card_, address); !saved) {
     return saved;
   }
   address_ = address;
   if (onStatus) {
-    onStatus(""); // a node is set now
+    onStatus(!card_ ? "No network card: nothing is checked" : ""); // a node is set now
+  }
+  return {};
+}
+
+pp::Roe<void> Online::pinCard(const pp::ledger::NetworkCard &card) {
+  if (card.nodes.empty()) {
+    return pp::Error("The card names no node to ask");
+  }
+  if (auto saved = saveSettings(card, card.nodes.front()); !saved) {
+    return saved;
+  }
+  card_ = card;
+  verifier_ = std::make_shared<net::Verifier>(card);
+  address_ = card.nodes.front();
+  if (onStatus) {
+    onStatus("");
   }
   return {};
 }

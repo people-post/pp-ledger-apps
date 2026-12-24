@@ -4,26 +4,39 @@
 // a block (Session::submit).
 
 #include "net/ChainLink.h"
+#include "net/WalletChain.h"
+#include "online/CardHolder.h"
 #include "ui/Session.h"
 #include "ui/UiApp.h"
 
 #include <functional>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace apps::online {
 
-class Online {
+class Online : public CardHolder {
 public:
   Online(ui_host::UiApp &app, ui_host::Session &session);
 
   /** The vault file the node address is kept in. */
   static constexpr const char *kSettingsFile = "network.json";
 
-  /** Read the node address from the vault (after it unlocks). */
+  /** Read the network card and the node address from the vault (after it unlocks). */
   void load();
   const std::string &address() const { return address_; }
   pp::Roe<void> saveAddress(const std::string &address);
+  /**
+   * The network card every read is checked from: the wallet's (net::readNetworkCard), kept in the vault with the
+   * address. None until set: a node's answers are then unchecked, and no operation is built.
+   */
+  const std::optional<pp::ledger::NetworkCard> &networkCard() const override { return card_; }
+  /** Keep `card` with the node, and ask its first node from now on. */
+  pp::Roe<void> pinCard(const pp::ledger::NetworkCard &card) override;
+  /** Checked reads from the card's block 0; null while no card is set. */
+  std::shared_ptr<net::Verifier> verifier() const { return verifier_; }
 
   /**
    * Run `work` with the link to the node (linked first when needed) off the UI thread; `done` gets
@@ -45,12 +58,16 @@ public:
 private:
   /** Link to the address set, if not linked to it yet; "" or the error. Holds `mutex_`. */
   std::string linkLocked();
+  /** network.json: the card and the node. */
+  pp::Roe<void> saveSettings(const std::optional<pp::ledger::NetworkCard> &card, const std::string &address);
 
   ui_host::UiApp &app_;
   ui_host::Session &session_;
   std::mutex mutex_;
   net::ChainLink link_;
   std::string address_;
+  std::optional<pp::ledger::NetworkCard> card_;
+  std::shared_ptr<net::Verifier> verifier_;
 };
 
 } // namespace apps::online

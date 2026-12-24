@@ -5,7 +5,9 @@ add_library(apps_online STATIC
     AdminScreens.h
     GenesisScreens.cpp
     GenesisScreens.h
-    NetworkScreen.cpp
+    CardHolder.h
+    NetworkCardScreen.cpp
+    NetworkCardScreen.h
     OperationForm.cpp
     OperationForm.h
     RecoveryParts.cpp
@@ -18,7 +20,6 @@ add_library(apps_online STATIC
     TokenScreens.h
     WalletScreens.cpp
     WalletScreens.h
-    NetworkScreen.h
     Online.cpp
     Online.h
     TransferScreen.cpp

@@ -16,6 +16,7 @@
 #   friend's wallet finds theirs (an unopened number absent, the owner's account someone else's);
 #   pp-ledger-genesis: a recovery announcing a new admin set (the authority's pending recovery) — last,
 #   as it freezes the admin set until it applies.
+# Every app pins the network from one card (block 0's hash) and builds only from what it checks back to it.
 # Each made from the chain, signed with the smoke keys (3 of 3), submitted, seen in a block.
 # Usage: chain_smoke.sh <build dir> <pp-ledger checkout, built with its apps> [<output dir>]
 set -euo pipefail
@@ -54,6 +55,15 @@ issue=$((1000 + RANDOM))
 send=$((10 + RANDOM % 90))
 cap=$((700000 + RANDOM))
 payRequest="" # the wallet's payment request (6.)
+
+# The network card every app checks from: block 0's hash and the network id, the smoke's node.
+genesisHash=$("$client" -b --host "$node" block 0 2>/dev/null | tr -d ' \n' | sed -n 's/^{"hash":"0x\([0-9a-f]*\)".*/\1/p')
+networkId=$("$client" -b --host "$node" status 2>/dev/null | tr -d ' \n' | sed -n 's/.*"networkId":"\([^"]*\)".*/\1/p')
+test -n "$genesisHash" && test -n "$networkId" || { echo "FAIL: cannot read block 0's hash or the network id"; exit 1; }
+cat >"$out/network-card.json" <<CARD
+{"format": "pp-ledger-network-card", "version": 1, "networkId": "$networkId", "genesisHash": "$genesisHash",
+ "nodes": ["$node"], "notes": "the chain smoke"}
+CARD
 
 # 1. Reserve: a transfer to the registrar.
 before=$(balance 2)
@@ -164,14 +174,7 @@ grep -q "pp-fee-round/1 1 " "$out/fee-transactions.json" ||
   { echo "FAIL: the payouts do not carry the round's mark ($out/fee-transactions.json)"; exit 1; }
 echo "✓ Fees: round 1 paid $total (the relay $relayPaid), one batch signed 3 of 3, each payout marked"
 
-# 6. Wallet: the network pinned from a card (block 0's hash), accounts proven back to it.
-genesisHash=$("$client" -b --host "$node" block 0 2>/dev/null | tr -d ' \n' | sed -n 's/^{"hash":"0x\([0-9a-f]*\)".*/\1/p')
-networkId=$("$client" -b --host "$node" status 2>/dev/null | tr -d ' \n' | sed -n 's/.*"networkId":"\([^"]*\)".*/\1/p')
-test -n "$genesisHash" && test -n "$networkId" || { echo "FAIL: cannot read block 0's hash or the network id"; exit 1; }
-cat >"$out/network-card.json" <<CARD
-{"format": "pp-ledger-network-card", "version": 1, "networkId": "$networkId", "genesisHash": "$genesisHash",
- "nodes": ["$node"], "notes": "the chain smoke"}
-CARD
+# 6. Wallet: the network pinned from the card (block 0's hash), accounts proven back to it.
 rm -rf "$out/wallet-home"
 "$build/src/apps/devfixture/pp-ledger-devfixture" import "$out/wallet-home" "wallet passphrase" owner \
   "$out/owner.key" "$out/owner2.key"

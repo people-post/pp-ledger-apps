@@ -9,9 +9,10 @@ wait 5
 click #nav-more
 click #nav-network
 wait 3
-click #network-address
-type @NODE@
-click #network-check
+answer @OUT@/network-card.json
+click #wnet-import-first
+wait 3
+click #wnet-check
 idle
 wait 3
 shot @OUT@/1-network.png

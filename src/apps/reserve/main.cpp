@@ -1,6 +1,6 @@
 // pp-ledger-reserve: for the reserve's holders. Make a transfer out of the treasury, sign it, collect
 // the others' signatures, submit it and see it land. Usage: pp-ledger-reserve [operation file]
-#include "online/NetworkScreen.h"
+#include "online/NetworkCardScreen.h"
 #include "online/Online.h"
 #include "online/TransferScreen.h"
 #include "ui/IdleLock.h"
@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
   VaultScreen vault(session);
   ReviewScreen review(session);
   KeysScreen keys(session);
-  NetworkScreen network(online);
+  NetworkCardScreen network(online, online);
   TransferScreen transfer(online, pp::ledger::AccountIds::ID_RESERVE, "reserve", [&](const std::string &path) {
     review.open(path);
     session.navigate("review");

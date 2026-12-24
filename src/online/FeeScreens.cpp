@@ -765,13 +765,13 @@ void PayoutsScreen::makePayouts(ui::DataModelHandle, ui::Event &, const ui::Vari
   pending_->madeAt = nowSeconds();
   const fees::Round round = *pending_;
   make(
-      [round](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [round](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
               const std::string &notes) -> pp::Roe<op::Operation> {
-        auto signers = link.signersOf(pp::ledger::AccountIds::ID_FEE);
+        auto signers = verifier.signers(link, pp::ledger::AccountIds::ID_FEE);
         if (!signers) {
           return signers.error();
         }
-        auto fee = link.account(pp::ledger::AccountIds::ID_FEE);
+        auto fee = verifier.state(link, pp::ledger::AccountIds::ID_FEE);
         if (!fee) {
           return fee.error();
         }

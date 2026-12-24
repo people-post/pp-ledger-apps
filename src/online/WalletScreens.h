@@ -2,12 +2,12 @@
 // The wallet's screens (projects/wallet-app/DESIGN.md § What it does): the network it pinned and what
 // each node says; the person's accounts, each proven from the pinned genesis hash (WL003).
 
+#include "online/NetworkCardScreen.h"
 #include "online/Online.h"
 #include "online/RecoveryParts.h"
 #include "net/WalletChain.h"
 #include "net/WalletBook.h"
 #include "ui/Screen.h"
-#include "views/NetworkView.h"
 
 #include <memory>
 #include <optional>
@@ -16,7 +16,7 @@
 namespace apps::online {
 
 /** The wallet's records and its verifier, shared by its screens. */
-class WalletDesk {
+class WalletDesk : public CardHolder {
 public:
   WalletDesk(Online &online, ui_host::Session &session) : online_(online), session_(session) {}
 
@@ -24,8 +24,9 @@ public:
   std::string load();
   pp::Roe<void> save();
   wallet::WalletBook &book() { return book_; }
+  const std::optional<pp::ledger::NetworkCard> &networkCard() const override { return book_.card; }
   /** Pin `card`: the verifier starts from it, the node it talks to is its first. */
-  pp::Roe<void> pin(const pp::ledger::NetworkCard &card);
+  pp::Roe<void> pinCard(const pp::ledger::NetworkCard &card) override;
   /** The verifier for the pinned card; none until one is pinned. Use it inside Online::withChain only. */
   std::shared_ptr<net::Verifier> verifier() const { return verifier_; }
   /** The account the person chose to send from or evacuate (Accounts). */
@@ -36,35 +37,6 @@ private:
   ui_host::Session &session_;
   wallet::WalletBook book_;
   std::shared_ptr<net::Verifier> verifier_;
-};
-
-class WalletNetworkScreen : public ui_host::Screen, private views::NetworkActions {
-public:
-  WalletNetworkScreen(Online &online, WalletDesk &desk) : online_(online), desk_(desk) {}
-  void willShow() override;
-
-protected:
-  std::string modelName() const override { return views::kNetworkModel; }
-  std::string viewName() const override { return views::kNetworkViewFile; }
-  void bind(ui::DataModelConstructor &model) override;
-
-private:
-  // views::NetworkActions
-  void importCard() override;
-  void pinTyped() override;
-  void check() override;
-  void use(const std::string &address) override;
-  /** Copy the pinned card's network id, exactly. */
-  void copyId() override;
-  /** The wallet offers no node besides its card's (NetworkView::addsNodes stays false): never asked. */
-  void addNode() override {}
-
-  void pin(const pp::ledger::NetworkCard &card, const std::string &how);
-  void say(const std::string &error, const std::string &notice = "");
-
-  Online &online_;
-  WalletDesk &desk_;
-  views::NetworkView view_;
 };
 
 class AccountsScreen : public ui_host::Screen {
