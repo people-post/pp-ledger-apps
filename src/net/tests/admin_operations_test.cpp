@@ -268,3 +268,12 @@ TEST(AdminOperationsTest, AGenesisPlanIsBlockZeroForTheAdminSetToSign) {
   form.admin = set(2, 2); // the admin set needs at least 3 keys
   EXPECT_FALSE(makeGenesisPlan(form, "", 1'800'000'000));
 }
+
+// A config with no heartbeat is said before it is made: wallets cannot then judge a tip's age.
+TEST(AdminOperationsTest, NoHeartbeatIsSaidBeforeItIsMade) {
+  pp::ledger::BlockChainConfig config;
+  config.heartbeatSlots = 12;
+  EXPECT_TRUE(heartbeatWarning(config).empty());
+  config.heartbeatSlots = 0;
+  EXPECT_NE(heartbeatWarning(config).find("wallets cannot tell an old tip from a quiet chain"), std::string::npos);
+}

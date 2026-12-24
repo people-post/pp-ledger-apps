@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
 #include <string>
 
 namespace apps::net {
@@ -24,6 +25,35 @@ pp::Roe<void> checkProofDepth(uint64_t tipHeight, uint64_t proofBlock) {
                      ": only a proof at the tip is taken");
   }
   return {};
+}
+
+int64_t freshBoundSeconds(const pp::ledger::BlockChainConfig &config) {
+  if (config.heartbeatSlots == 0 || config.slotDuration == 0) {
+    return 0;
+  }
+  return static_cast<int64_t>(2 * config.heartbeatSlots * config.slotDuration) + kClockSkewSeconds;
+}
+
+bool clockBehind(int64_t timestamp, int64_t now) { return timestamp - now > kClockSkewSeconds; }
+
+bool tipFresh(int64_t timestamp, int64_t now, int64_t boundSeconds) {
+  return !clockBehind(timestamp, now) && (boundSeconds == 0 || now - timestamp <= boundSeconds);
+}
+
+pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now) {
+  if (tip.fresh && tipFresh(tip.timestamp, now, tip.freshForSeconds)) {
+    return {};
+  }
+  if (clockBehind(tip.timestamp, now)) {
+    return pp::Error("The node's latest block is " + std::to_string((tip.timestamp - now) / 60) +
+                     " min ahead of this computer's clock: this computer's clock is behind the chain's, so no age "
+                     "can be judged and an operation would carry a wrong validity window. Set the clock");
+  }
+  return pp::Error("The node's latest block is " + std::to_string((now - tip.timestamp) / 60) +
+                   " min old on this computer's clock, and this chain makes one at least every " +
+                   std::to_string(std::max<int64_t>(1, (tip.freshForSeconds - kClockSkewSeconds) / 2)) +
+                   " s: this node is behind, or this computer's clock is wrong. Nothing is made from a balance that "
+                   "may be old: choose another node (Network), or set the clock");
 }
 
 std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
@@ -107,6 +137,10 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   verified.generation = tip.generation;
   verified.epoch = blocks.front().block.epoch;
   verified.timestamp = blocks.front().block.timestamp;
+  // The bound from the config the trail checked back to block 0, never from the node's word; the time from this
+  // computer's clock.
+  verified.freshForSeconds = freshBoundSeconds(trail.value().config());
+  verified.fresh = tipFresh(verified.timestamp, std::time(nullptr), verified.freshForSeconds);
   return std::make_pair(verified, std::move(blocks));
 }
 
@@ -222,6 +256,9 @@ pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account) {
 }
 
 pp::Roe<pp::ledger::UserAccount> provenState(ChainLink &link, const VerifiedAccount &account) {
+  if (auto fresh = requireFresh(account.tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
   if (!account.exists) {
     return pp::Error("Account " + std::to_string(account.id) + " does not exist");
   }
@@ -292,7 +329,7 @@ std::vector<NodeView> checkNodes(const pp::ledger::NetworkCard &card) {
       Verifier verifier(card);
       auto tip = verifier.tip(link);
       if (tip) {
-        view.state = NodeState::Verified;
+        view.state = tip.value().fresh ? NodeState::Verified : NodeState::Behind;
         view.tip = tip.value();
       } else {
         view.state = tip.error().code == kAnswerDoesNotCheck ? NodeState::Failed : NodeState::NoAnswer;

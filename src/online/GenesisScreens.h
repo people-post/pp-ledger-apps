@@ -59,6 +59,8 @@ private:
   ui_host::Session &session_;
   std::function<void(const std::string &)> made_;
   std::string networkId_;
+  /** The heartbeat warning was shown: the next Make makes the plan anyway. */
+  bool heartbeatWarned_{false};
   std::string start_;
   std::vector<Section> sections_;
   std::vector<std::vector<std::string>> sectionKeys_;

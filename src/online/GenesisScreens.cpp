@@ -239,6 +239,12 @@ void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::Var
       }
     }
   }
+  if (const std::string warning = net::heartbeatWarning(form.config); !warning.empty() && !heartbeatWarned_) {
+    heartbeatWarned_ = true;
+    say(warning + ". Make the plan again to make it anyway.");
+    return;
+  }
+  heartbeatWarned_ = false;
   const auto start = parseStart(start_, nowSeconds());
   if (!start) {
     say("The start: a date and time like 2026-10-20 12:00, or +24 for a day from now.");

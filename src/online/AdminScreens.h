@@ -50,6 +50,8 @@ private:
   void makeUpdate(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   std::vector<Row> rows_;
   std::string pending_;
+  /** The heartbeat warning was shown: the next Make makes it anyway. */
+  bool heartbeatWarned_{false};
 };
 
 class AdminKeysScreen : public OperationForm {

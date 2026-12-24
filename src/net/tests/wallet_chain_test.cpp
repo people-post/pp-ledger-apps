@@ -6,6 +6,7 @@
 #include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
+#include <ctime>
 #include <map>
 
 using namespace apps;
@@ -144,4 +145,57 @@ TEST(WalletChainTest, WhereAProofStandsIsSaid) {
   EXPECT_EQ(provenWhere(1'052, tip), "at block 1,052, the tip");
   EXPECT_EQ(provenWhere(1'051, tip), "at block 1,051, 1 block under the tip 1,052");
   EXPECT_EQ(provenWhere(1'050, tip), "at block 1,050, 2 blocks under the tip 1,052");
+}
+
+// A tip is the chain's now only while its signed time is within two of the chain's heartbeats (from the config the
+// trail checked) of this computer's clock, plus room for clock skew.
+TEST(WalletChainTest, ATipIsFreshWithinTwoHeartbeatsAndTheSkew) {
+  pp::ledger::BlockChainConfig config;
+  config.slotDuration = 5;
+  config.heartbeatSlots = 12; // a block at least every minute
+  EXPECT_EQ(freshBoundSeconds(config), 2 * 60 + kClockSkewSeconds);
+  const int64_t now = 1'800'000'000;
+  EXPECT_TRUE(tipFresh(now - 240, now, freshBoundSeconds(config)));
+  EXPECT_FALSE(tipFresh(now - 241, now, freshBoundSeconds(config)));
+  EXPECT_TRUE(tipFresh(now + kClockSkewSeconds, now, freshBoundSeconds(config))) << "within the skew: nothing";
+  EXPECT_FALSE(tipFresh(now + kClockSkewSeconds + 1, now, freshBoundSeconds(config)))
+      << "further ahead: this computer's clock is behind, and no age can be judged";
+  EXPECT_FALSE(tipFresh(now + 3'600, now, 0)) << "with no heartbeat too: a validity window would be wrong";
+  config.heartbeatSlots = 0; // no heartbeat: an idle chain makes no block, so age says nothing
+  EXPECT_EQ(freshBoundSeconds(config), 0);
+  EXPECT_TRUE(tipFresh(now - 86'400, now, 0));
+}
+
+// Every operation built from a balance passes provenState, and under an old tip it refuses before it reads anything,
+// naming both causes and the way out.
+TEST(WalletChainTest, NothingIsBuiltFromABalanceUnderAnOldTip) {
+  const int64_t now = std::time(nullptr); // provenState reads this computer's clock
+  VerifiedAccount account = proven({{pp::ledger::AccountIds::ID_GENESIS, 1'000}});
+  account.tip.freshForSeconds = 240;
+  account.tip.timestamp = now - 600;
+  account.tip.fresh = false;
+  auto refused = requireFresh(account.tip, now);
+  ASSERT_FALSE(refused);
+  EXPECT_NE(refused.error().message.find("this node is behind, or this computer's clock is wrong"), std::string::npos);
+  EXPECT_NE(refused.error().message.find("choose another node"), std::string::npos);
+  EXPECT_NE(refused.error().message.find("10 min old"), std::string::npos) << refused.error().message;
+
+  ChainLink unlinked; // never asked: the refusal comes first
+  auto state = provenState(unlinked, account);
+  ASSERT_FALSE(state);
+  EXPECT_NE(state.error().message.find("this node is behind"), std::string::npos) << state.error().message;
+
+  // Fresh when checked, but old now (the screen stood open): refused too.
+  account.tip.fresh = true;
+  EXPECT_FALSE(requireFresh(account.tip, now));
+  account.tip.timestamp = now - 60;
+  EXPECT_TRUE(requireFresh(account.tip, now));
+
+  // A tip ahead of this computer's clock beyond the skew: the clock is behind, refused with the clock's words.
+  account.tip.timestamp = now + 600;
+  auto ahead = requireFresh(account.tip, now);
+  ASSERT_FALSE(ahead);
+  EXPECT_NE(ahead.error().message.find("this computer's clock is behind the chain's"), std::string::npos)
+      << ahead.error().message;
+  EXPECT_NE(ahead.error().message.find("Set the clock"), std::string::npos);
 }

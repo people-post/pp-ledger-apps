@@ -30,7 +30,38 @@ struct VerifiedTip {
   uint64_t epoch{0};
   /** The tip block's timestamp (Unix seconds). */
   int64_t timestamp{0};
+  /** How old the tip may be on this computer's clock (freshBoundSeconds of the config in force); 0: no bound. */
+  int64_t freshForSeconds{0};
+  /** tipFresh when it was checked, on this computer's clock. */
+  bool fresh{true};
 };
+
+/** Seconds a tip may trail this computer's clock beyond the chain's own heartbeat: room for clock skew. */
+inline constexpr int64_t kClockSkewSeconds = 120;
+
+/**
+ * How old a tip may be and still be the chain's now, from the config in force: the chain makes a block at least every
+ * heartbeat, so two heartbeats plus kClockSkewSeconds. 0 when the chain sets no heartbeat: its tip's age then says
+ * nothing, as an idle chain makes no block.
+ */
+int64_t freshBoundSeconds(const pp::ledger::BlockChainConfig &config);
+
+/**
+ * Whether a tip signed at `timestamp` is fresh at `now` (Unix seconds): no older than `boundSeconds` (0: no age bound),
+ * and no further ahead of this computer's clock than kClockSkewSeconds, which says the clock is behind: then no age
+ * can be judged, and an operation made would carry a wrong validity window.
+ */
+bool tipFresh(int64_t timestamp, int64_t now, int64_t boundSeconds);
+
+/** The tip's signed time is ahead of `now` by more than kClockSkewSeconds: this computer's clock is behind. */
+bool clockBehind(int64_t timestamp, int64_t now);
+
+/**
+ * The tip an operation is built under is fresh, else why not, in words that name both causes (the node is behind, or
+ * this computer's clock is wrong) and the way out (another node). The one check every operation built from a balance
+ * passes (provenState).
+ */
+pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now);
 
 /** An account proven at a verified tip, or at most kProofLagBlocks under it. */
 struct VerifiedAccount {
@@ -73,7 +104,7 @@ pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account);
 
 /**
  * The whole account an operation is built from: the proven wallet, and its attachment from the node,
- * believed only if it hashes to the proven attachment hash.
+ * believed only if it hashes to the proven attachment hash. Refused under a tip that is not fresh (requireFresh).
  */
 pp::Roe<pp::ledger::UserAccount> provenState(ChainLink &link, const VerifiedAccount &account);
 
@@ -127,7 +158,8 @@ inline constexpr uint64_t kBehindBlocks = 3;
  */
 enum class NodeState {
   Verified, ///< its signed tip checked back to block 0
-  Behind,   ///< checked, but more than kBehindBlocks under the highest checked tip of the same check
+  Behind,   ///< checked, but more than kBehindBlocks under the highest checked tip of the same check, or its tip
+            ///< older than the chain allows on this computer's clock (VerifiedTip::fresh)
   NoAnswer, ///< no answer to check: unreachable, a request failed, or no signed tip yet
   Failed,   ///< it answered and the answer does not check (kAnswerDoesNotCheck)
 };

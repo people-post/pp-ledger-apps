@@ -158,6 +158,21 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
     }
     values.emplace_back(row.name, value.value());
   }
+  pp::ledger::BlockChainConfig asTyped;
+  asTyped.heartbeatSlots = 1;
+  for (const auto &[name, value] : values) {
+    for (const auto &field : net::configFields()) {
+      if (field.name == name) {
+        field.set(asTyped, value);
+      }
+    }
+  }
+  if (const std::string warning = net::heartbeatWarning(asTyped); !warning.empty() && !heartbeatWarned_) {
+    heartbeatWarned_ = true;
+    say(warning + ". Make the update again to make it anyway.");
+    return;
+  }
+  heartbeatWarned_ = false;
   make(
       [values](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         pp::ledger::BlockChainConfig next = chain.meta.config;
