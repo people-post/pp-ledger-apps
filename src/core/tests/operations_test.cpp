@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -126,6 +127,27 @@ TEST(OperationsTest, SignersAreNamedFromTheAddressBookThenTheVault) {
   EXPECT_EQ(signerName(h.bobKey.publicKey, book, bobKeys).rfind("Bob (your key, ", 0), 0u);
   const std::string stranger = pp::ledger::utl::mlDsaGenerate().value().publicKey;
   EXPECT_EQ(signerName(stranger, book, bobKeys), op::fingerprint(stranger));
+}
+
+// A screen folds only what the summary marks, and nothing when a mark points past its lines.
+TEST(OperationsTest, OnlyTheLinesTheSummaryMarksMayFold) {
+  op::Summary summary;
+  summary.lines = {{"Account", "a"}, {"Signed by", "b"}, {"Fee", "1"}};
+  EXPECT_EQ(detailLines(summary), (std::vector<bool>{false, false, false})) << "no marks: every line decides";
+  summary.detail = {1};
+  EXPECT_EQ(detailLines(summary), (std::vector<bool>{false, true, false}));
+  summary.detail = {1, 3};
+  EXPECT_EQ(detailLines(summary), (std::vector<bool>{false, false, false})) << "a mark it has no line for";
+
+  // A real one: a transfer's every line decides, and its headline says what it does.
+  Holders h;
+  auto opened = openOperation(h.transferFile("send.json"));
+  ASSERT_TRUE(opened) << opened.error().message;
+  const op::Summary &shown = opened.value().summary;
+  EXPECT_FALSE(shown.headline.empty());
+  const auto marks = detailLines(shown);
+  EXPECT_EQ(marks.size(), shown.lines.size());
+  EXPECT_EQ(std::count(marks.begin(), marks.end(), true), 0);
 }
 
 TEST(OperationsTest, AnOperationPastItsWindowHasExpired) {

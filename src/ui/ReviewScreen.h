@@ -23,6 +23,8 @@ public:
   struct Line {
     std::string label;
     std::string value;
+    /** Nothing a signer decides on is in it (the summary's own mark): a screen may fold it, one tap away. */
+    bool detail{false};
   };
   struct Signer {
     std::string name;
@@ -55,7 +57,11 @@ private:
   bool loaded_{false};
   std::string file_;
   std::string title_;
+  /** One sentence read first: what it does, with what decides it (keys named as in the lines). */
+  std::string headline_;
   std::vector<Line> lines_;
+  /** How many of lines_ are detail: 0 when the summary marks none, or marks one it does not have. */
+  int detailCount_{0};
   std::string deadline_;
   bool expired_{false};
   std::vector<Signer> signers_;

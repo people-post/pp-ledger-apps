@@ -44,6 +44,12 @@ pp::Roe<void> signWithVault(const Vault &vault, const std::string &id, pp::ledge
  */
 std::string signerName(const std::string &publicKey, const AddressBook &book, const std::vector<KeyInfo> &vaultKeys);
 
+/**
+ * Which of `summary.lines` a screen may fold, one flag per line: those the summary marks as detail (nothing a signer
+ * decides on is in them). None when the summary marks a line it does not have: every line then shows.
+ */
+std::vector<bool> detailLines(const pp::ledger::operation::Summary &summary);
+
 /** Past its validity window at `now` (Unix seconds): it can only be made again. */
 bool expired(const pp::ledger::operation::Summary &summary, int64_t now);
 
