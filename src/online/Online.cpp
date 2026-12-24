@@ -1,6 +1,7 @@
 #include "online/Online.h"
 
 #include "net/AdminOperations.h"
+#include "net/WalletBook.h"
 #include "common/io/Json.h"
 #include "ledger/common/BinaryPack.hpp"
 
@@ -165,21 +166,17 @@ pp::Roe<void> Online::addNode(const std::string &address, const pp::ledger::Netw
   if (!card_) {
     return pp::Error("Pin the network's card first: an added node is checked against its block 0");
   }
-  if (card_->networkId != checkedAgainst.networkId || card_->genesisHash != checkedAgainst.genesisHash) {
-    return pp::Error("Another card was pinned while the node was checked: it is not added. Add it again to check it "
-                     "against this card");
+  auto added = wallet::withAddedNode(*card_, added_, address, checkedAgainst);
+  if (!added) {
+    return added.error();
   }
-  const bool known = std::find(card_->nodes.begin(), card_->nodes.end(), address) != card_->nodes.end() ||
-                     std::find(added_.begin(), added_.end(), address) != added_.end();
-  if (known) {
+  if (added.value() == added_) {
     return {};
   }
-  auto added = added_;
-  added.push_back(address);
-  if (auto saved = saveSettings(card_, added, address_); !saved) {
+  if (auto saved = saveSettings(card_, added.value(), address_); !saved) {
     return saved;
   }
-  added_ = std::move(added);
+  added_ = std::move(added.value());
   return {};
 }
 
