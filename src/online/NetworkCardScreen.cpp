@@ -26,8 +26,8 @@ int64_t now() {
 }
 
 /** A node's row as its check came out. */
-views::NodeRow rowOf(const net::NodeView &v, bool current) {
-  views::NodeRow row{v.address, "", views::NodeTone::NoAnswer, current};
+views::NodeRow rowOf(const net::NodeView &v, bool current, bool added) {
+  views::NodeRow row{v.address, "", views::NodeTone::NoAnswer, current, added};
   switch (v.state) {
   case net::NodeState::Verified:
     row.state = "verified: " + tipText(*v.tip);
@@ -109,8 +109,7 @@ void NetworkCardScreen::willShow() {
   view_.genesis = wallet::hashForPeople(card->genesisHash);
   for (const auto &node : nodesToAsk(*card)) {
     const bool added = std::find(card->nodes.begin(), card->nodes.end(), node) == card->nodes.end();
-    view_.nodes.push_back({node, added ? "added by you, not on the card; not asked yet" : "not asked yet",
-                           views::NodeTone::NotAsked, node == online_.address()});
+    view_.nodes.push_back({node, "not asked yet", views::NodeTone::NotAsked, node == online_.address(), added});
   }
   say("");
 }
@@ -179,13 +178,15 @@ void NetworkCardScreen::check() {
   pp::ledger::NetworkCard pinned = *card;
   pinned.nodes = nodesToAsk(*card);
   app_->runInBackground([views, pinned] { *views = net::checkNodes(pinned); },
-                        [this, views] {
+                        [this, views, onCard = card->nodes] {
                           view_.busy = false;
                           view_.nodes.clear();
                           size_t good = 0;
                           for (const auto &v : *views) {
                             good += v.state == net::NodeState::Verified || v.state == net::NodeState::Behind ? 1 : 0;
-                            view_.nodes.push_back(rowOf(v, v.address == online_.address()));
+                            const bool added =
+                                std::find(onCard.begin(), onCard.end(), v.address) == onCard.end();
+                            view_.nodes.push_back(rowOf(v, v.address == online_.address(), added));
                           }
                           say(good == 0 ? "No node's answer could be verified." : "",
                               std::to_string(good) + " of " + std::to_string(views->size()) +
@@ -273,9 +274,9 @@ void NetworkCardScreen::addNode() {
                           auto row = std::find_if(view_.nodes.begin(), view_.nodes.end(),
                                                   [&](const views::NodeRow &r) { return r.address == address; });
                           if (row != view_.nodes.end()) {
-                            *row = rowOf(v, row->current);
+                            *row = rowOf(v, row->current, row->added);
                           } else {
-                            view_.nodes.push_back(rowOf(v, address == online_.address()));
+                            view_.nodes.push_back(rowOf(v, address == online_.address(), true));
                           }
                           say("", "Added: it verifies back to block 0. Choose Ask this one to read through it.");
                         });
