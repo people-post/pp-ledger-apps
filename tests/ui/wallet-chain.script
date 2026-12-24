@@ -48,7 +48,8 @@ idle
 wait 5
 expect #account-proven-0
 expect #account-proven-1
-expect #account-proven-2
+expect #account-absent-2
+expect-not #account-proven-2
 expect #account-domain-0
 expect #account-domain-1
 click #account-row-0
