@@ -38,7 +38,7 @@ public:
   /** A role app takes nodes besides its card's: kept with the card, dropped when another card is pinned. */
   bool addsNodes() const override { return true; }
   std::vector<std::string> addedNodes() const override { return added_; }
-  pp::Roe<void> addNode(const std::string &address) override;
+  pp::Roe<void> addNode(const std::string &address, const pp::ledger::NetworkCard &checkedAgainst) override;
   /** Checked reads from the card's block 0; null while no card is set. */
   std::shared_ptr<net::Verifier> verifier() const { return verifier_; }
 

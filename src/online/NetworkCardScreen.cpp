@@ -249,7 +249,7 @@ void NetworkCardScreen::addNode() {
   say("", "Asking " + address + ", and checking what it says back to block 0…");
   auto views = std::make_shared<std::vector<net::NodeView>>();
   app_->runInBackground([views, alone] { *views = net::checkNodes(alone); },
-                        [this, views, address] {
+                        [this, views, address, alone] {
                           view_.busy = false;
                           if (views->empty()) {
                             say("The node was not asked. It is not added.");
@@ -265,7 +265,7 @@ void NetworkCardScreen::addNode() {
                                 ". It is not added.");
                             return;
                           }
-                          if (auto kept = holder_.addNode(address); !kept) {
+                          if (auto kept = holder_.addNode(address, alone); !kept) {
                             say(kept.error().message + ".");
                             return;
                           }

@@ -161,9 +161,13 @@ pp::Roe<void> Online::pinCard(const pp::ledger::NetworkCard &card) {
   return {};
 }
 
-pp::Roe<void> Online::addNode(const std::string &address) {
+pp::Roe<void> Online::addNode(const std::string &address, const pp::ledger::NetworkCard &checkedAgainst) {
   if (!card_) {
     return pp::Error("Pin the network's card first: an added node is checked against its block 0");
+  }
+  if (card_->networkId != checkedAgainst.networkId || card_->genesisHash != checkedAgainst.genesisHash) {
+    return pp::Error("Another card was pinned while the node was checked: it is not added. Add it again to check it "
+                     "against this card");
   }
   const bool known = std::find(card_->nodes.begin(), card_->nodes.end(), address) != card_->nodes.end() ||
                      std::find(added_.begin(), added_.end(), address) != added_.end();
