@@ -36,8 +36,12 @@ void TransferScreen::willShow() {
   auto fee = std::make_shared<std::string>();
   const uint64_t from = from_;
   online_.withChain(
-      [from, balance, signers, fee](net::ChainLink &link) -> std::string {
-        auto account = link.account(from);
+      [from, balance, signers, fee, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
+        if (!chain) {
+          return chain.error().message;
+        }
+        auto account = provenAccount(link, verifier, from);
         if (!account) {
           return account.error().message;
         }
@@ -53,7 +57,7 @@ void TransferScreen::willShow() {
         pp::ledger::Ledger::Record record;
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
-        if (auto least = link.minimumFee(record)) {
+        if (auto least = net::minimumFee(chain.value(), record)) {
           *fee = formatAmount(least.value());
         }
         return "";
@@ -93,9 +97,9 @@ void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::Va
   const uint64_t amountValue = amount.value();
   const uint64_t feeValue = fee.value();
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto signers = link.signersOf(from);
+        auto signers = verifier.signers(link, from);
         if (!signers) {
           return signers.error();
         }
@@ -114,7 +118,7 @@ void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::Va
         if (!transfer) {
           return transfer.error();
         }
-        auto least = link.minimumFee(transfer.value().record);
+        auto least = net::minimumFee(chain, transfer.value().record);
         if (least && feeValue < least.value()) {
           return pp::Error("The fee must be at least " + formatAmount(least.value()));
         }

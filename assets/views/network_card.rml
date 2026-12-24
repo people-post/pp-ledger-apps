@@ -27,6 +27,7 @@
             <span data-attr-class="'node-state tone-' + n.tone">{{n.state}}</span>
           </span>
           <span class="badge plain" data-if="n.current">asked</span>
+          <span class="badge plain" data-if="n.added">added by you</span>
           <button class="small" data-if="!n.current" data-attr-id="'wnet-use-' + it_index" data-event-click="wnet_use(n.address)">Ask this one</button>
         </div>
         <div class="actions">

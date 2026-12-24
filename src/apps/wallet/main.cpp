@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
   VaultScreen vault(session);
   ReviewScreen review(session);
   KeysScreen keys(session, "owner");
-  WalletNetworkScreen network(online, desk);
+  NetworkCardScreen network(online, desk);
   AccountsScreen accounts(online, session, desk);
   auto made = [&](const std::string &path) {
     review.open(path);

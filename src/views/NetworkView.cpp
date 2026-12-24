@@ -26,6 +26,7 @@ void bindNetworkView(ui::DataModelConstructor &model, NetworkView &view, Network
     row.RegisterMember("state", &NodeRow::state);
     row.RegisterMember("tone", &NodeRow::toneName);
     row.RegisterMember("current", &NodeRow::current);
+    row.RegisterMember("added", &NodeRow::added);
   }
   model.RegisterArray<std::vector<NodeRow>>();
   model.Bind("pinned", &view.pinned);

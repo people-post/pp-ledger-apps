@@ -59,6 +59,13 @@ pp::Roe<void> ChainLink::connect(const std::string &multiaddr) {
   return {};
 }
 
+void ChainLink::connect(std::unique_ptr<pp::ledger::ILedgerTransport> transport, const std::string &address) {
+  auto state = std::make_unique<State>();
+  state->client.setTransport(std::move(transport));
+  state_ = std::move(state);
+  address_ = address;
+}
+
 pp::Roe<ChainInfo> ChainLink::info() {
   if (!state_) {
     return pp::Error("Not linked to a node");
@@ -185,22 +192,6 @@ pp::Roe<std::vector<pp::ledger::Ledger::Record>> ChainLink::transactions(uint64_
     return pp::Error("Cannot read the account's transactions: " + found.error().message);
   }
   return std::move(found.value().transactions);
-}
-
-pp::Roe<uint64_t> ChainLink::minimumFee(const pp::ledger::Ledger::Record &record) {
-  auto chain = info();
-  if (!chain) {
-    return chain.error();
-  }
-  auto typed = record.decode();
-  if (!typed) {
-    return pp::Error("The transaction does not decode: " + typed.error().message);
-  }
-  auto fee = pp::ledger::minimumFeeFor(chain.value().meta.config, typed.value());
-  if (!fee) {
-    return pp::Error("Cannot work out the fee: " + fee.error().message);
-  }
-  return fee.value();
 }
 
 pp::Roe<void> ChainLink::submit(const op::Operation &operation) {

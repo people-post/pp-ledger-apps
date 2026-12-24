@@ -9,12 +9,22 @@ wait 5
 click #nav-more
 click #nav-network
 wait 3
-click #network-address
-type @NODE@
-click #network-check
+shot @OUT@/0-network-unpinned.png
+answer @OUT@/network-card.json
+click #wnet-import-first
+wait 3
+click #wnet-check
 idle
 wait 3
 shot @OUT@/1-network.png
+click #wnet-add-open
+click #wnet-address
+type @SECOND@
+click #wnet-add-node
+idle
+wait 5
+expect #wnet-use-1
+shot @OUT@/1-network-added.png
 click #nav-transfer
 idle
 wait 5

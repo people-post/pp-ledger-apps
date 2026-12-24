@@ -39,8 +39,7 @@ struct Held {
   op::SignerSet signers;
 };
 
-pp::Roe<Held> readIssuer(net::ChainLink &link, uint64_t account) {
-  auto state = link.account(account);
+pp::Roe<Held> heldFrom(uint64_t account, pp::Roe<pp::ledger::UserAccount> state) {
   if (!state) {
     return state.error();
   }
@@ -51,6 +50,7 @@ pp::Roe<Held> readIssuer(net::ChainLink &link, uint64_t account) {
   held.signers.minSignatures = held.state.wallet.minSignatures;
   return held;
 }
+
 
 } // namespace
 
@@ -129,13 +129,13 @@ void TokenOverviewScreen::willShow() {
   auto epochs = std::make_shared<std::pair<uint64_t, uint64_t>>(0, 0);
   const uint64_t id = *account;
   online_.withChain(
-      [overview, epochs, id](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [overview, epochs, id, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
         *epochs = {net::epochSeconds(chain.value()), net::epochAt(chain.value(), nowSeconds())};
-        auto state = link.account(id);
+        auto state = provenAccount(link, verifier, id);
         if (!state) {
           return state.error().message;
         }
@@ -202,8 +202,8 @@ void TokenOverviewScreen::saveAccount(ui::DataModelHandle, ui::Event &, const ui
   say("", "Looking for the account…");
   const uint64_t account = id.value();
   online_.withChain(
-      [account](net::ChainLink &link) -> std::string {
-        auto state = link.account(account);
+      [account, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto state = provenAccount(link, verifier, account);
         return state ? "" : state.error().message;
       },
       [this, account](const std::string &error) {
@@ -252,12 +252,12 @@ void IssueScreen::willShow() {
   auto fee = std::make_shared<std::string>();
   const uint64_t id = *account;
   online_.withChain(
-      [id, supply, fee](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [id, supply, fee, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, provenAccount(link, verifier, id));
         if (!held) {
           return held.error().message;
         }
@@ -273,7 +273,7 @@ void IssueScreen::willShow() {
         pp::ledger::Ledger::Record record;
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
-        if (auto least = link.minimumFee(record)) {
+        if (auto least = net::minimumFee(chain.value(), record)) {
           *fee = formatAmount(least.value());
         }
         return "";
@@ -313,14 +313,18 @@ void IssueScreen::makeIssue(ui::DataModelHandle, ui::Event &, const ui::VariantL
   const uint64_t amountValue = amount.value();
   const uint64_t feeValue = fee.value();
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, verifier.state(link, id));
         if (!held) {
           return held.error();
         }
-        if (!link.account(toId)) {
-          return pp::Error("Account " + formatAmount(toId) + " is not on the chain");
+        auto there = verifier.exists(link, toId);
+        if (!there) {
+          return there.error();
+        }
+        if (!there.value()) {
+          return pp::Error("Account " + formatAmount(toId) + " is not on the chain (proven)");
         }
         return net::makeIssue(chain, held.value().signers, held.value().state, toId, amountValue, feeValue,
                               making(validFor, notes));
@@ -358,12 +362,12 @@ void SendScreen::willShow() {
   auto fee = std::make_shared<std::string>();
   const uint64_t id = *account;
   online_.withChain(
-      [id, holdings, fee](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [id, holdings, fee, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, provenAccount(link, verifier, id));
         if (!held) {
           return held.error().message;
         }
@@ -382,7 +386,7 @@ void SendScreen::willShow() {
         pp::ledger::Ledger::Record record;
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
-        if (auto least = link.minimumFee(record)) {
+        if (auto least = net::minimumFee(chain.value(), record)) {
           *fee = formatAmount(least.value());
         }
         return "";
@@ -431,9 +435,9 @@ void SendScreen::makeSend(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   const uint64_t amountValue = amount.value();
   const uint64_t feeValue = fee.value();
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, verifier.state(link, id));
         if (!held) {
           return held.error();
         }
@@ -518,13 +522,13 @@ void SignersScreen::willShow() {
   auto epochs = std::make_shared<std::pair<uint64_t, uint64_t>>(0, 0);
   const uint64_t id = *account;
   online_.withChain(
-      [id, wallet, epochs](net::ChainLink &link) -> std::string {
-        auto held = readIssuer(link, id);
+      [id, wallet, epochs, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto held = heldFrom(id, provenAccount(link, verifier, id));
         if (!held) {
           return held.error().message;
         }
         *wallet = held.value().state.wallet;
-        if (auto chain = link.info()) {
+        if (auto chain = provenChain(link, verifier)) {
           *epochs = {net::epochSeconds(chain.value()), net::epochAt(chain.value(), nowSeconds())};
         }
         return "";
@@ -593,12 +597,12 @@ void SignersScreen::updateFee(ui::DataModelHandle, ui::Event &, const ui::Varian
   const uint64_t id = *account;
   const auto min = static_cast<uint32_t>(threshold.value());
   online_.withChain(
-      [id, keys, min, fee](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [id, keys, min, fee, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+        auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, provenAccount(link, verifier, id));
         if (!held) {
           return held.error().message;
         }
@@ -638,9 +642,9 @@ void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::
   const auto min = static_cast<uint32_t>(threshold.value());
   const uint64_t feeValue = fee.value();
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, verifier.state(link, id));
         if (!held) {
           return held.error();
         }
@@ -698,9 +702,9 @@ void SignersScreen::makeRecoverySet(ui::DataModelHandle, ui::Event &, const ui::
   const uint64_t d = days.value();
   // The keys in force name the first set; a change after that is the set's to sign.
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, verifier.state(link, id));
         if (!held) {
           return held.error();
         }
@@ -726,9 +730,9 @@ void SignersScreen::makeRecoveryRemoval(ui::DataModelHandle, ui::Event &, const 
   }
   const uint64_t id = *account;
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, verifier.state(link, id));
         if (!held) {
           return held.error();
         }
@@ -745,9 +749,9 @@ void SignersScreen::makeRecoveryWithdrawal(ui::DataModelHandle, ui::Event &, con
   }
   const uint64_t id = *account;
   make(
-      [=](net::ChainLink &link, const net::ChainInfo &chain, int64_t validFor,
+      [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
-        auto held = readIssuer(link, id);
+        auto held = heldFrom(id, verifier.state(link, id));
         if (!held) {
           return held.error();
         }

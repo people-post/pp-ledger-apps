@@ -24,10 +24,13 @@ protected:
 
   /**
    * Build an operation against the chain (`build`, off the UI thread) with the form's hours and
-   * notes, then ask where to save it (`suggested` name) and hand it on for review.
+   * notes, then ask where to save it (`suggested` name) and hand it on for review. The chain is the
+   * Verifier's (net::Verifier::chain): proven from the network card at a fresh tip, never the node's
+   * word; with no card, nothing is built.
    */
-  void make(std::function<pp::Roe<pp::ledger::operation::Operation>(net::ChainLink &, const net::ChainInfo &, int64_t validFor,
-                                                           const std::string &notes)>
+  void make(std::function<pp::Roe<pp::ledger::operation::Operation>(net::ChainLink &, net::Verifier &,
+                                                                    const net::ChainInfo &, int64_t validFor,
+                                                                    const std::string &notes)>
                 build,
             std::string suggested);
   /** After the file is saved: clear the form's own fields. */

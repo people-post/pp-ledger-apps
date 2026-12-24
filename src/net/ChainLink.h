@@ -33,6 +33,8 @@ public:
 
   /** Link to the node at `multiaddr` (an ADP multiaddr, as its operator gives it). */
   pp::Roe<void> connect(const std::string &multiaddr);
+  /** Link through a transport made elsewhere (the tests' in-process chain); `address` names it. */
+  void connect(std::unique_ptr<pp::ledger::ILedgerTransport> transport, const std::string &address);
   bool connected() const;
   const std::string &address() const { return address_; }
 
@@ -54,8 +56,6 @@ public:
   pp::Roe<pp::ledger::Client::ProducerStatsResponse> producerStats(uint64_t from, uint64_t to);
   /** Account `id`'s latest transactions (latest first; as many as the node returns in one page). */
   pp::Roe<std::vector<pp::ledger::Ledger::Record>> transactions(uint64_t id);
-  /** The least fee `record` may carry under the config in force. */
-  pp::Roe<uint64_t> minimumFee(const pp::ledger::Ledger::Record &record);
 
   /**
    * Send a complete operation: refused when short of its quorum, or made for another network or

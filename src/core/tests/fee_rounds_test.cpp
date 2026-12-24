@@ -145,6 +145,17 @@ TEST(FeeRoundsTest, ARoundFileIsCheckedAgainstItsDigest) {
   EXPECT_FALSE(parseRoundMeta("pp-fee-round/1 3 2101 short"));
   EXPECT_FALSE(parseRoundMeta("a note"));
 
+  // A round made before the miners' source was kept carries no such field, so its digest is unchanged;
+  // a newer round keeps the source under its digest.
+  EXPECT_EQ(roundToJson(round).find("minersSource"), std::string::npos);
+  Round labelled = round;
+  labelled.report.minersSource = "the node's word, not checked";
+  labelled.digest = roundDigest(labelled.report, labelled.rules, labelled.table);
+  EXPECT_NE(labelled.digest, round.digest);
+  auto labelledBack = roundFromJson(roundToJson(labelled));
+  ASSERT_TRUE(labelledBack) << labelledBack.error().message;
+  EXPECT_EQ(labelledBack.value().report.minersSource, "the node's word, not checked");
+
   // The rules' identity changes with any setting.
   Rules other = rules();
   other.minPayout = 1;

@@ -95,8 +95,7 @@ pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
   return *genesis_;
 }
 
-pp::Roe<std::pair<VerifiedTip, std::vector<pp::ledger::Ledger::ChainNode>>>
-Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
+pp::Roe<Verifier::TipCheck> Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   auto zero = genesis(link);
   if (!zero) {
     return zero.error();
@@ -147,7 +146,7 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   // computer's clock.
   verified.freshForSeconds = freshBoundSeconds(trail.value().config());
   verified.fresh = tipFresh(verified.timestamp, std::time(nullptr), verified.freshForSeconds);
-  return std::make_pair(verified, std::move(blocks));
+  return TipCheck{verified, std::move(blocks), std::move(trail.value())};
 }
 
 pp::Roe<VerifiedTip> Verifier::tip(ChainLink &link) {
@@ -155,10 +154,10 @@ pp::Roe<VerifiedTip> Verifier::tip(ChainLink &link) {
   if (!checked) {
     return checked.error();
   }
-  return checked.value().first;
+  return checked.value().tip;
 }
 
-pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
+pp::Roe<Verifier::AccountCheck> Verifier::accountChecked(ChainLink &link, uint64_t id) {
   pp::Error why; // the last attempt's, whole: its code says whether the answer did not check
   // The node's state may be a block ahead of the beacon's latest signature: a moment later it is not.
   for (int attempt = 0; attempt < 3; ++attempt) {
@@ -175,7 +174,7 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
       why = checked.error();
       continue;
     }
-    auto proven = pp::ledger::verify::checkAccountProof(checked.value().second.back().block, proof.value(), id);
+    auto proven = pp::ledger::verify::checkAccountProof(checked.value().blocks.back().block, proof.value(), id);
     if (!proven) {
       return pp::Error(kAnswerDoesNotCheck,
                        "The node's account proof does not hold: " + proven.error().message);
@@ -188,10 +187,18 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
     }
     out.attachmentHash = proven.value().attachmentHash;
     out.provenAtBlock = proven.value().blockId;
-    out.tip = checked.value().first;
-    return out;
+    out.tip = checked.value().tip;
+    return AccountCheck{std::move(out), std::move(checked.value())};
   }
   return why;
+}
+
+pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
+  auto checked = accountChecked(link, id);
+  if (!checked) {
+    return checked.error();
+  }
+  return std::move(checked.value().account);
 }
 
 pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typed) {
@@ -214,7 +221,7 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
       why = checked.error();
       continue;
     }
-    auto proven = pp::ledger::verify::checkDomainProof(checked.value().second.back().block, proof.value(), *name);
+    auto proven = pp::ledger::verify::checkDomainProof(checked.value().blocks.back().block, proof.value(), *name);
     if (!proven) {
       return pp::Error(kAnswerDoesNotCheck,
                        "The node's domain proof does not hold: " + proven.error().message);
@@ -223,7 +230,7 @@ pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typ
     out.domain = *name;
     out.accountId = proven.value().accountId;
     out.provenAtBlock = proven.value().blockId;
-    out.tip = checked.value().first;
+    out.tip = checked.value().tip;
     return out;
   }
   return why;
@@ -258,6 +265,114 @@ pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now) {
     return pp::Error("No account has the domain " + found.domain + " (proven)");
   }
   return *found.accountId;
+}
+
+pp::Roe<uint64_t> minimumFee(const ChainInfo &chain, const pp::ledger::Ledger::Record &record) {
+  auto typed = record.decode();
+  if (!typed) {
+    return pp::Error("The transaction does not decode: " + typed.error().message);
+  }
+  auto fee = pp::ledger::minimumFeeFor(chain.meta.config, typed.value());
+  if (!fee) {
+    return pp::Error("Cannot work out the fee: " + fee.error().message);
+  }
+  return fee.value();
+}
+
+pp::Roe<void> checkAdminSnapshot(const std::vector<pp::ledger::Ledger::ChainNode> &blocks,
+                                 const pp::ledger::Client::Wallet &proven, const pp::ledger::Client::Wallet &trailAdmin) {
+  bool authorityMoved = false;
+  bool epochBegan = false;
+  for (size_t i = 0; i + 1 < blocks.size(); ++i) { // the blocks above the proof's
+    for (const auto &record : blocks[i].block.records) {
+      authorityMoved = authorityMoved || pp::ledger::AuthorityTrail::changesAuthority(record);
+    }
+    epochBegan = epochBegan || blocks[i].block.epoch != blocks[i + 1].block.epoch;
+  }
+  const bool same = proven.publicKeys == trailAdmin.publicKeys && proven.minSignatures == trailAdmin.minSignatures;
+  if (authorityMoved || (!same && epochBegan)) {
+    return pp::Error("The admin set or the chain's authority changed in the last block or two, and this node's state "
+                     "is not at the tip yet: ask again in a moment (once it applies the blocks it holds)");
+  }
+  if (!same) {
+    return pp::Error(kAnswerDoesNotCheck,
+                     "The node's genesis account and the admin set its blocks give are not the same");
+  }
+  return {};
+}
+
+pp::Roe<ChainInfo> Verifier::chain(ChainLink &link) {
+  // One read: the genesis account's proof and the tip it was proven under, with that tip's trail and blocks.
+  auto proven = accountChecked(link, pp::ledger::AccountIds::ID_GENESIS);
+  if (!proven) {
+    return proven.error();
+  }
+  const VerifiedAccount &genesis = proven.value().account;
+  const TipCheck &checked = proven.value().check;
+  const VerifiedTip &tip = checked.tip;
+  if (auto fresh = requireFresh(tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
+  const pp::ledger::AuthorityTrail &trail = checked.trail;
+  if (trail.config().networkId != card_.networkId) {
+    return pp::Error(kAnswerDoesNotCheck, "The chain's config names network '" + trail.config().networkId +
+                                              "', and the network card '" + card_.networkId + "'");
+  }
+  if (!genesis.exists) {
+    return pp::Error(kAnswerDoesNotCheck, "The node proves no genesis account");
+  }
+  if (auto one = checkAdminSnapshot(checked.blocks, genesis.wallet, trail.admin()); !one) {
+    return one.error();
+  }
+  auto state = provenState(link, genesis); // its attachment, checked against the proven hash
+  if (!state) {
+    return state.error();
+  }
+  ChainInfo out;
+  out.networkId = card_.networkId;
+  out.genesisHash = card_.genesisHash;
+  out.nextBlockId = tip.height + 1;
+  out.meta.config = trail.config();
+  out.meta.authority = trail.authority();
+  out.meta.hasPending = trail.pending().has_value();
+  if (trail.pending()) {
+    out.meta.pending = *trail.pending();
+  }
+  out.meta.genesis = std::move(state.value());
+  return out;
+}
+
+pp::Roe<pp::ledger::UserAccount> Verifier::state(ChainLink &link, uint64_t id) {
+  auto proven = account(link, id);
+  if (!proven) {
+    return proven.error();
+  }
+  return provenState(link, proven.value());
+}
+
+pp::Roe<bool> Verifier::exists(ChainLink &link, uint64_t id) {
+  auto proven = account(link, id);
+  if (!proven) {
+    return proven.error();
+  }
+  if (auto fresh = requireFresh(proven.value().tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
+  return proven.value().exists;
+}
+
+pp::Roe<pp::ledger::operation::SignerSet> Verifier::signers(ChainLink &link, uint64_t id) {
+  auto proven = account(link, id);
+  if (!proven) {
+    return proven.error();
+  }
+  if (auto fresh = requireFresh(proven.value().tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
+  if (!proven.value().exists) {
+    return pp::Error("Account " + std::to_string(id) + " does not exist (proven)");
+  }
+  return signersOf(proven.value());
 }
 
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account) {

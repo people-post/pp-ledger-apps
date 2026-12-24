@@ -5,3 +5,8 @@ pp_apps_add_test(apps_net_tests
     wallet_chain_test.cpp
     wallet_book_test.cpp
     LIBS apps_net)
+
+# The Verifier against pp-ledger's in-process test chain: real signed tips and proofs.
+pp_apps_add_test(apps_verifier_tests
+    verifier_test.cpp
+    LIBS apps_net pp_ledger_test_chain)

@@ -49,11 +49,17 @@ void OperationForm::say(const std::string &error, const std::string &notice) {
   refresh();
 }
 
-void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, const net::ChainInfo &, int64_t,
-                                                             const std::string &)>
+void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, net::Verifier &,
+                                                             const net::ChainInfo &, int64_t, const std::string &)>
                              build,
                          std::string suggested) {
   if (busy_) {
+    return;
+  }
+  auto verifier = online_.verifier();
+  if (!verifier) {
+    say("No network card is set, so a node's answers cannot be checked and nothing is built. Open the network's "
+        "card under Network.");
     return;
   }
   auto hours = parseAmount(validHours_);
@@ -67,12 +73,12 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
   const int64_t validFor = static_cast<int64_t>(hours.value()) * 3600;
   const std::string notes = notes_;
   online_.withChain(
-      [build = std::move(build), made, validFor, notes](net::ChainLink &link) -> std::string {
-        auto chain = link.info();
+      [build = std::move(build), verifier, made, validFor, notes](net::ChainLink &link) -> std::string {
+        auto chain = verifier->chain(link);
         if (!chain) {
           return chain.error().message;
         }
-        auto operation = build(link, chain.value(), validFor, notes);
+        auto operation = build(link, *verifier, chain.value(), validFor, notes);
         if (!operation) {
           return operation.error().message;
         }

@@ -3,6 +3,7 @@
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/ledger/AccountIds.h"
 
+#include <ctime>
 #include <map>
 
 namespace apps::net {
@@ -34,7 +35,7 @@ pp::Roe<uint64_t> blockAt(ChainLink &link, const ChainInfo &chain, int64_t unixT
   return lo;
 }
 
-pp::Roe<fees::Report> readPeriod(ChainLink &link, uint64_t from, uint64_t to,
+pp::Roe<fees::Report> readPeriod(ChainLink &link, Verifier &verifier, uint64_t from, uint64_t to,
                                  const std::function<void(uint64_t, uint64_t)> &progress) {
   if (from == 0 || to <= from) {
     return pp::Error("The period has no blocks: it ends where it starts");
@@ -73,12 +74,19 @@ pp::Roe<fees::Report> readPeriod(ChainLink &link, uint64_t from, uint64_t to,
       progress(next - from, to - from);
     }
   }
+  report.minersSource = "the node's word (" + link.address() + "): its blocks, fees and misses per miner, not checked";
   for (auto &[account, m] : miners) {
-    auto state = link.account(account);
-    m.registered = state && state.value().wallet.miner.registered; // an ended account is not
+    auto proven = verifier.account(link, account);
+    if (!proven) {
+      return proven.error();
+    }
+    if (auto fresh = requireFresh(proven.value().tip, std::time(nullptr)); !fresh) {
+      return fresh.error();
+    }
+    m.registered = proven.value().exists && proven.value().wallet.miner.registered; // an ended account is not
     report.miners.push_back(m);
   }
-  auto fee = link.account(pp::ledger::AccountIds::ID_FEE);
+  auto fee = verifier.state(link, pp::ledger::AccountIds::ID_FEE);
   if (!fee) {
     return fee.error();
   }

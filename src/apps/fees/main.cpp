@@ -2,7 +2,7 @@
 // chain, the relays' measures, the rules, the payouts as one operation; sign, collect, submit.
 // Usage: pp-ledger-fees [operation file]
 #include "online/FeeScreens.h"
-#include "online/NetworkScreen.h"
+#include "online/NetworkCardScreen.h"
 #include "online/Online.h"
 #include "ui/IdleLock.h"
 #include "ui/KeysScreen.h"
@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
   VaultScreen vault(session);
   ReviewScreen review(session);
   KeysScreen keys(session, "fee");
-  NetworkScreen network(online);
+  NetworkCardScreen network(online, online);
   auto made = [&](const std::string &path) {
     review.open(path);
     session.navigate("review");

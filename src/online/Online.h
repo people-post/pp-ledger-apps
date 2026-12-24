@@ -4,26 +4,43 @@
 // a block (Session::submit).
 
 #include "net/ChainLink.h"
+#include "net/WalletChain.h"
+#include "online/CardHolder.h"
 #include "ui/Session.h"
 #include "ui/UiApp.h"
 
 #include <functional>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace apps::online {
 
-class Online {
+class Online : public CardHolder {
 public:
   Online(ui_host::UiApp &app, ui_host::Session &session);
 
   /** The vault file the node address is kept in. */
   static constexpr const char *kSettingsFile = "network.json";
 
-  /** Read the node address from the vault (after it unlocks). */
+  /** Read the network card and the node address from the vault (after it unlocks). */
   void load();
   const std::string &address() const { return address_; }
   pp::Roe<void> saveAddress(const std::string &address);
+  /**
+   * The network card every read is checked from: the wallet's (net::readNetworkCard), kept in the vault with the
+   * address. None until set: a node's answers are then unchecked, and no operation is built.
+   */
+  const std::optional<pp::ledger::NetworkCard> &networkCard() const override { return card_; }
+  /** Keep `card` with the node, and ask its first node from now on. */
+  pp::Roe<void> pinCard(const pp::ledger::NetworkCard &card) override;
+  /** A role app takes nodes besides its card's: kept with the card, dropped when another card is pinned. */
+  bool addsNodes() const override { return true; }
+  std::vector<std::string> addedNodes() const override { return added_; }
+  pp::Roe<void> addNode(const std::string &address) override;
+  /** Checked reads from the card's block 0; null while no card is set. */
+  std::shared_ptr<net::Verifier> verifier() const { return verifier_; }
 
   /**
    * Run `work` with the link to the node (linked first when needed) off the UI thread; `done` gets
@@ -45,12 +62,29 @@ public:
 private:
   /** Link to the address set, if not linked to it yet; "" or the error. Holds `mutex_`. */
   std::string linkLocked();
+  /** network.json: the card, the nodes added besides its own, and the node asked. */
+  pp::Roe<void> saveSettings(const std::optional<pp::ledger::NetworkCard> &card, const std::vector<std::string> &added,
+                             const std::string &address);
 
   ui_host::UiApp &app_;
   ui_host::Session &session_;
   std::mutex mutex_;
   net::ChainLink link_;
   std::string address_;
+  std::optional<pp::ledger::NetworkCard> card_;
+  std::vector<std::string> added_;
+  std::shared_ptr<net::Verifier> verifier_;
 };
+
+/** The refusal every role-app read gives while no network card is set. */
+inline constexpr const char *kNoCard =
+    "No network card is set, so a node's answers cannot be checked: pin the network's card under Network";
+/** What a screen reads of the chain, proven from the card (net::Verifier::chain); none without a card. */
+pp::Roe<net::ChainInfo> provenChain(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier);
+/** Account `id`'s state, proven (net::Verifier::state); none without a card. */
+pp::Roe<pp::ledger::UserAccount> provenAccount(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier,
+                                               uint64_t id);
+/** Whether account `id` exists, proven (net::Verifier::exists); none without a card. */
+pp::Roe<bool> provenExists(net::ChainLink &link, const std::shared_ptr<net::Verifier> &verifier, uint64_t id);
 
 } // namespace apps::online
