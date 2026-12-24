@@ -10,16 +10,67 @@
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
 #include <string>
 
 namespace apps::net {
 
-namespace {
+pp::Roe<void> checkProofDepth(uint64_t tipHeight, uint64_t proofBlock) {
+  if (proofBlock > tipHeight) {
+    return pp::Error("The node's state is ahead of its signed tip: ask again");
+  }
+  if (tipHeight - proofBlock > kProofLagBlocks) {
+    return pp::Error("The node's proof is from block " + std::to_string(proofBlock) + ", " +
+                     std::to_string(tipHeight - proofBlock) + " under its signed tip " + std::to_string(tipHeight) +
+                     ": only a proof at the tip is taken");
+  }
+  return {};
+}
 
-/** Blocks the wallet reads down from a signed tip to a proof's block, at most. */
-constexpr uint64_t kMaxBlocksUnderTip = 64;
+int64_t freshBoundSeconds(const pp::ledger::BlockChainConfig &config) {
+  if (config.heartbeatSlots == 0 || config.slotDuration == 0) {
+    return 0;
+  }
+  return static_cast<int64_t>(2 * config.heartbeatSlots * config.slotDuration) + kClockSkewSeconds;
+}
 
-} // namespace
+bool clockBehind(int64_t timestamp, int64_t now) { return timestamp - now > kClockSkewSeconds; }
+
+bool tipFresh(int64_t timestamp, int64_t now, int64_t boundSeconds) {
+  return !clockBehind(timestamp, now) && (boundSeconds == 0 || now - timestamp <= boundSeconds);
+}
+
+pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now) {
+  const bool freshNow = tipFresh(tip.timestamp, now, tip.freshForSeconds);
+  if (tip.fresh && freshNow) {
+    return {};
+  }
+  if (freshNow) {
+    // Not fresh when it was read (or never checked), and it would be now: the clock was set since, so read again.
+    return pp::Error("This was read when the node's latest block did not look fresh on this computer's clock, and "
+                     "it would now: read it again (Accounts) before anything is made from it");
+  }
+  if (clockBehind(tip.timestamp, now)) {
+    return pp::Error("The node's latest block is " + std::to_string((tip.timestamp - now) / 60) +
+                     " min ahead of this computer's clock: this computer's clock is behind the chain's, so no age "
+                     "can be judged and an operation would carry a wrong validity window. Set the clock");
+  }
+  return pp::Error("The node's latest block is " + std::to_string((now - tip.timestamp) / 60) +
+                   " min old on this computer's clock, and this chain makes one at least every " +
+                   std::to_string(std::max<int64_t>(1, (tip.freshForSeconds - kClockSkewSeconds) / 2)) +
+                   " s: this node is behind, or this computer's clock is wrong. Nothing is made from a balance that "
+                   "may be old: choose another node (Network), or set the clock");
+}
+
+std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
+  const std::string at = "at block " + pp::ledger::operation::groupDigits(provenAtBlock);
+  if (provenAtBlock >= tip.height) {
+    return at + ", the tip";
+  }
+  const uint64_t under = tip.height - provenAtBlock;
+  return at + ", " + std::to_string(under) + (under == 1 ? " block" : " blocks") + " under the tip " +
+         pp::ledger::operation::groupDigits(tip.height);
+}
 
 pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
   if (genesis_) {
@@ -58,9 +109,10 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
     return pp::Error("The node holds no tip the beacon signed");
   }
   const pp::ledger::Client::SignedTip tip = *signedTip.value();
+  // The bound is from the tip just verified below, never from a height the node states apart from it.
   const uint64_t bottom = downTo.value_or(tip.height);
-  if (bottom > tip.height || tip.height - bottom > kMaxBlocksUnderTip) {
-    return pp::Error("The node's state is not near its signed tip: ask again");
+  if (auto deep = checkProofDepth(tip.height, bottom); !deep) {
+    return deep.error();
   }
   std::vector<pp::ledger::Ledger::ChainNode> blocks;
   for (uint64_t id = tip.height + 1; id-- > bottom;) {
@@ -91,6 +143,10 @@ Verifier::tipAndBlocks(ChainLink &link, std::optional<uint64_t> downTo) {
   verified.generation = tip.generation;
   verified.epoch = blocks.front().block.epoch;
   verified.timestamp = blocks.front().block.timestamp;
+  // The bound from the config the trail checked back to block 0, never from the node's word; the time from this
+  // computer's clock.
+  verified.freshForSeconds = freshBoundSeconds(trail.value().config());
+  verified.fresh = tipFresh(verified.timestamp, std::time(nullptr), verified.freshForSeconds);
   return std::make_pair(verified, std::move(blocks));
 }
 
@@ -191,10 +247,17 @@ pp::Roe<uint64_t> Verifier::accountOf(ChainLink &link, const std::string &typed)
   if (!found) {
     return found.error();
   }
-  if (!found.value().accountId) {
-    return pp::Error("No account has the domain " + found.value().domain + " (proven)");
+  return accountOfDomain(found.value(), std::time(nullptr));
+}
+
+pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now) {
+  if (auto fresh = requireFresh(found.tip, now); !fresh) {
+    return fresh.error();
   }
-  return *found.value().accountId;
+  if (!found.accountId) {
+    return pp::Error("No account has the domain " + found.domain + " (proven)");
+  }
+  return *found.accountId;
 }
 
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account) {
@@ -206,6 +269,9 @@ pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account) {
 }
 
 pp::Roe<pp::ledger::UserAccount> provenState(ChainLink &link, const VerifiedAccount &account) {
+  if (auto fresh = requireFresh(account.tip, std::time(nullptr)); !fresh) {
+    return fresh.error();
+  }
   if (!account.exists) {
     return pp::Error("Account " + std::to_string(account.id) + " does not exist");
   }
@@ -276,7 +342,7 @@ std::vector<NodeView> checkNodes(const pp::ledger::NetworkCard &card) {
       Verifier verifier(card);
       auto tip = verifier.tip(link);
       if (tip) {
-        view.state = NodeState::Verified;
+        view.state = tip.value().fresh ? NodeState::Verified : NodeState::Behind;
         view.tip = tip.value();
       } else {
         view.state = tip.error().code == kAnswerDoesNotCheck ? NodeState::Failed : NodeState::NoAnswer;

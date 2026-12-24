@@ -20,6 +20,8 @@ While the network's nodes run two pp-ledger libraries (an upgrade under way), on
 heartbeat slots is tested on it: make any other change once every node runs one build
 ([pp-ledger RELEASE.md § Networks and formats](https://github.com/people-post/pp-ledger/blob/main/docs/ops/RELEASE.md#networks-and-formats)).
 An update that would change the network's name is refused: it is shown REFUSED and cannot be signed.
+Heartbeat slots 0 is warned of before the update is made: wallets then cannot tell an old tip from a quiet chain
+([The wallet](wallet.md#what-proven-means)).
 
 ## Admin set
 

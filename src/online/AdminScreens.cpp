@@ -120,6 +120,7 @@ void ConfigScreen::bind(ui::DataModelConstructor &model) {
 }
 
 void ConfigScreen::willShow() {
+  heartbeatWarnedFor_.clear();
   say("", "Reading the config in force…");
   auto rows = std::make_shared<std::vector<Row>>();
   auto pending = std::make_shared<std::string>();
@@ -158,6 +159,25 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
     }
     values.emplace_back(row.name, value.value());
   }
+  pp::ledger::BlockChainConfig asTyped;
+  asTyped.heartbeatSlots = 1;
+  for (const auto &[name, value] : values) {
+    for (const auto &field : net::configFields()) {
+      if (field.name == name) {
+        field.set(asTyped, value);
+      }
+    }
+  }
+  std::string typed;
+  for (const auto &[name, value] : values) {
+    typed += name + "=" + std::to_string(value) + ";";
+  }
+  if (const std::string warning = net::heartbeatWarning(asTyped); !warning.empty() && heartbeatWarnedFor_ != typed) {
+    heartbeatWarnedFor_ = typed;
+    say(warning + ". Make the update again to make it anyway.");
+    return;
+  }
+  heartbeatWarnedFor_.clear();
   make(
       [values](net::ChainLink &, const net::ChainInfo &chain, int64_t validFor, const std::string &notes) {
         pp::ledger::BlockChainConfig next = chain.meta.config;

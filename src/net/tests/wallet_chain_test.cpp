@@ -6,6 +6,7 @@
 #include "ledger/common/Utilities.h"
 
 #include <gtest/gtest.h>
+#include <ctime>
 #include <map>
 
 using namespace apps;
@@ -121,4 +122,134 @@ TEST(NodeCheck, NoVerifiedTipMarksNothing) {
   markBehind(views);
   EXPECT_EQ(views[0].state, NodeState::NoAnswer);
   EXPECT_EQ(views[0].behindBy, 0u);
+}
+
+// A proof is taken at the verified tip, or a block or two under it while the node's state catches up; one from
+// further down is refused, so a node cannot choose an older block, and with it an older balance.
+TEST(WalletChainTest, AProofFromUnderTheTipIsTakenOnlyWithinTheLag) {
+  EXPECT_TRUE(checkProofDepth(100, 100)) << "at the tip";
+  EXPECT_TRUE(checkProofDepth(100, 100 - kProofLagBlocks)) << "within the lag";
+  auto lagging = checkProofDepth(100, 100 - kProofLagBlocks - 1);
+  ASSERT_FALSE(lagging) << "beyond the lag";
+  EXPECT_NE(lagging.error().message.find("only a proof at the tip is taken"), std::string::npos);
+  EXPECT_NE(lagging.error().code, kAnswerDoesNotCheck) << "an old state is no failed check: ask again";
+  EXPECT_FALSE(checkProofDepth(100, 40)) << "the old bound of 64 blocks is gone";
+  EXPECT_FALSE(checkProofDepth(100, 101)) << "a state ahead of the signature: ask again";
+  EXPECT_FALSE(checkProofDepth(100, 0)) << "block 0's state, under a tip far above";
+  EXPECT_TRUE(checkProofDepth(0, 0)) << "a chain of one block";
+}
+
+TEST(WalletChainTest, WhereAProofStandsIsSaid) {
+  VerifiedTip tip;
+  tip.height = 1'052;
+  EXPECT_EQ(provenWhere(1'052, tip), "at block 1,052, the tip");
+  EXPECT_EQ(provenWhere(1'051, tip), "at block 1,051, 1 block under the tip 1,052");
+  EXPECT_EQ(provenWhere(1'050, tip), "at block 1,050, 2 blocks under the tip 1,052");
+}
+
+// A tip is the chain's now only while its signed time is within two of the chain's heartbeats (from the config the
+// trail checked) of this computer's clock, plus room for clock skew.
+TEST(WalletChainTest, ATipIsFreshWithinTwoHeartbeatsAndTheSkew) {
+  pp::ledger::BlockChainConfig config;
+  config.slotDuration = 5;
+  config.heartbeatSlots = 12; // a block at least every minute
+  EXPECT_EQ(freshBoundSeconds(config), 2 * 60 + kClockSkewSeconds);
+  const int64_t now = 1'800'000'000;
+  EXPECT_TRUE(tipFresh(now - 240, now, freshBoundSeconds(config)));
+  EXPECT_FALSE(tipFresh(now - 241, now, freshBoundSeconds(config)));
+  EXPECT_TRUE(tipFresh(now + kClockSkewSeconds, now, freshBoundSeconds(config))) << "within the skew: nothing";
+  EXPECT_FALSE(tipFresh(now + kClockSkewSeconds + 1, now, freshBoundSeconds(config)))
+      << "further ahead: this computer's clock is behind, and no age can be judged";
+  EXPECT_FALSE(tipFresh(now + 3'600, now, 0)) << "with no heartbeat too: a validity window would be wrong";
+  config.heartbeatSlots = 0; // no heartbeat: an idle chain makes no block, so age says nothing
+  EXPECT_EQ(freshBoundSeconds(config), 0);
+  EXPECT_TRUE(tipFresh(now - 86'400, now, 0));
+}
+
+// Every operation built from a balance passes provenState, and under an old tip it refuses before it reads anything,
+// naming both causes and the way out.
+TEST(WalletChainTest, NothingIsBuiltFromABalanceUnderAnOldTip) {
+  const int64_t now = std::time(nullptr); // provenState reads this computer's clock
+  VerifiedAccount account = proven({{pp::ledger::AccountIds::ID_GENESIS, 1'000}});
+  account.tip.freshForSeconds = 240;
+  account.tip.timestamp = now - 600;
+  account.tip.fresh = false;
+  auto refused = requireFresh(account.tip, now);
+  ASSERT_FALSE(refused);
+  EXPECT_NE(refused.error().message.find("this node is behind, or this computer's clock is wrong"), std::string::npos);
+  EXPECT_NE(refused.error().message.find("choose another node"), std::string::npos);
+  EXPECT_NE(refused.error().message.find("10 min old"), std::string::npos) << refused.error().message;
+
+  ChainLink unlinked; // never asked: the refusal comes first
+  auto state = provenState(unlinked, account);
+  ASSERT_FALSE(state);
+  EXPECT_NE(state.error().message.find("this node is behind"), std::string::npos) << state.error().message;
+
+  // Fresh when checked, but old now (the screen stood open): refused too.
+  account.tip.fresh = true;
+  EXPECT_FALSE(requireFresh(account.tip, now));
+  account.tip.timestamp = now - 60;
+  EXPECT_TRUE(requireFresh(account.tip, now));
+
+  // A tip ahead of this computer's clock beyond the skew: the clock is behind, refused with the clock's words.
+  account.tip.timestamp = now + 600;
+  auto ahead = requireFresh(account.tip, now);
+  ASSERT_FALSE(ahead);
+  EXPECT_NE(ahead.error().message.find("this computer's clock is behind the chain's"), std::string::npos)
+      << ahead.error().message;
+  EXPECT_NE(ahead.error().message.find("Set the clock"), std::string::npos);
+}
+
+// Only tipAndBlocks says a tip is fresh: one nobody checked is not, and one that was not fresh when read asks for a
+// new read once it would be (the clock set since), not for another node.
+TEST(WalletChainTest, OnlyACheckedTipIsFresh) {
+  const int64_t now = 1'800'000'000;
+  EXPECT_FALSE(VerifiedTip{}.fresh);
+  EXPECT_FALSE(requireFresh(VerifiedTip{}, now));
+
+  VerifiedTip tip;
+  tip.freshForSeconds = 240;
+  tip.timestamp = now - 60;
+  auto again = requireFresh(tip, now);
+  ASSERT_FALSE(again);
+  EXPECT_NE(again.error().message.find("read it again"), std::string::npos) << again.error().message;
+  EXPECT_EQ(again.error().message.find("this node is behind"), std::string::npos) << again.error().message;
+  tip.fresh = true;
+  EXPECT_TRUE(requireFresh(tip, now));
+}
+
+// A domain resolved under an old tip names no account to build for, and its absence is not said either; the source
+// account being fresh does not make the domain's answer so.
+TEST(WalletChainTest, ADomainUnderAnOldTipNamesNoAccount) {
+  const int64_t now = 1'800'000'000;
+  VerifiedTip freshTip;
+  freshTip.freshForSeconds = 240;
+  freshTip.timestamp = now - 30;
+  freshTip.fresh = true;
+  VerifiedAccount source = proven({{pp::ledger::AccountIds::ID_GENESIS, 1'000}});
+  source.tip = freshTip;
+  ASSERT_TRUE(requireFresh(source.tip, now));
+
+  VerifiedDomain found;
+  found.domain = "acme";
+  found.accountId = 1'048'626;
+  found.tip = freshTip;
+  auto id = accountOfDomain(found, now);
+  ASSERT_TRUE(id) << id.error().message;
+  EXPECT_EQ(id.value(), 1'048'626u);
+
+  found.tip.timestamp = now - 3'600; // the node answered the domain at an older signed tip
+  found.tip.fresh = false;
+  auto old = accountOfDomain(found, now);
+  ASSERT_FALSE(old);
+  EXPECT_NE(old.error().message.find("this node is behind"), std::string::npos) << old.error().message;
+
+  found.accountId.reset();
+  auto none = accountOfDomain(found, now);
+  ASSERT_FALSE(none);
+  EXPECT_EQ(none.error().message.find("No account has the domain"), std::string::npos) << none.error().message;
+  found.tip = freshTip;
+  auto absent = accountOfDomain(found, now);
+  ASSERT_FALSE(absent);
+  EXPECT_NE(absent.error().message.find("No account has the domain acme"), std::string::npos);
 }

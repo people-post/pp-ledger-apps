@@ -24,6 +24,13 @@ struct ConfigField {
 /** The settings an update may change (slot timing and the network are fixed at genesis). */
 const std::vector<ConfigField> &configFields();
 
+/**
+ * Said before a config with no heartbeat (0 slots) is made, empty otherwise: an idle chain then makes no block, so a
+ * wallet cannot tell an old tip from a quiet chain, and cannot refuse a node that keeps one.
+ */
+std::string heartbeatWarning(const pp::ledger::BlockChainConfig &config);
+
+
 /** One setting changed: "Block bytes, most", "4,194,304" → "2,097,152". */
 struct ConfigChange {
   std::string title;

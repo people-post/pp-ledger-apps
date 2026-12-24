@@ -78,6 +78,14 @@ std::string grouped(uint64_t value) { return op::groupDigits(value); }
 
 } // namespace
 
+std::string heartbeatWarning(const pp::ledger::BlockChainConfig &config) {
+  if (config.heartbeatSlots != 0) {
+    return "";
+  }
+  return "Heartbeat slots 0: the chain then makes no block while idle, so wallets cannot tell an old tip from a "
+         "quiet chain, and cannot refuse a node that hides new blocks";
+}
+
 const std::vector<ConfigField> &configFields() {
   using C = pp::ledger::BlockChainConfig;
   static const std::vector<ConfigField> fields = {

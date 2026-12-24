@@ -131,6 +131,7 @@ void GenesisPlanScreen::say(const std::string &error, const std::string &notice)
 }
 
 void GenesisPlanScreen::willShow() {
+  heartbeatWarnedFor_.clear();
   // The key choices follow the address book (cards added since); what was typed stays.
   struct Place {
     Role role;
@@ -239,6 +240,16 @@ void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::Var
       }
     }
   }
+  std::string typed;
+  for (const auto &setting : settings_) {
+    typed += setting.name + "=" + setting.value + ";";
+  }
+  if (const std::string warning = net::heartbeatWarning(form.config); !warning.empty() && heartbeatWarnedFor_ != typed) {
+    heartbeatWarnedFor_ = typed;
+    say(warning + ". Make the plan again to make it anyway.");
+    return;
+  }
+  heartbeatWarnedFor_.clear();
   const auto start = parseStart(start_, nowSeconds());
   if (!start) {
     say("The start: a date and time like 2026-10-20 12:00, or +24 for a day from now.");

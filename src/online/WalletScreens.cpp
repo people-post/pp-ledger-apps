@@ -53,7 +53,22 @@ std::string ago(int64_t timestamp) {
 
 std::string tipText(const net::VerifiedTip &tip) {
   return "block " + formatAmount(tip.height) + ", signed by the beacon (generation " + std::to_string(tip.generation) +
-         "), " + ago(tip.timestamp);
+         "), " + ago(tip.timestamp) +
+         (!tip.fresh && net::clockBehind(tip.timestamp, now())
+              ? " — AHEAD of this computer's clock: this computer's clock is behind the chain's; set the clock"
+          : !tip.fresh ? " — OLDER than this chain allows: this node is behind, or this computer's clock is wrong; "
+                         "choose another node"
+          : tip.freshForSeconds == 0 ? " (this chain sets no heartbeat: the tip's age says nothing)"
+                                     : "");
+}
+
+/** Where an account's proof stands, and, under a tip that is not fresh, that its balance may be old. */
+std::string provenText(const std::string &what, const net::VerifiedAccount &account) {
+  return what + " " + net::provenWhere(account.provenAtBlock, account.tip) +
+         (account.tip.fresh                                    ? ""
+          : net::clockBehind(account.tip.timestamp, now()) ? "; this computer's clock is behind the chain's: set it"
+                                                               : "; OLD: the tip is from " + ago(account.tip.timestamp) +
+                                                                     ", so this may be old");
 }
 
 uint64_t native(const pp::ledger::Client::Wallet &wallet) {
@@ -193,8 +208,9 @@ void WalletNetworkScreen::check() {
                               break;
                             case net::NodeState::Behind:
                               ++good;
-                              state = "verified: " + tipText(*v.tip) + " — BEHIND the others by " +
-                                      formatAmount(v.behindBy) + " blocks";
+                              state = "verified: " + tipText(*v.tip) +
+                                      (v.behindBy > 0 ? " — BEHIND the others by " + formatAmount(v.behindBy) + " blocks"
+                                                      : "");
                               tone = views::NodeTone::Behind;
                               break;
                             case net::NodeState::NoAnswer:
@@ -383,7 +399,7 @@ void AccountsScreen::read() {
             row.state = "not verified: " + (r ? r->error : error);
           } else if (!r->account->exists) {
             row.balance = "—";
-            row.state = "proven absent at block " + formatAmount(r->account->provenAtBlock);
+            row.state = provenText("proven absent", *r->account);
             row.absent = true;
             row.proven = true;
           } else {
@@ -413,7 +429,7 @@ void AccountsScreen::read() {
             row.recovery = w.recovery.hasSet() ? "Recovery: " + recoveryText(w.recovery) : "";
             row.alert = announcedText(w.recovery, r->account->tip.epoch, r->epochSeconds,
                                       "If you did not ask for it, ask its recovery keys' holders to withdraw it.");
-            row.state = "proven at block " + formatAmount(r->account->provenAtBlock);
+            row.state = provenText("proven", *r->account);
             row.proven = true;
             row.notMine = !held;
           }
@@ -726,6 +742,9 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         if (!target) {
           return "The account it goes to could not be proven: " + target.error().message;
         }
+        if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
+          return fresh.error().message;
+        }
         if (!target.value().exists) {
           return "Account " + formatAmount(toId.value()) + " does not exist (proven): check the number";
         }
@@ -811,6 +830,9 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         auto target = verifier->account(link, request.pay_to);
         if (!target) {
           return "The account it pays could not be proven: " + target.error().message;
+        }
+        if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
+          return fresh.error().message;
         }
         if (!target.value().exists) {
           return "Account " + formatAmount(request.pay_to) + ", which the request pays, does not exist (proven)";
@@ -1000,8 +1022,14 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
           return account ? "The account does not exist (proven)" : account.error().message;
         }
         auto target = verifier->account(link, toId);
-        if (!target || !target.value().exists) {
-          return target ? "Account " + formatAmount(toId) + " does not exist (proven)" : target.error().message;
+        if (!target) {
+          return target.error().message;
+        }
+        if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
+          return fresh.error().message;
+        }
+        if (!target.value().exists) {
+          return "Account " + formatAmount(toId) + " does not exist (proven)";
         }
         auto state = net::provenState(link, account.value());
         auto chain = link.info();
@@ -1175,6 +1203,9 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
         auto target = verifier->account(link, idValue);
         if (!target) {
           return "Whether account " + formatAmount(idValue) + " is free could not be proven: " + target.error().message;
+        }
+        if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
+          return fresh.error().message;
         }
         if (target.value().exists) {
           return "Account " + formatAmount(idValue) + " exists already (proven): pick another number";
