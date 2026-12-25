@@ -18,5 +18,5 @@ pp_pin(pp-cpp-core    TAG v9.0.0)          # the relay certificate codec (pp_cor
                                            # the payment request (pp_core_payment_codec)
 pp_pin(pp-cpp-amp     TAG v9.17.0)         # pp-ledger's client
 pp_pin(pp-cpp-mesh-types TAG v3.0.0)      # pp-cpp-core's people module, which the certificate links (the mesh's vocabulary)
-pp_pin(pp-specs       TAG v1.5.0)          # tests: the shared contracts' frozen vectors
+pp_pin(pp-specs       TAG v1.17.0)         # tests: the shared contracts' frozen vectors
 pp_pin(pp-cpp-third-party TAG v1.2.1)     # zlib (pp-cpp-core's curl); tests: googletest (pp-specs cpp-source-layout CS020)
