@@ -1,6 +1,6 @@
 # people-post/pp-cpp-core: the relay certificate codec (operator-app OP008), the card (pp-specs cards SC010) and the
 # payment request codec (pp-specs contracts/relay/PAYMENT.md), all network-free, and what they build on (error, crypto,
-# people, base). Fetched at its pin (cmake/PpPins.cmake) or a
+# people, directory, base). Fetched at its pin (cmake/PpPins.cmake) or a
 # local checkout (-DPP_CPP_CORE_SOURCE_DIR, -DPP_SIBLINGS_DIR). Not added as a project: its cmake/ joins the module
 # path after this tree's, and only the modules those two link are added here (EXCLUDE_FROM_ALL).
 include_guard(GLOBAL)
@@ -11,7 +11,7 @@ pp_pin_source_dir(pp-cpp-core PP_CPP_CORE_DIR)
 list(APPEND CMAKE_MODULE_PATH "${PP_CPP_CORE_DIR}/cmake")
 
 # Headless: the certificate codec draws nothing. Core's own tests run in its CI.
-# Names are pp-cpp-core v7's (PP_HEADLESS, PP_CORE_BUILD_TESTS, PP_WARNINGS_AS_ERRORS).
+# Names are pp-cpp-core's, v7 to v9 (PP_HEADLESS, PP_CORE_BUILD_TESTS, PP_WARNINGS_AS_ERRORS).
 set(PP_HEADLESS ON CACHE BOOL "pp-cpp-core modules built here are headless" FORCE)
 set(PP_CORE_BUILD_TESTS OFF CACHE BOOL "pp-cpp-core's own tests (its CI runs them)" FORCE)
 set(PP_WARNINGS_AS_ERRORS ${PP_APPS_WARNINGS_AS_ERRORS})
