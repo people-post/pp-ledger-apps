@@ -24,7 +24,7 @@ include(PpCppMeshTypes)
 include(PpCoreDependencies)
 
 # src/core/<module>/, only as far as pp_core_net_cert links (its CMakeLists is under net/certificate).
-set(_pp_core_modules types base error crypto people)
+set(_pp_core_modules types base error crypto directory people)
 foreach(_pp_mod IN LISTS _pp_core_modules)
   add_subdirectory("${PP_CORE_ROOT}/src/core/${_pp_mod}" "${PROJECT_BINARY_DIR}/core/${_pp_mod}" EXCLUDE_FROM_ALL)
 endforeach()
