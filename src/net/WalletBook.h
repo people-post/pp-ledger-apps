@@ -75,11 +75,11 @@ struct PaidRequest {
 };
 
 /**
- * What the wallet says when `earlier`'s request is pasted again: only what it knows. Seen in a block, it was paid; sent
- * or refused by a node, it may not have been, and the person checks the account before paying again; its window
- * passed with it in no block, it was not paid.
+ * What the wallet says when `earlier`'s request is pasted again, at `now` (Unix seconds): only what it knows. Seen in a
+ * block, it was paid; sent or refused by a node, it may not have been, and the person checks the account before paying
+ * again (said with its window's end once that has passed); its window passed with it in no block, it was not paid.
  */
-std::string paidBeforeNote(const PaidRequest &earlier);
+std::string paidBeforeNote(const PaidRequest &earlier, int64_t now);
 
 struct WalletBook {
   static constexpr const char *kFileName = "wallet.json";
@@ -102,9 +102,9 @@ struct WalletBook {
   std::optional<PaidRequest> sending(const PaidRequest &attempt);
   /** The send call sent nothing: the entry stands as `before` (sending's return), or goes when there was none. */
   void neverLeft(uint64_t idempotentId, const std::optional<PaidRequest> &before);
-  /** A node refused it. False when no entry has the id. */
+  /** A node refused it. False when no entry has the id. An entry in a block stays so (here and in neverLanded). */
   bool refused(uint64_t idempotentId);
-  /** Seen in checked block `block`. False when no entry has the id. */
+  /** Seen in checked block `block` (0: not known which). False when no entry has the id. */
   bool inBlock(uint64_t idempotentId, uint64_t block);
   /** Its window passed with it in no checked block. False when no entry has the id. */
   bool neverLanded(uint64_t idempotentId);

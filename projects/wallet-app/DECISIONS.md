@@ -151,7 +151,8 @@ When the same request (network, account paid, reference) is pasted again, the su
 that may have paid it (else the latest). While one may have, the only way to send is "Pay it again"; the person can
 still pay. An entry stops counting as paid only when the wallet knows the transfer never left (the send call sent
 nothing: the entry stands as it did before that attempt) or its window passed with it in no checked block. A node's
-refusal never drops it.
-**Rationale:** What a request asks for is the requester's word; a request shown again after it was paid (an answer that
-says nothing arrived) would otherwise be paid twice, and a transfer can't be taken back. Each paste makes a new
+refusal never drops it, and a later word never overrides a checked block. A status this wallet does not know (a
+newer wallet's) reads as sent, so it still warns.
+**Rationale:** What a request asks for is the requester's word; a request pasted again after it was paid would
+otherwise be paid twice, and a transfer can't be taken back. Each paste makes a new
 transfer (its own idempotent id), so the chain alone does not stop it.

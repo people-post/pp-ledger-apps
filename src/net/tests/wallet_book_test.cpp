@@ -131,7 +131,7 @@ TEST(WalletBookTest, APaidRequestIsKeptAndFoundByItsNetworkPayeeAndReference) {
   EXPECT_FALSE(marked.inBlock(99, 130)) << "no payment has that id";
 }
 
-TEST(WalletBookTest, ADamagedPaidListIsRefusedNotDropped) {
+TEST(WalletBookTest, ADamagedPaidListIsRefusedNotDroppedAndAnUnknownStatusReadsAsSent) {
   test::TempDir dir;
   Vault vault(dir / "vault", KdfLimits::minimum());
   ASSERT_TRUE(vault.create("a long enough passphrase"));
@@ -145,8 +145,10 @@ TEST(WalletBookTest, ADamagedPaidListIsRefusedNotDropped) {
                               R"({"accounts":[],"paid":[{"payTo":2,"network":"pp-main","reference":"r",)"
                               R"("status":"maybe"}]})"));
   auto unknown = WalletBook::load(vault);
-  ASSERT_FALSE(unknown) << "a status the wallet does not know";
-  EXPECT_NE(unknown.error().message.find("paid requests"), std::string::npos) << unknown.error().message;
+  ASSERT_TRUE(unknown) << "a status this wallet does not know (a newer wallet's) keeps the book: "
+                       << unknown.error().message;
+  ASSERT_EQ(unknown.value().paid.size(), 1u);
+  EXPECT_EQ(unknown.value().paid[0].status, Status::Sent) << "read as sent: it may have paid, so it still warns";
 }
 
 TEST(WalletBookTest, AnAttemptIsKeptBeforeItIsSentSoAWalletStoppedBetweenReadsItAsMaybeSent) {
@@ -164,7 +166,8 @@ TEST(WalletBookTest, AnAttemptIsKeptBeforeItIsSentSoAWalletStoppedBetweenReadsIt
   ASSERT_TRUE(kept);
   EXPECT_EQ(kept->status, Status::Sent);
   EXPECT_TRUE(kept->counts()) << "it may have been sent: a new paste is warned";
-  EXPECT_NE(paidBeforeNote(*kept).find("may not have been paid"), std::string::npos) << paidBeforeNote(*kept);
+  const std::string note = paidBeforeNote(*kept, kept->sentAt);
+  EXPECT_NE(note.find("may not have been paid"), std::string::npos) << note;
 }
 
 TEST(WalletBookTest, ARetryUpdatesItsAttemptAndOnlyANeverLeftOrNeverLandedOneStopsCounting) {
@@ -208,34 +211,49 @@ TEST(WalletBookTest, ARetryUpdatesItsAttemptAndOnlyANeverLeftOrNeverLandedOneSto
   const auto paid = book.paidFor("pp-main", 2, "pp-pay/1:abc");
   ASSERT_TRUE(paid);
   EXPECT_EQ(paid->idempotentId, 43u) << "the latest that counts, before the latest";
+  EXPECT_TRUE(book.refused(43));
+  EXPECT_TRUE(book.neverLanded(43));
+  EXPECT_EQ(book.paidFor("pp-main", 2, "pp-pay/1:abc")->status, Status::InBlock) << "a checked block outranks a later word";
+  EXPECT_EQ(book.paidFor("pp-main", 2, "pp-pay/1:abc")->block, 140u);
   EXPECT_FALSE(book.refused(99)) << "no payment has that id";
   EXPECT_FALSE(book.neverLanded(99)) << "no payment has that id";
 }
 
 TEST(WalletBookTest, TheNoteSaysOnlyWhatTheWalletKnowsOfTheAttempt) {
   PaidRequest p = attempt(2, "pp-pay/1:abc", 41, 1798000000);
-  const std::string sent = paidBeforeNote(p);
+  const int64_t during = p.validUntil - 60;
+  const int64_t after = p.validUntil + 60;
+  const std::string end = pp::ledger::utl::formatTimestampLocal(p.validUntil);
+  const std::string sent = paidBeforeNote(p, during);
   EXPECT_EQ(sent.find("You paid"), std::string::npos) << sent;
   EXPECT_NE(sent.find("not seen in a block"), std::string::npos) << sent;
   EXPECT_NE(sent.find("may not have been paid"), std::string::npos) << sent;
   EXPECT_NE(sent.find("check the account"), std::string::npos) << sent;
+  const std::string sentEnded = paidBeforeNote(p, after);
+  EXPECT_NE(sentEnded.find("its window ended on " + end), std::string::npos) << sentEnded;
+  EXPECT_NE(sentEnded.find("Check the account"), std::string::npos) << sentEnded;
 
   p.status = Status::Refused;
-  const std::string refused = paidBeforeNote(p);
+  const std::string refused = paidBeforeNote(p, during);
   EXPECT_EQ(refused.find("You paid"), std::string::npos) << refused;
   EXPECT_NE(refused.find("A node refused it"), std::string::npos) << refused;
-  EXPECT_NE(refused.find("can still land until " + pp::ledger::utl::formatTimestampLocal(p.validUntil)),
-            std::string::npos)
-      << refused;
+  EXPECT_NE(refused.find("can still land until " + end), std::string::npos) << refused;
+  const std::string refusedEnded = paidBeforeNote(p, after);
+  EXPECT_EQ(refusedEnded.find("can still land"), std::string::npos) << refusedEnded;
+  EXPECT_NE(refusedEnded.find("its window ended on " + end), std::string::npos) << refusedEnded;
 
   p.status = Status::InBlock;
   p.block = 120;
-  const std::string seen = paidBeforeNote(p);
+  const std::string seen = paidBeforeNote(p, after);
   EXPECT_EQ(seen.find("You paid this request on "), 0u) << seen;
   EXPECT_NE(seen.find("in block 120"), std::string::npos) << seen;
+  p.block = 0;
+  const std::string seenSomewhere = paidBeforeNote(p, after);
+  EXPECT_NE(seenSomewhere.find("in a block"), std::string::npos) << seenSomewhere;
+  EXPECT_EQ(seenSomewhere.find("block 0"), std::string::npos) << seenSomewhere;
 
   p.status = Status::NeverLanded;
-  const std::string gone = paidBeforeNote(p);
+  const std::string gone = paidBeforeNote(p, after);
   EXPECT_EQ(gone.find("You paid"), std::string::npos) << gone;
   EXPECT_NE(gone.find("never landed"), std::string::npos) << gone;
   EXPECT_NE(gone.find("it was not paid"), std::string::npos) << gone;

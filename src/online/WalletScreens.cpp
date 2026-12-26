@@ -723,7 +723,7 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         paying_ = std::move(paying);
         // Sent from this wallet before (what a request asks is its sender's word): said before anything is sent.
         if (const auto earlier = desk_.book().paidFor(network, request.pay_to, request.reference)) {
-          paidBefore_ = wallet::paidBeforeNote(*earlier);
+          paidBefore_ = wallet::paidBeforeNote(*earlier, now());
           payAgain_ = earlier->counts();
         }
         present(*made);

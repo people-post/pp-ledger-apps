@@ -110,11 +110,8 @@ pp::Roe<WalletBook> WalletBook::load(const Vault &vault) {
       p.idempotentId = e->getNonNegInt("idempotentId").value_or(0);
       p.validUntil = static_cast<int64_t>(e->getNonNegInt("validUntil").value_or(0));
       p.block = e->getNonNegInt("block").value_or(0);
-      const auto status = statusNamed(e->getString("status").value_or("sent"));
-      if (!status) {
-        return pp::Error("The wallet's list of paid requests is damaged");
-      }
-      p.status = *status;
+      // A status this wallet does not know (a newer wallet's) reads as sent: it may have paid, so it still warns.
+      p.status = statusNamed(e->getString("status").value_or("sent")).value_or(PaidRequest::Status::Sent);
       book.paid.push_back(std::move(p));
     }
   }
@@ -185,22 +182,32 @@ bool WalletBook::setStatus(uint64_t idempotentId, PaidRequest::Status status, ui
   if (!entry) {
     return false;
   }
+  if (entry->status == PaidRequest::Status::InBlock && status != PaidRequest::Status::InBlock) {
+    return true; // what the wallet checked outranks a later word
+  }
   entry->status = status;
   entry->block = block;
   return true;
 }
 
-std::string paidBeforeNote(const PaidRequest &earlier) {
+std::string paidBeforeNote(const PaidRequest &earlier, int64_t now) {
   const std::string when = pp::ledger::utl::formatTimestampLocal(earlier.sentAt);
   const std::string what = formatAmount(earlier.amount) + " from account " + formatAmount(earlier.from);
+  const bool ended = earlier.validUntil > 0 && earlier.validUntil < now;
+  const std::string end = earlier.validUntil > 0 ? pp::ledger::utl::formatTimestampLocal(earlier.validUntil) : "";
+  const std::string sentOn = "You sent a payment for this request on " + when + " (" + what + "). ";
   switch (earlier.status) {
   case PaidRequest::Status::InBlock:
-    return "You paid this request on " + when + ": " + what + ", in block " + std::to_string(earlier.block) +
+    return "You paid this request on " + when + ": " + what +
+           (earlier.block > 0 ? ", in block " + std::to_string(earlier.block) : ", in a block") +
            ". A payment can't be taken back: pay it again only if you mean to pay twice.";
   case PaidRequest::Status::Refused:
-    return "You sent a payment for this request on " + when + " (" + what +
-           "). A node refused it, but that is the node's word: it can still land until " +
-           (earlier.validUntil > 0 ? pp::ledger::utl::formatTimestampLocal(earlier.validUntil) : "its window ends") +
+    if (ended) {
+      return sentOn + "A node refused it, and its window ended on " + end +
+             ": if it is not in a block by then, it was not paid. Check the account before you pay again.";
+    }
+    return sentOn + "A node refused it, but that is the node's word: it can still land until " +
+           (end.empty() ? std::string("its window ends") : end) +
            ", so it may not have been paid: check the account before you pay again.";
   case PaidRequest::Status::NeverLanded:
     return "You sent a payment for this request on " + when + " (" + what +
@@ -208,8 +215,11 @@ std::string paidBeforeNote(const PaidRequest &earlier) {
   case PaidRequest::Status::Sent:
     break;
   }
-  return "You sent a payment for this request on " + when + " (" + what +
-         "). It was not seen in a block yet, so it may not have been paid: check the account before you pay again.";
+  if (ended) {
+    return sentOn + "It was not seen in a block, and its window ended on " + end +
+           ": if it is not in a block by then, it was not paid. Check the account before you pay again.";
+  }
+  return sentOn + "It was not seen in a block yet, so it may not have been paid: check the account before you pay again.";
 }
 
 pp::Roe<void> WalletBook::save(Vault &vault) const {
