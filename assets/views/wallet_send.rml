@@ -29,6 +29,7 @@
       </div>
       <div data-if="has_pending">
         <h2>Check it</h2>
+        <p class="warning" id="paid-before" data-if="paid_before != ''">{{paid_before}}</p>
         <div class="facts">
           <div class="item" data-for="line : lines">
             <span class="label">{{line.label}}</span>
@@ -37,7 +38,8 @@
         </div>
         <p class="muted">{{signers}}</p>
         <div class="row">
-          <button id="action-send" class="primary" data-if="can_send" data-event-click="action_send()" data-attrif-disabled="busy">Sign and send</button>
+          <button id="action-send" class="primary" data-if="can_send &amp;&amp; !pay_again" data-event-click="action_send()" data-attrif-disabled="busy">Sign and send</button>
+          <button id="action-pay-again" data-if="can_send &amp;&amp; pay_again" data-event-click="action_send()" data-attrif-disabled="busy">Pay it again</button>
           <button id="action-file" data-event-click="action_file()" data-attrif-disabled="busy">Save as an operation file…</button>
           <button id="action-cancel" data-event-click="action_cancel()" data-attrif-disabled="busy">Cancel</button>
         </div>

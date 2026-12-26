@@ -19,9 +19,19 @@ struct Session {
   std::function<void(const std::string &)> navigate;
   /** How a submission goes: progress, then done (in a block) or failed. */
   struct SubmitProgress {
+    /** With failed: what is known of where the operation went. */
+    enum class Failure {
+      Unknown,    ///< not known whether it lands: it may yet
+      NothingSent, ///< the send call sent nothing: it never left
+      Refused,    ///< the node refused it: its word only, it can still land until its window ends
+      DidNotLand  ///< its window passed with it in no checked block
+    };
     std::string status;
     bool done{false};
     bool failed{false};
+    Failure failure{Failure::Unknown};
+    /** With done, when checked: the block holding its first record (0: not checked). */
+    uint64_t block{0};
   };
   /**
    * Role apps: send a complete operation to the chain and follow it into a block, reporting on the

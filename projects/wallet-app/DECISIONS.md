@@ -133,3 +133,26 @@ faucet and no service: someone with tokens opens the next person's account (pp-s
 **Rationale:** The chain lets any account open a user account; the person who brings a friend in is the one they
 already trust with their key card, and the custody is the one mainnet will use. A faucet is a service to build, run
 and protect from being drained.
+
+## WL014 — A request paid from this wallet is said paid before it is paid again
+
+**Date:** 2026-12-25
+**Decision:** The wallet keeps one entry for each payment it sends for a pasted request, by the transfer's idempotent
+id (its book, in the vault: the network, the account paid, the reference, the paying account, the amount and fee, when
+it was last sent, its window's end, and what the wallet knows of it). The entry is written before the send call, so a
+wallet that stops between the two reads it as maybe sent; sending the same payment again updates the same entry. What
+the wallet knows of it, as it stands:
+- sent, not seen in a block yet;
+- a node refused it: that node's word, it can still land until its window ends;
+- in block N, checked;
+- its window passed with it in no checked block: it was not paid.
+
+When the same request (network, account paid, reference) is pasted again, the summary says that, for the latest entry
+that may have paid it (else the latest). While one may have, the only way to send is "Pay it again"; the person can
+still pay. An entry stops counting as paid only when the wallet knows the transfer never left (the send call sent
+nothing: the entry stands as it did before that attempt) or its window passed with it in no checked block. A node's
+refusal never drops it, and a later word never overrides a checked block. A status this wallet does not know (a
+newer wallet's) reads as sent, so it still warns.
+**Rationale:** What a request asks for is the requester's word; a request pasted again after it was paid would
+otherwise be paid twice, and a transfer can't be taken back. Each paste makes a new
+transfer (its own idempotent id), so the chain alone does not stop it.

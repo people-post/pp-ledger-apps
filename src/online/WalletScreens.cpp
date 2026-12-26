@@ -19,6 +19,7 @@
 #include <chrono>
 #include <sstream>
 #include <cctype>
+#include <limits>
 
 namespace apps::online {
 
@@ -448,9 +449,11 @@ void WalletAction::sendIt(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   }
   busy_ = true;
   say("", "Sending…");
+  willSend(operation);
   session_.submit(operation, [this](const ui_host::Session::SubmitProgress &progress) {
     if (progress.failed) {
       busy_ = false;
+      sendFailed(progress);
       say(progress.status);
       return;
     }
@@ -461,6 +464,7 @@ void WalletAction::sendIt(ui::DataModelHandle, ui::Event &, const ui::VariantLis
     busy_ = false;
     clearPending();
     say("", "In a block. Proving the account again…");
+    landed(progress);
     afterSent();
   });
 }
@@ -499,12 +503,17 @@ void WalletSendScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("amount", &amount_);
   model.Bind("token", &token_);
   model.Bind("request", &request_);
+  model.Bind("paid_before", &paidBefore_);
+  model.Bind("pay_again", &payAgain_);
   model.BindEventCallback("send_prepare", &WalletSendScreen::prepare, this);
   model.BindEventCallback("pay_read", &WalletSendScreen::payRequest, this);
 }
 
 void WalletSendScreen::willShow() {
   clearPending();
+  paying_.reset();
+  paidBefore_.clear();
+  payAgain_ = false;
   balance_.clear();
   if (fromAccount()) {
     say("", "Who it goes to, and how much: the wallet checks both against the chain, proven, before you send.");
@@ -512,6 +521,9 @@ void WalletSendScreen::willShow() {
 }
 
 void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  paying_.reset(); // a plain send pays no request
+  paidBefore_.clear();
+  payAgain_ = false;
   const auto from = fromAccount();
   auto verifier = desk_.verifier();
   if (!from || !verifier || busy_) {
@@ -625,6 +637,9 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
     return;
   }
   const pp::core::PayRequest request = *read.request;
+  paying_.reset();
+  paidBefore_.clear();
+  payAgain_ = false;
   if (request.expires_at / 1000 <= now()) {
     say("This request ended at " + pp::ledger::utl::formatTimestampLocal(request.expires_at / 1000) +
         ": ask for a new one.");
@@ -685,12 +700,31 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         *made = std::move(op.value());
         return "";
       },
-      [this, made, balance, payee, fee, request](const std::string &error) {
+      [this, made, balance, payee, fee, request, fromId, network](const std::string &error) {
         busy_ = false;
         balance_ = *balance;
         if (!error.empty()) {
           say(error + ".");
           return;
+        }
+        auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(made->record.data);
+        wallet::PaidRequest paying;
+        paying.network = network;
+        paying.payTo = request.pay_to;
+        paying.reference = request.reference;
+        paying.from = fromId;
+        paying.amount = request.amount;
+        paying.fee = *fee;
+        paying.idempotentId = tx ? tx.value().idempotentId : 0;
+        if (auto window = net::recordWindow(made->record);
+            window && window.value().second != std::numeric_limits<int64_t>::max()) {
+          paying.validUntil = window.value().second;
+        }
+        paying_ = std::move(paying);
+        // Sent from this wallet before (what a request asks is its sender's word): said before anything is sent.
+        if (const auto earlier = desk_.book().paidFor(network, request.pay_to, request.reference)) {
+          paidBefore_ = wallet::paidBeforeNote(*earlier, now());
+          payAgain_ = earlier->counts();
         }
         present(*made);
         // The request as it reads (PAYMENT.md: the five fields, the fee on top), after the transfer's network (the summary's
@@ -706,8 +740,64 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         auto network = std::find_if(lines_.begin(), lines_.end(), [](const Line &l) { return l.label == "Network"; });
         lines_.insert(network != lines_.end() ? network + 1 : lines_.begin() + (lines_.empty() ? 0 : 1), asked.begin(),
                       asked.end());
-        say("", "Check it against what you were asked to pay. Sent again, it is the same payment: it is paid once.");
+        say("", payAgain_ ? "Sent from this wallet before: read the note above before you pay it again."
+                          : "Check it against what you were asked to pay. Sent again, it is the same payment: it is "
+                            "paid once.");
       });
+}
+
+void WalletSendScreen::willSend(const pp::ledger::operation::Operation &operation) {
+  auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(operation.record.data);
+  if (!paying_ || !tx || tx.value().idempotentId != paying_->idempotentId) {
+    sending_.reset();
+    return; // a plain send, or not the payment the request was read for
+  }
+  wallet::PaidRequest attempt = *paying_;
+  attempt.sentAt = now();
+  sending_ = Sending{attempt.idempotentId, desk_.book().sending(attempt)};
+  keepBook("The payment is going, but the wallet could not keep a note of it");
+  // The person chose to send it: sent again, it is this same payment, paid once.
+  paidBefore_.clear();
+  payAgain_ = false;
+}
+
+void WalletSendScreen::landed(const ui_host::Session::SubmitProgress &progress) {
+  if (sending_ && desk_.book().inBlock(sending_->idempotentId, progress.block)) {
+    keepBook("The payment is in a block, but the wallet could not note that");
+  }
+  sending_.reset();
+  paying_.reset();
+}
+
+void WalletSendScreen::sendFailed(const ui_host::Session::SubmitProgress &progress) {
+  if (!sending_) {
+    return;
+  }
+  using Failure = ui_host::Session::SubmitProgress::Failure;
+  auto &book = desk_.book();
+  switch (progress.failure) {
+  case Failure::NothingSent:
+    book.neverLeft(sending_->idempotentId, sending_->before);
+    break;
+  case Failure::Refused:
+    book.refused(sending_->idempotentId);
+    break;
+  case Failure::DidNotLand:
+    book.neverLanded(sending_->idempotentId);
+    break;
+  case Failure::Unknown:
+    break; // kept as sent, not seen in a block: it may yet land
+  }
+  if (progress.failure != Failure::Unknown) {
+    keepBook("The wallet could not note what came of the payment");
+  }
+  sending_.reset(); // paying_ stays with the pending payment: sent again, it is kept again
+}
+
+void WalletSendScreen::keepBook(const std::string &what) {
+  if (auto saved = desk_.save(); !saved) {
+    say(what + ": " + saved.error().message + ". Pasting this request again may not warn you.");
+  }
 }
 
 void WalletSendScreen::afterSent() {

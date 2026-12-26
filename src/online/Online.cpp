@@ -312,12 +312,29 @@ std::string notAllLanded(const net::InclusionWatch *watch, const std::string &un
   return out;
 }
 
+/** What notAllLanded says, for the app: did not land when no record did; refused when its one record was refused. */
+ui_host::Session::SubmitProgress::Failure notAllLandedFailure(const net::InclusionWatch &watch) {
+  using Failure = ui_host::Session::SubmitProgress::Failure;
+  if (!watch.items.empty() &&
+      std::all_of(watch.items.begin(), watch.items.end(), [&watch](const auto &i) { return watch.missed(i); })) {
+    return Failure::DidNotLand;
+  }
+  if (watch.items.size() == 1 && !watch.items[0].block && !watch.items[0].refused.empty()) {
+    return Failure::Refused;
+  }
+  return Failure::Unknown;
+}
+
 } // namespace
 
 void Online::submit(const op::Operation &operation,
                     std::function<void(const ui_host::Session::SubmitProgress &)> report) {
-  auto progress = [this, report](std::string status, bool done, bool failed) {
-    app_.post([report, status = std::move(status), done, failed] { report({status, done, failed}); });
+  using Failure = ui_host::Session::SubmitProgress::Failure;
+  auto progress = [this, report](std::string status, bool done, bool failed, Failure failure = Failure::Unknown,
+                                 uint64_t block = 0) {
+    app_.post([report, status = std::move(status), done, failed, failure, block] {
+      report({status, done, failed, failure, block});
+    });
   };
   app_.runInBackground(
       [this, operation, progress, verifier = verifier_] {
@@ -329,12 +346,12 @@ void Online::submit(const op::Operation &operation,
         {
           std::lock_guard lock(mutex_);
           if (std::string down = linkLocked(); !down.empty()) {
-            progress(down, false, true);
+            progress(down, false, true, Failure::NothingSent);
             return;
           }
           auto said = link_.send(operation);
           if (!said) { // nothing sent
-            progress(said.error().message, false, true);
+            progress(said.error().message, false, true, Failure::NothingSent);
             return;
           }
           size_t before = 0;
@@ -357,7 +374,7 @@ void Online::submit(const op::Operation &operation,
             progress((refusals.size() == 1 ? "The node refused it: " : "The node refused all its records: ") + whys +
                          ". That is the node's word: it can still land until its window ends, so check on another "
                          "node (Network) before making it again.",
-                     false, true);
+                     false, true, Failure::Refused);
             return;
           }
           if (refused > 0) {
@@ -423,7 +440,7 @@ void Online::submit(const op::Operation &operation,
               if (end && chain.value().tipSlot > end.value()) {
                 progress("Not on the chain with its window past, checked back to block 0: it did not land. Make it "
                          "again.",
-                         false, true);
+                         false, true, Failure::DidNotLand);
                 return;
               }
             }
@@ -489,7 +506,7 @@ void Online::submit(const op::Operation &operation,
           if (watch->found()) {
             progress("In a block, checked back to block 0: done. (A new block is not final yet: the chain makes it "
                      "final as it goes on.)",
-                     true, false);
+                     true, false, Failure::Unknown, watch->items.front().block.value_or(0));
             return;
           }
           if (watch->complete()) {
@@ -503,7 +520,8 @@ void Online::submit(const op::Operation &operation,
           }
         }
         if (running()) {
-          progress(notAllLanded(watch ? &*watch : nullptr, unchecked), false, true);
+          progress(notAllLanded(watch ? &*watch : nullptr, unchecked), false, true,
+                   watch ? notAllLandedFailure(*watch) : Failure::Unknown);
         }
       },
       [] {});

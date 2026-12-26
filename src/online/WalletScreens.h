@@ -123,6 +123,12 @@ protected:
   void say(const std::string &error, const std::string &notice = "");
   /** After it is in a block: read the account again, proven. */
   virtual void afterSent() {}
+  /** Signed, about to go to the chain. */
+  virtual void willSend(const pp::ledger::operation::Operation & /*operation*/) {}
+  /** In a block (`progress.block`: which, when checked); before afterSent. */
+  virtual void landed(const ui_host::Session::SubmitProgress & /*progress*/) {}
+  /** Not in a block: `progress.failure` says what is known of where it went. */
+  virtual void sendFailed(const ui_host::Session::SubmitProgress & /*progress*/) {}
   /** The account chosen (Accounts), or say so; none when none. */
   std::optional<uint64_t> fromAccount();
   /** Whose keys sign, in what the action says of them ("the account's", "its recovery set's"). */
@@ -167,9 +173,35 @@ private:
    * the account it pays proven, then the transfer shown with the request's fields and the fee on top.
    */
   void payRequest(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /**
+   * A request's payment about to go: kept in the wallet's book before the send call, so a second paste is caught even
+   * when the wallet stops between the two. A retry of the same payment updates its entry.
+   */
+  void willSend(const pp::ledger::operation::Operation &operation) override;
+  /** Its entry marked in its block. */
+  void landed(const ui_host::Session::SubmitProgress &progress) override;
+  /**
+   * Its entry as the failure says: refused by a node (it can still land), window passed (it was not paid), or nothing
+   * sent (as it stood before this attempt: gone when there was none). Otherwise it stays sent, not seen.
+   */
+  void sendFailed(const ui_host::Session::SubmitProgress &progress) override;
+  /** Write the book to the vault; `what` says what the wallet could not keep when it fails. */
+  void keepBook(const std::string &what);
 
   std::string balance_;
   std::string request_;
+  /** The payment the pending operation makes for a pasted request, kept while it is pending: none for a plain send. */
+  std::optional<wallet::PaidRequest> paying_;
+  /** A request's payment being sent: its idempotent id, and its entry as it stood before this attempt. */
+  struct Sending {
+    uint64_t idempotentId{0};
+    std::optional<wallet::PaidRequest> before;
+  };
+  std::optional<Sending> sending_;
+  /** Said above the summary when the pasted request was sent from this wallet before; empty when not. */
+  std::string paidBefore_;
+  /** That earlier payment may have paid it: "Pay it again" instead of "Sign and send". */
+  bool payAgain_{false};
   std::string to_;
   std::string amount_;
   std::string token_;

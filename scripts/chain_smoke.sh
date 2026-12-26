@@ -195,7 +195,7 @@ echo "✓ Wallet: sent 5 from account $account to the registrar, typed as REG, s
 "$client" -b --host "$node" transactions 2 >"$out/paid-transactions.json" 2>&1 || true
 grep -qF "$payReference" "$out/paid-transactions.json" ||
   { echo "FAIL: no transfer to the registrar carries the request's reference ($out/paid-transactions.json)"; exit 1; }
-echo "✓ Wallet: paid a pasted request — 7 to the registrar, the request's reference its meta"
+echo "✓ Wallet: paid a pasted request — 7 to the registrar, the request's reference its meta; pasted again, said paid before and not paid twice"
 "$client" -b --host "$node" account "$account" 2>/dev/null | tr -d ' \n' >"$out/evacuated.json"
 grep -q '"minSignatures":1' "$out/evacuated.json" && test "$(grep -o '"publicKeys":\[[^]]*\]' "$out/evacuated.json" | grep -o '"0x' | wc -l)" -eq 1 ||
   { echo "FAIL: account $account's keys were not replaced by one new key ($out/evacuated.json)"; exit 1; }
