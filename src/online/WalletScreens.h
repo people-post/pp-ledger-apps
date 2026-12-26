@@ -125,6 +125,8 @@ protected:
   virtual void afterSent() {}
   /** Signed, about to go to the chain. */
   virtual void willSend(const pp::ledger::operation::Operation & /*operation*/) {}
+  /** It did not go: nothing sent, refused, or not in a block by its deadline. */
+  virtual void sendFailed() {}
   /** The account chosen (Accounts), or say so; none when none. */
   std::optional<uint64_t> fromAccount();
   /** Whose keys sign, in what the action says of them ("the account's", "its recovery set's"). */
@@ -171,6 +173,8 @@ private:
   void payRequest(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   /** A request's payment about to go: kept in the wallet's book before it does, so a second paste is caught. */
   void willSend(const pp::ledger::operation::Operation &operation) override;
+  /** A request's payment that did not go leaves no note: pasted again, it is paid as the first time. */
+  void sendFailed() override;
 
   std::string balance_;
   std::string request_;

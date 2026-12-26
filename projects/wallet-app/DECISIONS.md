@@ -141,8 +141,10 @@ and protect from being drained.
 network, the account paid, the reference, the paying account, the amount and fee, when it was sent, the transfer's
 idempotent id, and whether it was seen in a block). The note is written before the payment goes, so a second paste made
 before the first is in a block is caught too. When the same request (network, account paid, reference) is pasted again,
-the summary says "You paid this request on {date}", with the earlier amount and whether it is in a block, and the only
-way to send is "Pay it again". The person can still pay.
+the summary says only what the wallet knows: seen in a block, "You paid this request on {date}" with the earlier amount;
+sent and not seen in one yet, that it may not have been paid and to check the account first. The only way to send is
+then "Pay it again"; the person can still pay. A send that did not go (nothing sent, refused, or not in a block by its
+deadline) leaves no note.
 **Rationale:** What a request asks for is the requester's word; a request shown again after it was paid (an answer that
 says nothing arrived) would otherwise be paid twice, and a transfer can't be taken back. Each paste makes a new
 transfer (its own idempotent id), so the chain alone does not stop it.

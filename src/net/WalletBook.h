@@ -59,6 +59,12 @@ struct PaidRequest {
   bool operator==(const PaidRequest &) const = default;
 };
 
+/**
+ * What the wallet says when `earlier`'s request is pasted again: only what it knows. Seen in a block, it was paid; not
+ * seen in one yet, it may not have been, and the person checks the account before paying again.
+ */
+std::string paidBeforeNote(const PaidRequest &earlier);
+
 struct WalletBook {
   static constexpr const char *kFileName = "wallet.json";
 
@@ -72,6 +78,8 @@ struct WalletBook {
   std::optional<PaidRequest> paidFor(const std::string &network, uint64_t payTo, const std::string &reference) const;
   /** Mark the payment with `idempotentId` as seen in a block; false when none has it. */
   bool markInBlock(uint64_t idempotentId);
+  /** Drop the note of the payment with `idempotentId`: it did not go (refused, or not in a block by its deadline). */
+  bool forget(uint64_t idempotentId);
 
   static pp::Roe<WalletBook> load(const Vault &vault);
   pp::Roe<void> save(Vault &vault) const;

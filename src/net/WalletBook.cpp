@@ -1,5 +1,7 @@
 #include "net/WalletBook.h"
 
+#include "core/Amounts.h"
+
 #include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
 
@@ -102,6 +104,23 @@ bool WalletBook::markInBlock(uint64_t idempotentId) {
     }
   }
   return false;
+}
+
+bool WalletBook::forget(uint64_t idempotentId) {
+  const auto before = paid.size();
+  std::erase_if(paid, [idempotentId](const PaidRequest &p) { return p.idempotentId == idempotentId; });
+  return paid.size() != before;
+}
+
+std::string paidBeforeNote(const PaidRequest &earlier) {
+  const std::string when = pp::ledger::utl::formatTimestampLocal(earlier.sentAt);
+  const std::string what = formatAmount(earlier.amount) + " from account " + formatAmount(earlier.from);
+  if (earlier.inBlock) {
+    return "You paid this request on " + when + ": " + what +
+           ", in a block. A payment can't be taken back: pay it again only if you mean to pay twice.";
+  }
+  return "You sent a payment for this request on " + when + " (" + what +
+         "). It was not seen in a block, so it may not have been paid: check the account before you pay again.";
 }
 
 pp::Roe<void> WalletBook::save(Vault &vault) const {

@@ -111,3 +111,26 @@ TEST(WalletBookTest, ADamagedPaidListIsRefusedNotDropped) {
   ASSERT_FALSE(back) << "an entry without its reference";
   EXPECT_NE(back.error().message.find("paid requests"), std::string::npos) << back.error().message;
 }
+
+TEST(WalletBookTest, TheNoteSaysPaidOnlyOnceTheTransferIsInABlockAndAFailedSendLeavesNone) {
+  WalletBook book;
+  book.paid = {{"pp-main", 2, "pp-pay/1:abc", (1ULL << 30) + 7, 7, 1, 1798000000, 41, false}};
+  const auto sent = book.paidFor("pp-main", 2, "pp-pay/1:abc");
+  ASSERT_TRUE(sent);
+  const std::string notSeen = paidBeforeNote(*sent);
+  EXPECT_EQ(notSeen.find("You paid"), std::string::npos) << notSeen;
+  EXPECT_NE(notSeen.find("may not have been paid"), std::string::npos) << notSeen;
+  EXPECT_NE(notSeen.find("check the account"), std::string::npos) << notSeen;
+
+  ASSERT_TRUE(book.markInBlock(41));
+  const std::string seen = paidBeforeNote(*book.paidFor("pp-main", 2, "pp-pay/1:abc"));
+  EXPECT_EQ(seen.find("You paid this request on "), 0u) << seen;
+  EXPECT_NE(seen.find("in a block"), std::string::npos) << seen;
+
+  // A send that did not go (refused, or not in a block by its deadline) leaves no note.
+  book.paid.push_back({"pp-main", 3, "pp-pay/1:refused", (1ULL << 30) + 7, 9, 1, 1798000100, 42, false});
+  EXPECT_TRUE(book.forget(42));
+  EXPECT_FALSE(book.paidFor("pp-main", 3, "pp-pay/1:refused")) << "pasted again, it is paid as the first time";
+  EXPECT_TRUE(book.paidFor("pp-main", 2, "pp-pay/1:abc")) << "the other note stays";
+  EXPECT_FALSE(book.forget(42)) << "gone already";
+}

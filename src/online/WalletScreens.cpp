@@ -452,6 +452,7 @@ void WalletAction::sendIt(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   session_.submit(operation, [this](const ui_host::Session::SubmitProgress &progress) {
     if (progress.failed) {
       busy_ = false;
+      sendFailed();
       say(progress.status);
       return;
     }
@@ -703,12 +704,9 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(made->record.data);
         paying_ = wallet::PaidRequest{network,     request.pay_to, request.reference, fromId, request.amount, *fee, 0,
                                       tx ? tx.value().idempotentId : 0, false};
-        // Paid from this wallet before (what a request asks is its sender's word): said before anything is sent.
+        // Sent from this wallet before (what a request asks is its sender's word): said before anything is sent.
         if (const auto earlier = desk_.book().paidFor(network, request.pay_to, request.reference)) {
-          paidBefore_ = "You paid this request on " + pp::ledger::utl::formatTimestampLocal(earlier->sentAt) + ": " +
-                        formatAmount(earlier->amount) + " from account " + formatAmount(earlier->from) +
-                        (earlier->inBlock ? ", in a block." : ", sent and not seen in a block yet.") +
-                        " A payment can't be taken back: pay it again only if you mean to pay twice.";
+          paidBefore_ = wallet::paidBeforeNote(*earlier);
         }
         present(*made);
         // The request as it reads (PAYMENT.md: the five fields, the fee on top), after the transfer's network (the summary's
@@ -726,7 +724,7 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
                       asked.end());
         say("", paidBefore_.empty()
                     ? "Check it against what you were asked to pay. Sent again, it is the same payment: it is paid once."
-                    : "Paid from this wallet before: read the note above before you pay it again.");
+                    : "Sent from this wallet before: read the note above before you pay it again.");
       });
 }
 
@@ -745,6 +743,13 @@ void WalletSendScreen::willSend(const pp::ledger::operation::Operation &operatio
   sentPayment_ = sent.idempotentId;
   paying_.reset();
   paidBefore_.clear();
+}
+
+void WalletSendScreen::sendFailed() {
+  if (sentPayment_ && desk_.book().forget(*sentPayment_)) {
+    (void)desk_.save(); // not saved: the next paste warns of a payment that did not go, worded as "may not"
+  }
+  sentPayment_.reset();
 }
 
 void WalletSendScreen::afterSent() {
