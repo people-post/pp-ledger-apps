@@ -123,6 +123,8 @@ protected:
   void say(const std::string &error, const std::string &notice = "");
   /** After it is in a block: read the account again, proven. */
   virtual void afterSent() {}
+  /** Signed, about to go to the chain. */
+  virtual void willSend(const pp::ledger::operation::Operation & /*operation*/) {}
   /** The account chosen (Accounts), or say so; none when none. */
   std::optional<uint64_t> fromAccount();
   /** Whose keys sign, in what the action says of them ("the account's", "its recovery set's"). */
@@ -167,9 +169,17 @@ private:
    * the account it pays proven, then the transfer shown with the request's fields and the fee on top.
    */
   void payRequest(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** A request's payment about to go: kept in the wallet's book before it does, so a second paste is caught. */
+  void willSend(const pp::ledger::operation::Operation &operation) override;
 
   std::string balance_;
   std::string request_;
+  /** The payment the pending operation makes for a pasted request: none for a plain send. */
+  std::optional<wallet::PaidRequest> paying_;
+  /** The idempotent id of a request's payment sent and not yet seen in a block. */
+  std::optional<uint64_t> sentPayment_;
+  /** Said above the summary when the pasted request was paid from this wallet before; empty when not. */
+  std::string paidBefore_;
   std::string to_;
   std::string amount_;
   std::string token_;

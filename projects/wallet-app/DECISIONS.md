@@ -133,3 +133,16 @@ faucet and no service: someone with tokens opens the next person's account (pp-s
 **Rationale:** The chain lets any account open a user account; the person who brings a friend in is the one they
 already trust with their key card, and the custody is the one mainnet will use. A faucet is a service to build, run
 and protect from being drained.
+
+## WL014 — A request paid from this wallet is said paid before it is paid again
+
+**Date:** 2026-12-25
+**Decision:** The wallet keeps a note of each payment it sends for a pasted request (its book, in the vault: the
+network, the account paid, the reference, the paying account, the amount and fee, when it was sent, the transfer's
+idempotent id, and whether it was seen in a block). The note is written before the payment goes, so a second paste made
+before the first is in a block is caught too. When the same request (network, account paid, reference) is pasted again,
+the summary says "You paid this request on {date}", with the earlier amount and whether it is in a block, and the only
+way to send is "Pay it again". The person can still pay.
+**Rationale:** What a request asks for is the requester's word; a request shown again after it was paid (an answer that
+says nothing arrived) would otherwise be paid twice, and a transfer can't be taken back. Each paste makes a new
+transfer (its own idempotent id), so the chain alone does not stop it.

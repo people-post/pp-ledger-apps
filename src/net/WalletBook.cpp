@@ -59,7 +59,49 @@ pp::Roe<WalletBook> WalletBook::load(const Vault &vault) {
       book.accounts.push_back({*id, e->getString("label").value_or("")});
     }
   }
+  if (const auto *paid = root.getArray("paid")) {
+    for (const auto &value : paid->elements) {
+      const Object *e = pp::common::asObject(value);
+      const auto payTo = e ? e->getNonNegInt("payTo") : std::nullopt;
+      const auto reference = e ? e->getString("reference") : std::nullopt;
+      const auto network = e ? e->getString("network") : std::nullopt;
+      if (!payTo || !reference || !network) {
+        return pp::Error("The wallet's list of paid requests is damaged");
+      }
+      PaidRequest p;
+      p.network = *network;
+      p.payTo = *payTo;
+      p.reference = *reference;
+      p.from = e->getNonNegInt("from").value_or(0);
+      p.amount = e->getNonNegInt("amount").value_or(0);
+      p.fee = e->getNonNegInt("fee").value_or(0);
+      p.sentAt = static_cast<int64_t>(e->getNonNegInt("sentAt").value_or(0));
+      p.idempotentId = e->getNonNegInt("idempotentId").value_or(0);
+      p.inBlock = e->getIf<bool>("inBlock").value_or(false);
+      book.paid.push_back(std::move(p));
+    }
+  }
   return book;
+}
+
+std::optional<PaidRequest> WalletBook::paidFor(const std::string &network, uint64_t payTo,
+                                               const std::string &reference) const {
+  for (auto it = paid.rbegin(); it != paid.rend(); ++it) {
+    if (it->network == network && it->payTo == payTo && it->reference == reference) {
+      return *it;
+    }
+  }
+  return std::nullopt;
+}
+
+bool WalletBook::markInBlock(uint64_t idempotentId) {
+  for (auto &p : paid) {
+    if (p.idempotentId == idempotentId) {
+      p.inBlock = true;
+      return true;
+    }
+  }
+  return false;
 }
 
 pp::Roe<void> WalletBook::save(Vault &vault) const {
@@ -75,6 +117,21 @@ pp::Roe<void> WalletBook::save(Vault &vault) const {
     list.emplace_back(std::move(e));
   }
   root.set("accounts", Object::array(std::move(list)));
+  std::vector<Value> paidList;
+  for (const auto &p : paid) {
+    auto e = std::make_shared<Object>();
+    e->set("network", p.network);
+    e->setUIntForJson("payTo", p.payTo);
+    e->set("reference", p.reference);
+    e->setUIntForJson("from", p.from);
+    e->setUIntForJson("amount", p.amount);
+    e->setUIntForJson("fee", p.fee);
+    e->setUIntForJson("sentAt", static_cast<uint64_t>(std::max<int64_t>(p.sentAt, 0)));
+    e->setUIntForJson("idempotentId", p.idempotentId);
+    e->set("inBlock", p.inBlock);
+    paidList.emplace_back(std::move(e));
+  }
+  root.set("paid", Object::array(std::move(paidList)));
   return vault.writeFile(kFileName, pp::common::io::objectToJsonString(root));
 }
 

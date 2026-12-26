@@ -1,4 +1,4 @@
-// The wallet's records: the network card it pins, the accounts it follows.
+// The wallet's records: the network card it pins, the accounts it follows, the pay requests it paid.
 #include "net/WalletBook.h"
 #include "core/tests/TempDir.h"
 
@@ -71,4 +71,43 @@ TEST(WalletBookTest, ANodeIsAddedOnlyForTheCardItWasCheckedAgainst) {
   renoted.notes = "a newer copy";
   renoted.nodes.pop_back();
   EXPECT_TRUE(withAddedNode(pinned, {}, mine, renoted));
+}
+
+TEST(WalletBookTest, APaidRequestIsKeptAndFoundByItsNetworkPayeeAndReference) {
+  test::TempDir dir;
+  Vault vault(dir / "vault", KdfLimits::minimum());
+  ASSERT_TRUE(vault.create("a long enough passphrase"));
+  ASSERT_TRUE(vault.unlock("a long enough passphrase"));
+  WalletBook book;
+  book.card = card();
+  const PaidRequest first{"pp-main", 2, "pp-pay/1:abc", (1ULL << 30) + 7, 7, 1, 1798000000, 41, true};
+  const PaidRequest again{"pp-main", 2, "pp-pay/1:abc", (1ULL << 30) + 7, 7, 1, 1798000600, 42, false};
+  book.paid = {first, {"pp-main", 3, "pp-pay/1:other", (1ULL << 30) + 7, 9, 1, 1798000100, 43, false}, again};
+  ASSERT_TRUE(book.save(vault));
+  auto back = WalletBook::load(vault);
+  ASSERT_TRUE(back) << back.error().message;
+  EXPECT_EQ(back.value().paid, book.paid) << "kept in the vault, in order";
+
+  const auto found = back.value().paidFor("pp-main", 2, "pp-pay/1:abc");
+  ASSERT_TRUE(found);
+  EXPECT_EQ(*found, again) << "the latest payment for the request";
+  EXPECT_FALSE(back.value().paidFor("pp-test", 2, "pp-pay/1:abc")) << "another network's request is another";
+  EXPECT_FALSE(back.value().paidFor("pp-main", 4, "pp-pay/1:abc")) << "another payee's request is another";
+  EXPECT_FALSE(back.value().paidFor("pp-main", 2, "pp-pay/1:abd")) << "another reference is another request";
+
+  WalletBook marked = back.value();
+  EXPECT_TRUE(marked.markInBlock(42));
+  EXPECT_TRUE(marked.paidFor("pp-main", 2, "pp-pay/1:abc")->inBlock);
+  EXPECT_FALSE(marked.markInBlock(99)) << "no payment has that id";
+}
+
+TEST(WalletBookTest, ADamagedPaidListIsRefusedNotDropped) {
+  test::TempDir dir;
+  Vault vault(dir / "vault", KdfLimits::minimum());
+  ASSERT_TRUE(vault.create("a long enough passphrase"));
+  ASSERT_TRUE(vault.unlock("a long enough passphrase"));
+  ASSERT_TRUE(vault.writeFile(WalletBook::kFileName, R"({"accounts":[],"paid":[{"payTo":2,"network":"pp-main"}]})"));
+  auto back = WalletBook::load(vault);
+  ASSERT_FALSE(back) << "an entry without its reference";
+  EXPECT_NE(back.error().message.find("paid requests"), std::string::npos) << back.error().message;
 }
