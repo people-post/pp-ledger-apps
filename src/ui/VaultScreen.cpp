@@ -27,6 +27,7 @@ void VaultScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("exists", &exists_);
   model.Bind("passphrase", &passphrase_);
   model.Bind("confirm", &confirm_);
+  model.Bind("hint", &hint_);
   model.Bind("error", &error_);
   model.Bind("notice", &notice_);
   model.Bind("busy", &busy_);
@@ -37,7 +38,11 @@ void VaultScreen::bind(ui::DataModelConstructor &model) {
 }
 
 void VaultScreen::submit(ui::DataModelHandle model, ui::Event &event, const ui::VariantList &args) {
-  // Typing also fires change; only Enter on a single-line field sets linebreak (pp-cpp-ui).
+  // Typing also fires change: the hint follows it; only Enter on a single-line field sets linebreak (pp-cpp-ui).
+  if (!exists_) {
+    hint_ = passphrase_.empty() ? "" : Vault::passphraseProblem(passphrase_);
+    refresh();
+  }
   if (!event.GetParameter("linebreak", false)) {
     return;
   }
@@ -63,6 +68,7 @@ void VaultScreen::willShow() {
   dir_ = session_.vault.dir();
   wipe(passphrase_);
   wipe(confirm_);
+  hint_.clear();
   error_.clear();
   notice_ = session_.lockedBecause;
   session_.lockedBecause.clear();
@@ -74,6 +80,7 @@ void VaultScreen::finish(const std::string &error) {
   busy_ = false;
   wipe(passphrase_);
   wipe(confirm_);
+  hint_.clear();
   error_ = error;
   refresh();
   if (error.empty()) {
@@ -110,9 +117,8 @@ void VaultScreen::create(ui::DataModelHandle, ui::Event &, const ui::VariantList
   if (busy_) {
     return;
   }
-  if (passphrase_.size() < Vault::kMinPassphraseLength) {
-    error_ = "Choose a passphrase of at least " + std::to_string(Vault::kMinPassphraseLength) +
-             " characters: a few words you will remember.";
+  if (auto problem = Vault::passphraseProblem(passphrase_); !problem.empty()) {
+    error_ = problem + ".";
     refresh();
     return;
   }

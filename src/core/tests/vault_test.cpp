@@ -119,6 +119,56 @@ TEST(VaultTest, ChangingThePassphraseKeepsTheKeys) {
   EXPECT_TRUE(again.key(key.id));
 }
 
+TEST(VaultTest, ANewPassphraseIsPrintableAsciiOfEnoughLength) {
+  EXPECT_TRUE(Vault::passphraseProblem("correct horse battery").empty());
+  EXPECT_TRUE(Vault::passphraseProblem("ten  spaces!").empty());
+  EXPECT_TRUE(Vault::passphraseProblem("~~~~~~~~~~").empty());
+  EXPECT_FALSE(Vault::passphraseProblem("short").empty());
+  EXPECT_FALSE(Vault::passphraseProblem("\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xb8\x96\xe7\x95\x8c\xe5\xaf\x86\xe7\xa0\x81").empty()); // Chinese
+  EXPECT_FALSE(Vault::passphraseProblem("correct horse batt\xc3\xa9ry").empty());
+  EXPECT_FALSE(Vault::passphraseProblem("correct horse\tbattery").empty());
+  EXPECT_FALSE(Vault::passphraseProblem("correct horse\nbattery").empty());
+  EXPECT_FALSE(Vault::passphraseProblem(std::string("correct horse\0battery", 21)).empty());
+  EXPECT_FALSE(Vault::passphraseProblem("correct horse\x7f battery").empty());
+}
+
+TEST(VaultTest, ANonAsciiPassphraseIsRefusedWhereOneIsSet) {
+  const std::string chinese = "\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xb8\x96\xe7\x95\x8c\xe5\xaf\x86\xe7\xa0\x81\xe5\xa4\xa7\xe5\xae\xb6";
+  test::TempDir dir;
+  Vault vault(dir / "vault", KdfLimits::minimum());
+  auto created = vault.create(chinese);
+  ASSERT_FALSE(created);
+  EXPECT_NE(created.error().message.find("printable ASCII"), std::string::npos);
+  EXPECT_EQ(created.error().message.find(chinese), std::string::npos); // never echoed
+  EXPECT_FALSE(vault.exists());
+  ASSERT_TRUE(vault.create(kPassphrase));
+  EXPECT_FALSE(vault.changePassphrase(kPassphrase, chinese));
+  EXPECT_FALSE(vault.exportBackup(dir / "backup.bin", chinese));
+  EXPECT_FALSE(std::filesystem::exists(dir / "backup.bin"));
+  Vault again(dir / "vault", KdfLimits::minimum());
+  ASSERT_TRUE(again.unlock(kPassphrase)); // the refused change left the vault as it was
+}
+
+TEST(VaultTest, UnlockingAndOpeningABackupDoNotCheckThePassphraseRules) {
+  // A vault or backup sealed under a non-ASCII passphrase cannot be built through the checked setters; a
+  // non-ASCII attempt must still reach the key check and fail as a wrong passphrase, not as a rule violation.
+  const std::string chinese = "\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xb8\x96\xe7\x95\x8c\xe5\xaf\x86\xe7\xa0\x81\xe5\xa4\xa7\xe5\xae\xb6";
+  test::TempDir dir;
+  Vault vault(dir / "vault", KdfLimits::minimum());
+  ASSERT_TRUE(vault.create(kPassphrase));
+  ASSERT_TRUE(vault.exportBackup(dir / "backup.bin", "the backup passphrase"));
+  vault.lock();
+  auto unlocked = vault.unlock(chinese);
+  ASSERT_FALSE(unlocked);
+  EXPECT_EQ(unlocked.error().message.find("ASCII"), std::string::npos);
+  EXPECT_NE(unlocked.error().message.find("Wrong passphrase"), std::string::npos);
+  ASSERT_TRUE(vault.unlock(kPassphrase));
+  auto opened = vault.importBackup(dir / "backup.bin", chinese);
+  ASSERT_FALSE(opened);
+  EXPECT_EQ(opened.error().message.find("ASCII"), std::string::npos);
+  EXPECT_NE(opened.error().message.find("Wrong passphrase"), std::string::npos);
+}
+
 TEST(VaultTest, ABackupRestoresKeysAndFilesOnAnotherMachine) {
   test::TempDir dir;
   Vault vault(dir / "vault", KdfLimits::minimum());

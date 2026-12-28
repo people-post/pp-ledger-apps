@@ -27,6 +27,7 @@ private:
   bool exists_{false};
   std::string passphrase_;
   std::string confirm_;
+  std::string hint_;
   std::string error_;
   std::string notice_;
   bool busy_{false};

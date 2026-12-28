@@ -34,7 +34,8 @@ The first time an app opens, it asks you to create your **vault**: where your ke
 computer, encrypted with a passphrase only you know. All the apps on this computer share it.
 
 - **Choose a passphrase of a few words you will remember.** Nobody can recover a forgotten
-  passphrase, and the keys in the vault cannot be used without it.
+  passphrase, and the keys in the vault cannot be used without it. A new passphrase (vault or
+  backup) has at least 10 characters, printable ASCII only: letters, digits, symbols and spaces.
 - The app locks itself after 10 minutes without use. Unlock it with your passphrase.
 - Your keys never leave the vault except encrypted, in a backup.
 
