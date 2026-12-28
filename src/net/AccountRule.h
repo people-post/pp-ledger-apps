@@ -3,6 +3,7 @@
 // recovery set. The wallet opens accounts by it (makeUserAccount), and checks each account new to it against it,
 // since the chain takes any keys, threshold and recovery set its opener names.
 
+#include "ledger/chain/TxSignatures.h"
 #include "ledger/ledger/Account.h"
 
 #include <cstddef>
@@ -32,8 +33,18 @@ struct RuleCheck {
   bool watched() const { return mine == 0; }
   /** One key, the wallet's, one signature, no recovery set. */
   bool keepsRule() const { return keys == 1 && mine == 1 && minSignatures == 1 && recoveryKeys == 0; }
-  /** Keys the wallet does not hold are enough to sign for it: to spend from it or give it new keys. */
-  bool othersCanSpend() const { return others() > 0 && others() >= minSignatures; }
+  /**
+   * No record can carry enough signatures for it, so nobody can spend from it: more signatures needed than it has
+   * keys, or more keys than a record is checked against (the chain refuses neither when it opens the account).
+   */
+  bool nobodyCanSign() const {
+    return minSignatures > keys || keys > pp::ledger::chain_tx::kMaxSignatureCount;
+  }
+  /**
+   * Keys the wallet does not hold are enough to sign for it: to spend from it or give it new keys. Each key entry
+   * counts, as the chain counts them: a key named twice signs twice.
+   */
+  bool othersCanSpend() const { return !nobodyCanSign() && others() > 0 && others() >= minSignatures; }
   /** The wallet's keys are not enough to sign for it. */
   bool needsOthers() const { return mine < minSignatures; }
   /** Recovery keys the wallet does not hold are enough to announce new keys for it, and so take it over. */

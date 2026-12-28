@@ -92,3 +92,35 @@ TEST(AccountRuleTest, MoreKeysAllTheWalletsBreakTheRuleWithoutHandingAnythingOn)
   // No key outside the wallet hands nothing on, whatever the threshold says.
   EXPECT_FALSE(checkAccountRule(account({kMine}, 0), kHeld).othersCanSpend());
 }
+
+TEST(AccountRuleTest, AKeyNamedTwiceSignsTwiceAsTheChainCountsIt) {
+  // The chain matches each signature against an unused key entry: the opener's key named twice is two signatures.
+  const auto twice = checkAccountRule(account({kMine, kOpener, kOpener}, 2), kHeld);
+  EXPECT_EQ(twice.others(), 2u);
+  EXPECT_TRUE(twice.othersCanSpend());
+  EXPECT_TRUE(twice.needsOthers()); // and the owner's one key is not enough
+  // The owner's key named twice: the owner signs alone, and the opener can't.
+  const auto mineTwice = checkAccountRule(account({kMine, kMine, kOpener}, 2), kHeld);
+  EXPECT_EQ(mineTwice.mine, 2u);
+  EXPECT_FALSE(mineTwice.othersCanSpend());
+  EXPECT_FALSE(mineTwice.needsOthers());
+}
+
+TEST(AccountRuleTest, AnAccountNoRecordCanSignForIsNobodysToSpend) {
+  // More signatures needed than keys: no record carries them.
+  const auto short1 = checkAccountRule(account({kMine}, 2), kHeld);
+  EXPECT_TRUE(short1.nobodyCanSign());
+  EXPECT_FALSE(short1.othersCanSpend());
+  EXPECT_FALSE(checkAccountRule(account({kMine, kOpener}, 3), kHeld).othersCanSpend());
+  // More keys than a record is checked against, even with one signature needed and the opener's among them.
+  std::vector<std::string> many(pp::ledger::chain_tx::kMaxSignatureCount, kOpener);
+  many.push_back(kMine);
+  const auto tooMany = checkAccountRule(account(many, 1), kHeld);
+  EXPECT_TRUE(tooMany.nobodyCanSign());
+  EXPECT_FALSE(tooMany.othersCanSpend());
+  // At the cap, and with enough keys: it can sign.
+  many.pop_back();
+  EXPECT_FALSE(checkAccountRule(account(many, 1), kHeld).nobodyCanSign());
+  EXPECT_FALSE(checkAccountRule(account({kMine, kOpener}, 2), kHeld).nobodyCanSign());
+  EXPECT_FALSE(checkAccountRule(account({kMine}, 1), kHeld).nobodyCanSign());
+}

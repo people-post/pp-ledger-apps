@@ -63,14 +63,25 @@ std::string counted(size_t n, const std::string &one, const std::string &many) {
 /** How an account new to the wallet differs from the wallet's own rule (WL015), and what each difference means. */
 std::vector<AccountsScreen::CheckLine> checkLines(const net::RuleCheck &c) {
   std::vector<AccountsScreen::CheckLine> lines;
-  if (c.othersCanSpend()) {
+  if (c.nobodyCanSign()) {
+    const std::string why =
+        c.minSignatures > c.keys
+            ? counted(c.minSignatures, "signature is", "signatures are") + " needed, and it has " +
+                  counted(c.keys, "key", "keys")
+            : "It has " + std::to_string(c.keys) + " keys, more than a signed record is checked against (" +
+                  std::to_string(pp::ledger::chain_tx::kMaxSignatureCount) + ")";
+    lines.push_back({"Nobody can spend from it",
+                     why + ": no transfer from it can ever be signed. What is paid into it stays there.", true});
+  } else if (c.othersCanSpend()) {
     lines.push_back({"Someone else can spend from it",
                      counted(c.others(), "of its keys is", "of its keys are") + " not in this wallet, and " +
                          counted(c.minSignatures, "signature is", "signatures are") + " enough: whoever holds " +
                          (c.others() == 1 ? "it" : "them") + " can send from it, or give it new keys, without you.",
                      true});
   }
-  if (c.needsOthers()) {
+  if (c.nobodyCanSign()) {
+    // said above
+  } else if (c.needsOthers()) {
     lines.push_back({"You can't spend from it alone",
                      std::to_string(c.minSignatures) + " of its keys must sign, and this wallet holds " +
                          std::to_string(c.mine) + ".",
