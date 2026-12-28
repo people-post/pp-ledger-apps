@@ -70,8 +70,10 @@ std::vector<AccountsScreen::CheckLine> checkLines(const net::RuleCheck &c) {
                   counted(c.keys, "key", "keys")
             : "It has " + std::to_string(c.keys) + " keys, more than a signed record is checked against (" +
                   std::to_string(pp::ledger::chain_tx::kMaxSignatureCount) + ")";
+    const std::string stays = c.recoveryKeys > 0 ? " unless its recovery set gives it new keys" : "";
     lines.push_back({"Nobody can spend from it",
-                     why + ": no transfer from it can ever be signed. What is paid into it stays there.", true});
+                     why + ": no transfer from it can be signed. What is paid into it stays there" + stays + ".",
+                     true});
   } else if (c.othersCanSpend()) {
     lines.push_back({"Someone else can spend from it",
                      counted(c.others(), "of its keys is", "of its keys are") + " not in this wallet, and " +
