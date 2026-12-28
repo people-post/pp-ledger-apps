@@ -87,7 +87,7 @@ pp::Roe<WalletBook> WalletBook::load(const Vault &vault) {
       if (!id) {
         return pp::Error("The wallet's account list is damaged");
       }
-      book.accounts.push_back({*id, e->getString("label").value_or("")});
+      book.accounts.push_back({*id, e->getString("label").value_or(""), e->getOrDefault<bool>("checked", true)});
     }
   }
   if (const auto *paid = root.getArray("paid")) {
@@ -232,6 +232,7 @@ pp::Roe<void> WalletBook::save(Vault &vault) const {
     auto e = std::make_shared<Object>();
     e->setJsonUInt("id", a.id);
     e->set("label", a.label);
+    e->set("checked", a.checked);
     list.emplace_back(std::move(e));
   }
   root.set("accounts", Object::array(std::move(list)));

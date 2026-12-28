@@ -213,6 +213,8 @@ button.link, button.link:hover { background-color: transparent; padding: 0; colo
 button.link:hover { color: #1d4ed8; }
 /* A quiet note under a row, inset as the warnings beside it are. */
 .note { color: #6b7280; padding: 8dp 12dp; margin: 8dp 0; }
+.warning h3 { margin: 0 0 4dp 0; color: #92400e; }
+.note h3 { margin: 0 0 4dp 0; }
 
 /* Badges: a short state beside a title. checked = authentic or signed (never "final"); attention = waiting or
    needs a look; plain = a neutral fact; alarm = something is wrong. */

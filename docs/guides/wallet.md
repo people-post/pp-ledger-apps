@@ -73,6 +73,16 @@ it to you. On Accounts, *Open one…* on the account that pays, then:
 They add the number under Accounts. If it says no account has that number yet, they read again once you say it is
 open; if it says the account belongs to other keys, the number or the card was wrong.
 
+### An account new to your wallet
+
+The chain takes an account as whoever opened it made it, and only the opener signs. This wallet opens an account with
+one key, the owner's, and no recovery set. The first time your wallet proves an account you added, with one of your
+keys in it, it checks the account against that. If the account was made otherwise, Accounts shows what differs and what
+it means: for example, **someone else can spend from it** (another key, not yours, can sign alone), or **someone else
+can take it over** (its recovery keys are not yours). If you did not ask for that, don't put money in it: ask for a new
+account opened for your key alone, and *Remove it from this wallet*. If you chose it, *I chose this, keep it*. The
+wallet asks once about each account.
+
 ## Evacuate
 
 If a key of an account may have leaked, act at once (Evacuate… on the account):

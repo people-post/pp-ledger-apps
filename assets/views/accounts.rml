@@ -5,7 +5,26 @@
 </head>
 <body template="frame">
   <div class="page" data-model="accounts">
-    <div class="card summary">
+    <!-- WL015: an account new to the wallet, made otherwise than the wallet makes accounts; asked once. -->
+    <div class="card" id="account-check" data-if="checking">
+      <h2>Check a new account</h2>
+      <p class="sub"><strong>{{check_name}}</strong> was not made the way this wallet makes accounts: one key, yours,
+        and no recovery set. This wallet asks once about each account.</p>
+      <div data-for="l : check_lines">
+        <div class="warning" data-if="l.danger" data-attr-id="'check-danger-' + it_index"><h3>{{l.title}}</h3>
+          {{l.text}}</div>
+        <div class="note" data-if="!l.danger" data-attr-id="'check-note-' + it_index"><h3>{{l.title}}</h3>
+          {{l.text}}</div>
+      </div>
+      <p class="sub">If someone opened it for you and you did not ask for this, don't put money in it: ask them for a
+        new account, opened for your key alone.</p>
+      <div class="actions">
+        <button id="check-keep" class="small" data-event-click="check_keep()">I chose this, keep it</button>
+        <button id="check-remove" class="small primary" data-event-click="check_remove()">Remove it from this
+          wallet</button>
+      </div>
+    </div>
+    <div class="card summary" data-if="!checking">
       <p class="title">Your accounts</p>
       <p class="sub">Tip: {{tip}}.</p>
       <p class="sub" data-if="rows.size == 0">No accounts yet: add your account's number below.</p>
@@ -24,7 +43,7 @@
         </div>
       </div>
     </div>
-    <div class="card" data-if="rows.size > 0">
+    <div class="card" data-if="rows.size > 0 &amp;&amp; !checking">
       <!-- A row opens to the account's detail and actions; what is wrong with it stays in view. -->
       <div class="fold-group" data-for="r : rows">
         <input type="checkbox" class="fold-toggle" data-attr-id="'fold-account-' + it_index"/>
@@ -60,7 +79,7 @@
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" data-if="!checking">
       <h2>Add an account</h2>
       <div class="row">
         <div class="grow">

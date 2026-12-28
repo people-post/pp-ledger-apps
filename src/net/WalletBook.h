@@ -34,6 +34,11 @@ std::string hashForPeople(const std::string &hash);
 struct FollowedAccount {
   uint64_t id{0};
   std::string label;
+  /**
+   * Checked against the wallet's own rule (WL015), once: when the wallet first proved it exists with a key of the
+   * wallet's in it. A book without the field (from before the check) reads as checked.
+   */
+  bool checked{false};
 
   bool operator==(const FollowedAccount &) const = default;
 };

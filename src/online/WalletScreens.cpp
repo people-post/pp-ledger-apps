@@ -1,5 +1,6 @@
 #include "online/WalletScreens.h"
 
+#include "net/AccountRule.h"
 #include "net/TokenOperations.h"
 #include "core/Operations.h"
 #include "core/Roles.h"
@@ -54,6 +55,53 @@ uint64_t native(const pp::ledger::Client::Wallet &wallet) {
   return it == wallet.mBalances.end() || it->second < 0 ? 0 : static_cast<uint64_t>(it->second);
 }
 
+/** "1 key", "2 keys". */
+std::string counted(size_t n, const std::string &one, const std::string &many) {
+  return std::to_string(n) + " " + (n == 1 ? one : many);
+}
+
+/** How an account new to the wallet differs from the wallet's own rule (WL015), and what each difference means. */
+std::vector<AccountsScreen::CheckLine> checkLines(const net::RuleCheck &c) {
+  std::vector<AccountsScreen::CheckLine> lines;
+  if (c.othersCanSpend()) {
+    lines.push_back({"Someone else can spend from it",
+                     counted(c.others(), "of its keys is", "of its keys are") + " not in this wallet, and " +
+                         counted(c.minSignatures, "signature is", "signatures are") + " enough: whoever holds " +
+                         (c.others() == 1 ? "it" : "them") + " can send from it, or give it new keys, without you.",
+                     true});
+  }
+  if (c.needsOthers()) {
+    lines.push_back({"You can't spend from it alone",
+                     std::to_string(c.minSignatures) + " of its keys must sign, and this wallet holds " +
+                         std::to_string(c.mine) + ".",
+                     false});
+  } else if (c.keys > 1 && !c.othersCanSpend()) {
+    lines.push_back({"It has more than one key",
+                     "This wallet holds " + std::to_string(c.mine) + " of its " + std::to_string(c.keys) +
+                         " keys, and " + std::to_string(c.minSignatures) + " must sign" +
+                         (c.others() > 0 ? ": its other keys can't sign without this wallet's." : "."),
+                     false});
+  }
+  if (c.othersCanRecover()) {
+    lines.push_back({"Someone else can take it over",
+                     counted(c.recoveryOthers(), "of its recovery keys is", "of its recovery keys are") +
+                         " not in this wallet, and " + std::to_string(c.recoveryMinSignatures) +
+                         (c.recoveryMinSignatures == 1 ? " is" : " are") +
+                         " enough to announce new keys for it. The account is then frozen, and after the wait the "
+                         "new keys replace yours. Its own keys can't remove the recovery set.",
+                     true});
+  } else if (c.recoveryKeys > 0) {
+    lines.push_back({"It has a recovery set",
+                     "This wallet holds " + std::to_string(c.recoveryMine) + " of its " +
+                         counted(c.recoveryKeys, "recovery key", "recovery keys") + ", and " +
+                         std::to_string(c.recoveryMinSignatures) + " must sign" +
+                         (c.recoveryOthers() > 0 ? ": the others can't announce new keys without this wallet's."
+                                                 : "."),
+                     false});
+  }
+  return lines;
+}
+
 } // namespace
 
 // ---- WalletDesk ----
@@ -98,6 +146,17 @@ void AccountsScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("not_mine", &Row::notMine);
   }
   model.RegisterArray<std::vector<Row>>();
+  if (auto line = model.RegisterStruct<CheckLine>()) {
+    line.RegisterMember("title", &CheckLine::title);
+    line.RegisterMember("text", &CheckLine::text);
+    line.RegisterMember("danger", &CheckLine::danger);
+  }
+  model.RegisterArray<std::vector<CheckLine>>();
+  model.Bind("checking", &checking_);
+  model.Bind("check_name", &checkName_);
+  model.Bind("check_lines", &checkLines_);
+  model.BindEventCallback("check_keep", &AccountsScreen::keepChecked, this);
+  model.BindEventCallback("check_remove", &AccountsScreen::removeChecked, this);
   model.Bind("tip", &tip_);
   model.Bind("rows", &rows_);
   model.Bind("new_account", &newAccount_);
@@ -142,6 +201,7 @@ void AccountsScreen::read() {
   busy_ = true;
   say("", rows_.empty() ? "" : "Proving each account from block 0…");
   struct Read {
+    uint64_t id{0};
     std::optional<net::VerifiedAccount> account;
     std::string error;
     std::string renewal;
@@ -167,6 +227,7 @@ void AccountsScreen::read() {
         }
         for (uint64_t id : ids) {
           Read r;
+          r.id = id;
           auto account = verifier->account(link, id);
           if (account) {
             r.account = account.value();
@@ -254,8 +315,95 @@ void AccountsScreen::read() {
           }
           rows_.push_back(std::move(row));
         }
-        say(error.empty() ? "" : error + ".");
+        // WL015: each account new to the wallet, once proven with a key of the wallet's, against its own rule.
+        std::vector<std::string> held;
+        for (const auto &k : vaultKeys) {
+          held.push_back(k.publicKey);
+        }
+        auto &book = desk_.book().accounts;
+        bool marked = false;
+        waiting_.clear();
+        for (const auto &r : *results) {
+          auto it = std::find_if(book.begin(), book.end(),
+                                 [&](const wallet::FollowedAccount &a) { return a.id == r.id; });
+          if (it == book.end() || it->checked || !r.account || !r.account->exists) {
+            continue;
+          }
+          const auto check = net::checkAccountRule(r.account->wallet, held);
+          if (check.watched()) {
+            continue; // someone else's: its row says so; checked if a key of it is ever added here
+          }
+          if (check.keepsRule()) {
+            it->checked = true;
+            marked = true;
+            continue;
+          }
+          const std::string named = it->label.empty() ? "" : " (" + it->label + ")";
+          waiting_.push_back({r.id, "Account " + formatAmount(r.id) + named, checkLines(check)});
+        }
+        std::string problem = error.empty() ? "" : error + ".";
+        if (marked) {
+          if (auto saved = desk_.save(); !saved) {
+            problem = saved.error().message;
+          }
+        }
+        showCheck();
+        say(problem);
       });
+}
+
+void AccountsScreen::showCheck() {
+  checking_ = !waiting_.empty();
+  checkName_ = checking_ ? waiting_.front().name : "";
+  checkLines_ = checking_ ? waiting_.front().lines : std::vector<CheckLine>{};
+}
+
+void AccountsScreen::keepChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (waiting_.empty()) {
+    return;
+  }
+  const uint64_t id = waiting_.front().id;
+  auto &accounts = desk_.book().accounts;
+  const auto before = accounts;
+  for (auto &a : accounts) {
+    if (a.id == id) {
+      a.checked = true;
+    }
+  }
+  if (auto saved = desk_.save(); !saved) {
+    accounts = before;
+    say(saved.error().message);
+    return;
+  }
+  waiting_.erase(waiting_.begin());
+  showCheck();
+  say("", "Kept account " + formatAmount(id) + " as it is. This wallet won't ask about it again.");
+}
+
+void AccountsScreen::removeChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (waiting_.empty()) {
+    return;
+  }
+  const uint64_t id = waiting_.front().id;
+  auto &accounts = desk_.book().accounts;
+  const auto it =
+      std::find_if(accounts.begin(), accounts.end(), [&](const wallet::FollowedAccount &a) { return a.id == id; });
+  if (it != accounts.end()) {
+    const auto index = static_cast<size_t>(it - accounts.begin());
+    const auto before = accounts;
+    accounts.erase(it);
+    if (auto saved = desk_.save(); !saved) {
+      accounts = before;
+      say(saved.error().message);
+      return;
+    }
+    if (index < rows_.size()) {
+      rows_.erase(rows_.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+  }
+  waiting_.erase(waiting_.begin());
+  showCheck();
+  say("", "Removed account " + formatAmount(id) + " from this wallet. The account itself is unchanged on the chain.");
 }
 
 void AccountsScreen::add(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {

@@ -14,7 +14,10 @@
 #   a payment request (pp-pay-v1:) to the registrar paid, its reference the transfer's meta; an account
 #   given a recovery set, its recovery announced from a second wallet holding the set (the account shown
 #   frozen), and withdrawn by the set; a user account opened and funded for a friend's key card, which the
-#   friend's wallet finds theirs (an unopened number absent, the owner's account someone else's);
+#   friend's wallet finds theirs (an unopened number absent, the owner's account someone else's); each account new
+#   to a wallet checked once against the wallet's own rule (WL015): the owner's two-key account asked about and
+#   kept, the friend's account passing, and later, with a recovery set no key of which a new wallet holds, asked
+#   about there and removed from its list;
 #   pp-ledger-genesis: a recovery announcing a new admin set (the authority's pending recovery) — last,
 #   as it freezes the admin set until it applies.
 # Every app pins the network from one card (block 0's hash) and builds only from what it checks back to it.
@@ -236,7 +239,7 @@ account_json >"$out/recovery-withdrawn.json"
 echo "✓ Wallet: the recovery set withdrew it; the set stays"
 
 # 6c. Wallet: an account opened for someone — the owner's wallet opens a user account for a friend's key card,
-# funded with 9 from account $account; the friend's wallet finds it theirs, a number not opened yet absent, and the
+# funded with 90 from account $account; the friend's wallet finds it theirs, a number not opened yet absent, and the
 # owner's account someone else's.
 friend=$(((1 << 30) + 2000 + RANDOM))
 rm -rf "$out/friend-home" "$out/friend".*
@@ -247,17 +250,25 @@ ownerBefore=$(balance "$account")
 run_app wallet "$out/wallet-home" wallet-open.script
 "$client" -b --host "$node" account "$friend" 2>/dev/null | tr -d ' \n' >"$out/friend.json"
 "$client" -b --host "$node" transactions "$friend" 2>/dev/null | tr -d ' \n' >"$out/friend-transactions.json"
-# Opened with 9: the record says so; the balance is 9 less any renewal since (the smoke's epochs are short).
-grep -q '"typeId":2,' "$out/friend-transactions.json" && grep -q '"amount":9[,}]' "$out/friend-transactions.json" &&
-  test "$(balance "$friend")" -ge 1 && test "$(balance "$friend")" -le 9 && grep -q '"minSignatures":1' "$out/friend.json" &&
+# Opened with 90: the record says so; the balance is 90 less any renewal since (the smoke's epochs are short).
+grep -q '"typeId":2,' "$out/friend-transactions.json" && grep -q '"amount":90[,}]' "$out/friend-transactions.json" &&
+  test "$(balance "$friend")" -ge 1 && test "$(balance "$friend")" -le 90 && grep -q '"minSignatures":1' "$out/friend.json" &&
   test "$(grep -o '"publicKeys":\[[^]]*\]' "$out/friend.json" | grep -o '"0x' | wc -l)" -eq 1 &&
   grep -qiF "$(tr -d ' \n' <"$out/friend.pub")" "$out/friend.json" ||
-  { echo "FAIL: account $friend was not opened for the friend's key alone with 9 ($out/friend.json)"; exit 1; }
-test "$(balance "$account")" -lt $((ownerBefore - 9)) ||
-  { echo "FAIL: account $account paid less than 9 and a fee ($ownerBefore → $(balance "$account"))"; exit 1; }
-echo "✓ Wallet: account $account opened account $friend for the friend's key alone, funded with 9; its number copied"
+  { echo "FAIL: account $friend was not opened for the friend's key alone with 90 ($out/friend.json)"; exit 1; }
+test "$(balance "$account")" -lt $((ownerBefore - 90)) ||
+  { echo "FAIL: account $account paid less than 90 and a fee ($ownerBefore → $(balance "$account"))"; exit 1; }
+echo "✓ Wallet: account $account opened account $friend for the friend's key alone, funded with 90; its number copied"
 run_app wallet "$out/friend-home" wallet-friend.script
 echo "✓ Wallet: the friend's wallet proves account $friend theirs, an unopened number absent, account $account someone else's"
+"$client" -b --host "$node" account "$friend" 2>/dev/null | tr -d ' \n' >"$out/friend-recovery.json"
+grep -q '"recovery":{[^}]*"minSignatures":1' "$out/friend-recovery.json" ||
+  { echo "FAIL: account $friend has no recovery set of 1 ($out/friend-recovery.json)"; exit 1; }
+echo "✓ Wallet: account $friend's key named a recovery set (a guardian's key); checked once already, nothing asked"
+rm -rf "$out/friend-new-home"
+"$build/src/apps/devfixture/pp-ledger-devfixture" import "$out/friend-new-home" "friend passphrase" owner "$out/friend.key"
+run_app wallet "$out/friend-new-home" wallet-friend-new.script
+echo "✓ Wallet: a new wallet with the friend's key asked once about account $friend (someone else can take it over) and removed it from its list"
 
 # 7. Genesis: the recovery set announces a new admin set.
 rm -rf "$out/genesis-home" "$out/next-admin"*

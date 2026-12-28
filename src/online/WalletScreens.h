@@ -66,6 +66,14 @@ public:
     bool notMine{false};
   };
 
+  /** What an account new to the wallet has that its own rule would not give it (WL015), and what that means. */
+  struct CheckLine {
+    std::string title;
+    std::string text;
+    /** Someone else can spend from it or take it over. */
+    bool danger{false};
+  };
+
 protected:
   std::string modelName() const override { return "accounts"; }
   std::string viewName() const override { return "accounts.rml"; }
@@ -85,12 +93,27 @@ private:
   void choose(const ui::VariantList &args, const std::string &screen);
   void read();
   void say(const std::string &error, const std::string &notice = "");
+  /** The account checked first: kept as it is (I chose this), or removed from the wallet's list. */
+  void keepChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void removeChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** The first account waiting for the person's answer, on the page that stands in for the list. */
+  void showCheck();
 
   Online &online_;
   ui_host::Session &session_;
   WalletDesk &desk_;
   std::string tip_;
   std::vector<Row> rows_;
+  /** Accounts new to the wallet that break its rule, each until the person answers once. */
+  struct Waiting {
+    uint64_t id{0};
+    std::string name;
+    std::vector<CheckLine> lines;
+  };
+  std::vector<Waiting> waiting_;
+  bool checking_{false};
+  std::string checkName_;
+  std::vector<CheckLine> checkLines_;
   std::string newAccount_;
   std::string newLabel_;
   std::string error_;
