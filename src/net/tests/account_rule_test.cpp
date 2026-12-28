@@ -124,3 +124,37 @@ TEST(AccountRuleTest, AnAccountNoRecordCanSignForIsNobodysToSpend) {
   EXPECT_FALSE(checkAccountRule(account({kMine, kOpener}, 2), kHeld).nobodyCanSign());
   EXPECT_FALSE(checkAccountRule(account({kMine}, 1), kHeld).nobodyCanSign());
 }
+
+TEST(AccountRuleTest, TheShapeIsTheKeysAndTheRecoverySetAndNothingElse) {
+  const auto base = account({kMine, kOpener}, 1, {kOther, kMine2}, 2);
+  const std::string shape = accountShape(base);
+  EXPECT_EQ(shape.size(), 64u);
+  EXPECT_EQ(accountShape(base), shape);
+  auto changed = [&](auto change) {
+    auto w = base;
+    change(w);
+    return accountShape(w);
+  };
+  // What the person saw: each part changes it.
+  EXPECT_NE(changed([](pp::ledger::Wallet &w) { w.publicKeys = {kOpener, kMine}; }), shape); // order
+  EXPECT_NE(changed([](pp::ledger::Wallet &w) { w.publicKeys.push_back(kOther); }), shape);
+  EXPECT_NE(changed([](pp::ledger::Wallet &w) { w.minSignatures = 2; }), shape);
+  EXPECT_NE(changed([](pp::ledger::Wallet &w) { w.recovery.publicKeys = {kOther}; }), shape);
+  EXPECT_NE(changed([](pp::ledger::Wallet &w) { w.recovery.publicKeys = {kMine2, kOther}; }), shape);
+  EXPECT_NE(changed([](pp::ledger::Wallet &w) { w.recovery.minSignatures = 1; }), shape);
+  EXPECT_NE(changed([](pp::ledger::Wallet &w) { w.recovery.delaySeconds = 3600; }), shape);
+  // Keys that run together differently are another shape.
+  EXPECT_NE(accountShape(account({"ab", "c"}, 1)), accountShape(account({"a", "bc"}, 1)));
+  EXPECT_NE(accountShape(account({kMine}, 1, {kOpener}, 1)), accountShape(account({kMine, kOpener}, 1)));
+  // Not part of it: balances, the domain, an announced recovery (its own alert says that).
+  EXPECT_EQ(changed([](pp::ledger::Wallet &w) { w.mBalances[0] = 900; }), shape);
+  EXPECT_EQ(changed([](pp::ledger::Wallet &w) { w.domain = "ACME"; }), shape);
+  EXPECT_EQ(changed([](pp::ledger::Wallet &w) {
+              w.recovery.pending = true;
+              w.recovery.nextPublicKeys = {kOther};
+              w.recovery.nextMinSignatures = 1;
+              w.recovery.applyEpoch = 9;
+              w.recovery.announcedAt = 40;
+            }),
+            shape);
+}

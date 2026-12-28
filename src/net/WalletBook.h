@@ -35,10 +35,11 @@ struct FollowedAccount {
   uint64_t id{0};
   std::string label;
   /**
-   * Checked against the wallet's own rule (WL015), once: when the wallet first proved it exists with a key of the
-   * wallet's in it. A book without the field (from before the check) reads as checked.
+   * The account's shape (net::accountShape) the person accepted with "I chose this", though it differs from the
+   * wallet's own rule (WL015); "" for none. An account that breaks the rule is asked about again whenever its shape
+   * differs from this.
    */
-  bool checked{false};
+  std::string accepted;
 
   bool operator==(const FollowedAccount &) const = default;
 };

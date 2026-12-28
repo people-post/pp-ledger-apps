@@ -2,6 +2,8 @@
 
 #include "net/AdminOperations.h"
 
+#include "ledger/common/Utilities.h"
+
 #include <algorithm>
 
 namespace apps::net {
@@ -13,6 +15,22 @@ size_t countHeld(const std::vector<std::string> &keys, const std::vector<std::st
   return static_cast<size_t>(std::count_if(keys.begin(), keys.end(), [&](const std::string &key) {
     return std::find(held.begin(), held.end(), key) != held.end();
   }));
+}
+
+/** `n` as eight bytes, high first. */
+void putNumber(std::string &out, uint64_t n) {
+  for (int shift = 56; shift >= 0; shift -= 8) {
+    out.push_back(static_cast<char>((n >> shift) & 0xff));
+  }
+}
+
+/** A count of keys, then each key as its length and bytes. */
+void putKeys(std::string &out, const std::vector<std::string> &keys) {
+  putNumber(out, keys.size());
+  for (const auto &key : keys) {
+    putNumber(out, key.size());
+    out += key;
+  }
 }
 
 } // namespace
@@ -28,6 +46,16 @@ RuleCheck checkAccountRule(const pp::ledger::Wallet &wallet, const std::vector<s
   check.recoveryMine = countHeld(wallet.recovery.publicKeys, walletKeys);
   check.recoveryMinSignatures = wallet.recovery.minSignatures;
   return check;
+}
+
+std::string accountShape(const pp::ledger::Wallet &wallet) {
+  std::string encoded = "pp-wallet-account-shape/1";
+  putKeys(encoded, wallet.publicKeys);
+  putNumber(encoded, wallet.minSignatures);
+  putKeys(encoded, wallet.recovery.publicKeys);
+  putNumber(encoded, wallet.recovery.minSignatures);
+  putNumber(encoded, wallet.recovery.delaySeconds);
+  return pp::ledger::utl::hexEncode(pp::ledger::utl::sha256Raw(encoded));
 }
 
 } // namespace apps::net

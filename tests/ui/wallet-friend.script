@@ -1,7 +1,8 @@
 # Against a running chain, after wallet-open.script: the friend's wallet (their key alone) pins the network and adds
 # three accounts by number — the one opened for them (theirs, proven, keeping the wallet's rule: nothing asked), one
 # no account has yet, and the owner's (someone else's) — and Accounts says which is which. Then their account's key
-# names a recovery set (a guardian's key, 1 of 1, a day): the account was checked once, so nothing is asked.
+# names a recovery set (a guardian's key, 1 of 1, a day): its shape changed and the set holds no key of this wallet,
+# so the wallet asks about it (WL015); the friend keeps it, and the next read asks nothing.
 wait 5
 click #unlock-passphrase
 type friend passphrase
@@ -76,6 +77,17 @@ wait 5
 idle
 wait 5
 click #nav-accounts
+idle
+wait 5
+idle
+wait 5
+expect #account-check
+expect-text #check-danger-0 take it over
+click #check-keep
+idle
+wait 2
+expect-not #account-check
+click #accounts-refresh
 idle
 wait 5
 idle

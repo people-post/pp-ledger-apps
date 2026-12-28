@@ -60,7 +60,7 @@ std::string counted(size_t n, const std::string &one, const std::string &many) {
   return std::to_string(n) + " " + (n == 1 ? one : many);
 }
 
-/** How an account new to the wallet differs from the wallet's own rule (WL015), and what each difference means. */
+/** How an account differs from the wallet's own rule (WL015), and what each difference means. */
 std::vector<AccountsScreen::CheckLine> checkLines(const net::RuleCheck &c) {
   std::vector<AccountsScreen::CheckLine> lines;
   if (c.nobodyCanSign()) {
@@ -326,38 +326,32 @@ void AccountsScreen::read() {
           }
           rows_.push_back(std::move(row));
         }
-        // WL015: each account new to the wallet, once proven with a key of the wallet's, against its own rule.
+        // WL015: every account proven with a key of the wallet's, against its own rule; one that breaks it is asked
+        // about unless the person accepted it as it is.
         std::vector<std::string> held;
         for (const auto &k : vaultKeys) {
           held.push_back(k.publicKey);
         }
-        auto &book = desk_.book().accounts;
-        bool marked = false;
+        const auto &book = desk_.book().accounts;
         waiting_.clear();
         for (const auto &r : *results) {
-          auto it = std::find_if(book.begin(), book.end(),
-                                 [&](const wallet::FollowedAccount &a) { return a.id == r.id; });
-          if (it == book.end() || it->checked || !r.account || !r.account->exists) {
+          const auto it = std::find_if(book.begin(), book.end(),
+                                       [&](const wallet::FollowedAccount &a) { return a.id == r.id; });
+          if (it == book.end() || !r.account || !r.account->exists) {
             continue;
           }
           const auto check = net::checkAccountRule(r.account->wallet, held);
-          if (check.watched()) {
-            continue; // someone else's: its row says so; checked if a key of it is ever added here
+          if (check.watched() || check.keepsRule()) {
+            continue; // someone else's (its row says so), or as the wallet opens accounts
           }
-          if (check.keepsRule()) {
-            it->checked = true;
-            marked = true;
+          const std::string shape = net::accountShape(r.account->wallet);
+          if (shape == it->accepted) {
             continue;
           }
           const std::string named = it->label.empty() ? "" : " (" + it->label + ")";
-          waiting_.push_back({r.id, "Account " + formatAmount(r.id) + named, checkLines(check)});
+          waiting_.push_back({r.id, "Account " + formatAmount(r.id) + named, shape, checkLines(check)});
         }
-        std::string problem = error.empty() ? "" : error + ".";
-        if (marked) {
-          if (auto saved = desk_.save(); !saved) {
-            problem = saved.error().message;
-          }
-        }
+        const std::string problem = error.empty() ? "" : error + ".";
         showCheck();
         say(problem);
       });
@@ -378,7 +372,7 @@ void AccountsScreen::keepChecked(ui::DataModelHandle, ui::Event &, const ui::Var
   const auto before = accounts;
   for (auto &a : accounts) {
     if (a.id == id) {
-      a.checked = true;
+      a.accepted = waiting_.front().shape; // the shape the page showed
     }
   }
   if (auto saved = desk_.save(); !saved) {
@@ -388,7 +382,8 @@ void AccountsScreen::keepChecked(ui::DataModelHandle, ui::Event &, const ui::Var
   }
   waiting_.erase(waiting_.begin());
   showCheck();
-  say("", "Kept account " + formatAmount(id) + " as it is. This wallet won't ask about it again.");
+  say("", "Kept account " + formatAmount(id) +
+              " as it is. This wallet asks again only if its keys or recovery set change.");
 }
 
 void AccountsScreen::removeChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {

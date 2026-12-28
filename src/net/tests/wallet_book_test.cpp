@@ -43,32 +43,28 @@ TEST(WalletBookTest, TheVaultKeepsTheCardAndTheAccounts) {
   EXPECT_FALSE(empty.value().card);
   WalletBook book;
   book.card = card();
-  book.accounts = {{(1ULL << 30) + 7, "savings"}, {(1ULL << 30) + 9, "", true}};
+  book.accounts = {{(1ULL << 30) + 7, "savings"}, {(1ULL << 30) + 9, "", std::string(64, 'a')}};
   ASSERT_TRUE(book.save(vault));
   auto back = WalletBook::load(vault);
   ASSERT_TRUE(back) << back.error().message;
   EXPECT_EQ(back.value().card, book.card);
   EXPECT_EQ(back.value().accounts, book.accounts);
-  EXPECT_FALSE(back.value().accounts[0].checked);
-  EXPECT_TRUE(back.value().accounts[1].checked);
+  EXPECT_EQ(back.value().accounts[0].accepted, "");
+  EXPECT_EQ(back.value().accounts[1].accepted, std::string(64, 'a'));
 }
 
-TEST(WalletBookTest, AnAccountAddedWaitsForItsCheckAndOnesFromBeforeTheCheckReadAsChecked) {
-  // WL015: an account is checked against the wallet's rule once, when it is new to the wallet; the accounts in a
-  // book written before the check are not new.
-  const FollowedAccount added{(1ULL << 30) + 7, "new"};
-  EXPECT_FALSE(added.checked);
+TEST(WalletBookTest, AnAccountFromBeforeTheCheckHasAcceptedNothing) {
+  // WL015: only "I chose this" stores a shape; a book written before the check has none, so its accounts are asked
+  // about like any other.
   test::TempDir dir;
   Vault vault(dir / "vault", KdfLimits::minimum());
   ASSERT_TRUE(vault.create("a long enough passphrase"));
   ASSERT_TRUE(vault.unlock("a long enough passphrase"));
-  ASSERT_TRUE(vault.writeFile(
-      WalletBook::kFileName, R"({"accounts":[{"id":1073741831,"label":"before"},{"id":1073741833,"checked":false}]})"));
+  ASSERT_TRUE(vault.writeFile(WalletBook::kFileName, R"({"accounts":[{"id":1073741831,"label":"before"}]})"));
   auto back = WalletBook::load(vault);
   ASSERT_TRUE(back) << back.error().message;
-  ASSERT_EQ(back.value().accounts.size(), 2u);
-  EXPECT_TRUE(back.value().accounts[0].checked);
-  EXPECT_FALSE(back.value().accounts[1].checked);
+  ASSERT_EQ(back.value().accounts.size(), 1u);
+  EXPECT_EQ(back.value().accounts[0].accepted, "");
 }
 
 TEST(WalletBookTest, ANodeIsAddedOnlyForTheCardItWasCheckedAgainst) {

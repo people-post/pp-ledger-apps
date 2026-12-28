@@ -1,7 +1,7 @@
 #pragma once
 // The wallet's own rule for a person's account (projects/wallet-app WL015): one key, the owner's, one signature, no
-// recovery set. The wallet opens accounts by it (makeUserAccount), and checks each account new to it against it,
-// since the chain takes any keys, threshold and recovery set its opener names.
+// recovery set. The wallet opens accounts by it (makeUserAccount), and checks every account it proves against it,
+// since the chain takes any keys, threshold and recovery set an opener names.
 
 #include "ledger/chain/TxSignatures.h"
 #include "ledger/ledger/Account.h"
@@ -53,5 +53,12 @@ struct RuleCheck {
 
 /** `wallet` (an account's state) counted against `walletKeys`, the public keys a wallet holds. */
 RuleCheck checkAccountRule(const pp::ledger::Wallet &wallet, const std::vector<std::string> &walletKeys);
+
+/**
+ * What the person accepts with "I chose this": the account's keys in order and the signatures they need, and its
+ * recovery keys in order, the signatures those need and the recovery delay. A SHA-256 (hex) of one fixed encoding of
+ * them; balances, domain and an announced recovery are not part of it.
+ */
+std::string accountShape(const pp::ledger::Wallet &wallet);
 
 } // namespace apps::net

@@ -1,7 +1,7 @@
 # Against a running chain, after wallet-friend.script: a new wallet holding the friend's key adds their account,
-# which now has a recovery set this wallet holds no key of. New to this wallet and made otherwise than the wallet
-# makes accounts, it is asked about once (WL015): someone else can take it over. The person removes it from the
-# list; the account itself stays as it is.
+# which now has a recovery set this wallet holds no key of. Unlike the accounts the wallet makes, and accepted by
+# nobody here, it is asked about (WL015): someone else can take it over. The person removes it from the list; the
+# account itself stays as it is.
 wait 5
 click #unlock-passphrase
 type friend passphrase

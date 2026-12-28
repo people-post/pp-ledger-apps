@@ -14,10 +14,10 @@
 #   a payment request (pp-pay-v1:) to the registrar paid, its reference the transfer's meta; an account
 #   given a recovery set, its recovery announced from a second wallet holding the set (the account shown
 #   frozen), and withdrawn by the set; a user account opened and funded for a friend's key card, which the
-#   friend's wallet finds theirs (an unopened number absent, the owner's account someone else's); each account new
-#   to a wallet checked once against the wallet's own rule (WL015): the owner's two-key account asked about and
-#   kept, the friend's account passing, and later, with a recovery set no key of which a new wallet holds, asked
-#   about there and removed from its list;
+#   friend's wallet finds theirs (an unopened number absent, the owner's account someone else's); every account a
+#   wallet proves checked against the wallet's own rule (WL015): the owner's two-key account asked about and kept,
+#   and asked again once its recovery set is named; the friend's account passing, asked about once the friend names
+#   a set and kept, and in a new wallet with the friend's key asked about and removed from its list;
 #   pp-ledger-genesis: a recovery announcing a new admin set (the authority's pending recovery) — last,
 #   as it freezes the admin set until it applies.
 # Every app pins the network from one card (block 0's hash) and builds only from what it checks back to it.
@@ -231,7 +231,7 @@ frozenBalance=$(balance "$account")
 run_app wallet "$out/wallet-home" wallet-recovery-frozen.script
 test "$(balance "$account")" -le "$frozenBalance" ||
   { echo "FAIL: account $account's balance rose while frozen"; exit 1; }
-echo "✓ Wallet: the owner's wallet shows account $account frozen, proven; Send makes nothing"
+echo "✓ Wallet: the owner's wallet asks about account $account again (its new recovery set) and keeps it; shows it frozen, proven; Send makes nothing"
 run_app wallet "$out/guardian-home" wallet-recover-withdraw.script
 account_json >"$out/recovery-withdrawn.json"
 ! grep -q '"pending"' "$out/recovery-withdrawn.json" && grep -q '"recovery":{' "$out/recovery-withdrawn.json" ||
@@ -264,11 +264,11 @@ echo "✓ Wallet: the friend's wallet proves account $friend theirs, an unopened
 "$client" -b --host "$node" account "$friend" 2>/dev/null | tr -d ' \n' >"$out/friend-recovery.json"
 grep -q '"recovery":{[^}]*"minSignatures":1' "$out/friend-recovery.json" ||
   { echo "FAIL: account $friend has no recovery set of 1 ($out/friend-recovery.json)"; exit 1; }
-echo "✓ Wallet: account $friend's key named a recovery set (a guardian's key); checked once already, nothing asked"
+echo "✓ Wallet: account $friend's key named a recovery set (a guardian's key); asked about once and kept"
 rm -rf "$out/friend-new-home"
 "$build/src/apps/devfixture/pp-ledger-devfixture" import "$out/friend-new-home" "friend passphrase" owner "$out/friend.key"
 run_app wallet "$out/friend-new-home" wallet-friend-new.script
-echo "✓ Wallet: a new wallet with the friend's key asked once about account $friend (someone else can take it over) and removed it from its list"
+echo "✓ Wallet: a new wallet with the friend's key asked about account $friend (someone else can take it over) and removed it from its list"
 
 # 7. Genesis: the recovery set announces a new admin set.
 rm -rf "$out/genesis-home" "$out/next-admin"*

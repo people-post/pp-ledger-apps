@@ -1,5 +1,6 @@
-# Against a running chain, after wallet-recover.script: the owner's wallet shows the account frozen —
-# on Accounts and Recovery, proven — and Send makes nothing for it.
+# Against a running chain, after wallet-recover.script: the account's recovery set, named from this wallet, holds no
+# key of it, so the wallet asks about the account again (WL015) and the owner keeps it; the account shows frozen — on
+# Accounts and Recovery, proven — and Send makes nothing for it.
 wait 5
 click #unlock-passphrase
 type wallet passphrase
@@ -11,6 +12,12 @@ idle
 wait 5
 idle
 wait 5
+expect #account-check
+expect-text #check-danger-0 take it over
+click #check-keep
+idle
+wait 2
+expect-not #account-check
 expect #account-alert-0
 shot @OUT@/wallet-11-frozen.png
 click #account-row-0

@@ -5,11 +5,11 @@
 </head>
 <body template="frame">
   <div class="page" data-model="accounts">
-    <!-- WL015: an account new to the wallet, made otherwise than the wallet makes accounts; asked once. -->
+    <!-- WL015: an account unlike the ones the wallet makes, in a shape the person has not accepted. -->
     <div class="card" id="account-check" data-if="checking">
-      <h2>Check a new account</h2>
-      <p class="sub"><strong>{{check_name}}</strong> was not made the way this wallet makes accounts: one key, yours,
-        and no recovery set. This wallet asks once about each account.</p>
+      <h2>Check this account</h2>
+      <p class="sub"><strong>{{check_name}}</strong> is not like the accounts this wallet makes: one key, yours, and no
+        recovery set. If you keep it, the wallet asks again only if its keys or recovery set change.</p>
       <div data-for="l : check_lines">
         <div class="warning" data-if="l.danger" data-attr-id="'check-danger-' + it_index"><h3>{{l.title}}</h3>
           {{l.text}}</div>

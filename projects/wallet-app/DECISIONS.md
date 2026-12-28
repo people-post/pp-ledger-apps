@@ -157,33 +157,35 @@ newer wallet's) reads as sent, so it still warns.
 otherwise be paid twice, and a transfer can't be taken back. Each paste makes a new
 transfer (its own idempotent id), so the chain alone does not stop it.
 
-## WL015 — An account new to the wallet is checked once against the wallet's own rule
+## WL015 — Every account the wallet proves is checked against its own rule; the person accepts a shape once
 
 **Date:** 2026-12-28
 **Decision:** The wallet has one rule for a person's account: one key, theirs; one signature; no recovery set (the
 owner names one later, from their own wallet). It opens accounts by that rule (`net::ruledAccount`, used by
-`makeUserAccount`, WL013) and checks accounts against it (`net::checkAccountRule`). Each account on the wallet's list is
-checked once, when the wallet first proves that it exists with a key of the wallet's in it:
-- it keeps the rule: nothing is shown, and it is marked checked in the book;
-- it breaks the rule: Accounts shows a page in place of the list, naming the account and each difference, with what
-  that means:
+`makeUserAccount`, WL013) and checks accounts against it (`net::checkAccountRule`) at every proven read of an account
+with a key of the wallet's in it:
+- it keeps the rule: nothing is shown and nothing is stored;
+- it breaks the rule, in a shape the person has not accepted: Accounts shows a page in place of the list, naming the
+  account and each difference, with what that means:
   - **Someone else can spend from it**: keys the wallet does not hold are enough to sign;
   - **Someone else can take it over**: recovery keys the wallet does not hold are enough to announce new keys;
+  - **Nobody can spend from it**: more signatures needed than it has keys, or more keys than a record is checked
+    against (the chain refuses neither at opening);
   - **You can't spend from it alone**: the wallet's keys are fewer than the signatures needed;
   - **It has more than one key**, or **it has a recovery set**, that the wallet's own keys still govern.
 
-  The person keeps it as it is ("I chose this") or removes it from the wallet's list (the chain is unchanged). Either
-  way it is marked checked, and the wallet does not ask about it again.
+  The person keeps it as it is ("I chose this", which stores its shape in the book) or removes it from the wallet's
+  list (the chain is unchanged).
 
-An account the wallet holds no key of (someone else's, watched) is not checked; its row says so, as before. Newness is
-counted by the wallet, not by the chain: an account proof carries no creation time (the block an account was last
-written in also moves on a renewal or a change of its own keys), and a person meets the account when their wallet
-first proves it, however long ago it was opened, or after they added its number before it was opened. Accounts in a
-book written before this check read as checked.
+The shape (`net::accountShape`) is a SHA-256 of the account's keys in order and the signatures they need, and its
+recovery keys in order, the signatures those need and the recovery delay. The page comes back whenever the shape
+differs from the one accepted, whoever changed it, this wallet included. Balances, the domain and an announced
+recovery are not part of it (an announced recovery has its own alert, WL010). An account the wallet holds no key of
+(someone else's, watched) is not checked; its row says so, as before.
 **Rationale:** When someone opens an account for another person, only the opener signs, and the chain takes the keys,
 threshold and recovery set the opener names (pp-ledger issue #282): another key beside the owner's, or the opener's key
 as the recovery set, which can later take the account over. A chain rule would bind only the openings, and any app
-can still make an account that is legal but not what its owner expects. So the check stays in the wallet, the place
-where the owner first looks at the account. Asking once, when the account is new to the wallet, tells the person
-before they put money in, without asking again about an account they chose. Once it passed, its keys change only by
-its owner or a recovery set they named, and an announced recovery has its own alert (WL010).
+can still make an account that is legal but not what its owner expects. So the check stays in the wallet, where the
+owner looks at the account. It is a rule over the account the wallet proves, so it runs at every read, on what is
+there at that read. What the person accepted is remembered by its shape, so they answer once for the account they
+chose, and again only when it changes.

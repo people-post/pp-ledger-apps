@@ -1,6 +1,6 @@
 # Against a running chain: the wallet pins the network from a card, checks its node back to block 0,
 # proves three accounts — two that exist (the first added by its domain), one that does not; the first, new to the
-# wallet with two keys of its own, is asked about once (WL015) and kept — copies the
+# wallet with two keys of its own, is asked about (WL015) and kept, then not asked again — copies the
 # network id and the first account's number (plain digits) — then sends
 # from the first (its two keys in this vault) to the registrar by its domain, pays a pasted payment request
 # to the registrar from it — the same request pasted again is said paid before and offered only as "Pay it
