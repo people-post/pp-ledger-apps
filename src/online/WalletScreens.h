@@ -66,6 +66,14 @@ public:
     bool notMine{false};
   };
 
+  /** What an account has that the wallet's own rule would not give it (WL015), and what that means. */
+  struct CheckLine {
+    std::string title;
+    std::string text;
+    /** Someone else can spend from it or take it over. */
+    bool danger{false};
+  };
+
 protected:
   std::string modelName() const override { return "accounts"; }
   std::string viewName() const override { return "accounts.rml"; }
@@ -85,12 +93,29 @@ private:
   void choose(const ui::VariantList &args, const std::string &screen);
   void read();
   void say(const std::string &error, const std::string &notice = "");
+  /** The account asked about first: accepted as it is (I chose this), or removed from the wallet's list. */
+  void keepChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void removeChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** The first account waiting for the person's answer, on the page that stands in for the list. */
+  void showCheck();
 
   Online &online_;
   ui_host::Session &session_;
   WalletDesk &desk_;
   std::string tip_;
   std::vector<Row> rows_;
+  /** Accounts that break the wallet's rule in a shape the person has not accepted, each until they answer. */
+  struct Waiting {
+    uint64_t id{0};
+    std::string name;
+    /** net::accountShape of what the page shows: what "I chose this" accepts. */
+    std::string shape;
+    std::vector<CheckLine> lines;
+  };
+  std::vector<Waiting> waiting_;
+  bool checking_{false};
+  std::string checkName_;
+  std::vector<CheckLine> checkLines_;
   std::string newAccount_;
   std::string newLabel_;
   std::string error_;

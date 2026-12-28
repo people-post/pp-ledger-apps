@@ -34,6 +34,12 @@ std::string hashForPeople(const std::string &hash);
 struct FollowedAccount {
   uint64_t id{0};
   std::string label;
+  /**
+   * The account's shape (net::accountShape) the person accepted with "I chose this", though it differs from the
+   * wallet's own rule (WL015); "" for none. An account that breaks the rule is asked about again whenever its shape
+   * differs from this.
+   */
+  std::string accepted;
 
   bool operator==(const FollowedAccount &) const = default;
 };

@@ -1,5 +1,5 @@
 # Against a running chain, after the recovery steps: the owner's wallet opens a user account for a friend's key card
-# — a free number picked, then the agreed one typed — funded with 9 from its account; the card says before signing
+# — a free number picked, then the agreed one typed — funded with 90 from its account; the card says before signing
 # that the account is the friend's key's alone and what leaves for good; once in a block, the number is shown and
 # copied as plain digits.
 wait 5
@@ -27,7 +27,7 @@ click #open-number
 clear
 type @FRIEND@
 click #open-amount
-type 9
+type 90
 click #open-prepare
 idle
 wait 5

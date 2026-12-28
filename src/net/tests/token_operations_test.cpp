@@ -1,5 +1,6 @@
 // A token issuer's operations, built against a chain state and checked by pp-ledger's rules.
 #include "net/TokenOperations.h"
+#include "net/AccountRule.h"
 
 #include "core/payment/codec/PayReference.h"
 
@@ -343,6 +344,7 @@ TEST(TokenOperationsTest, AnyAccountOpensAUserAccountForAnotherKeyAndFundsIt) {
   EXPECT_EQ(state.wallet.publicKeys, std::vector<std::string>{theirs}); // their key alone
   EXPECT_EQ(state.wallet.minSignatures, 1);
   EXPECT_EQ(state.wallet.mBalances[pp::ledger::AccountIds::ID_GENESIS], 900);
+  EXPECT_TRUE(checkAccountRule(state.wallet, {theirs}).keepsRule()); // the wallet's own rule (WL015)
   EXPECT_EQ(opened.value().signers.account, kIssuer); // the payer's keys sign
 
   EXPECT_FALSE(makeUserAccount(info, signers, payer, kHolder, theirs, 900, least.value() - 1, making())); // fee

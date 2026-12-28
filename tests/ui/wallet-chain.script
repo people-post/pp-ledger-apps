@@ -1,5 +1,6 @@
 # Against a running chain: the wallet pins the network from a card, checks its node back to block 0,
-# proves three accounts — two that exist (the first added by its domain), one that does not — copies the
+# proves three accounts — two that exist (the first added by its domain), one that does not; the first, new to the
+# wallet with two keys of its own, is asked about (WL015) and kept, then not asked again — copies the
 # network id and the first account's number (plain digits) — then sends
 # from the first (its two keys in this vault) to the registrar by its domain, pays a pasted payment request
 # to the registrar from it — the same request pasted again is said paid before and offered only as "Pay it
@@ -32,6 +33,16 @@ type issuer
 click #accounts-add
 idle
 wait 5
+idle
+wait 5
+expect #account-check
+expect #check-note-0
+expect-not #check-danger-0
+shot @OUT@/wallet-2a-check.png
+click #check-keep
+idle
+wait 2
+expect-not #account-check
 click #account-number
 type 2
 click #account-label

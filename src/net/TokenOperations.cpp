@@ -1,5 +1,7 @@
 #include "net/TokenOperations.h"
 
+#include "net/AccountRule.h"
+
 #include "ledger/chain/AccountPolicy.h"
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/common/Utilities.h"
@@ -288,7 +290,7 @@ pp::Roe<op::Operation> makeUserAccount(const ChainInfo &chain, const op::SignerS
   if (auto ok = checkNative(state, amount + fee, "the amount and the fee"); !ok) {
     return ok.error();
   }
-  return withFee(chain, op::newAccount(commonFor(chain, from, making), id, ownerAccount({key}, 1, amount), amount, fee),
+  return withFee(chain, op::newAccount(commonFor(chain, from, making), id, ruledAccount(key, amount), amount, fee),
                  fee);
 }
 

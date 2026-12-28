@@ -1,6 +1,8 @@
 # apps_net: a role app's link to the chain — reading it, submitting operations, following them in.
 # The Signer never links it (AD005).
 add_library(apps_net STATIC
+    AccountRule.cpp
+    AccountRule.h
     AdminOperations.cpp
     AdminOperations.h
     ChainLink.cpp
