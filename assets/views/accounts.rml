@@ -31,7 +31,7 @@
       <div class="card summary">
         <div class="hero">
           <div class="grow">
-            <p class="eyebrow">YOUR MONEY</p>
+            <p class="eyebrow caps">YOUR MONEY</p>
             <p class="figure money" id="home-total" data-if="total.amount != ''">{{total.amount}} <span class="unit">{{total.unit}}</span></p>
             <p class="sub" id="home-total-line" data-if="total_line != ''">{{total_line}}</p>
           </div>

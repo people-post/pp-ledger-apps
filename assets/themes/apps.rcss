@@ -300,6 +300,8 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .facts-line { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10dp; margin-top: 14dp; }
 .back { margin-bottom: 14dp; }
 .centred { text-align: center; }
+/* A page's eyebrow over a person's or an account's name: in capitals, so the name below it reads as the heading. */
+.eyebrow.caps { text-transform: uppercase; }
 .centred .actions { justify-content: center; }
 /* A proof badge (views::ProofBadge): proven is green only at a fresh tip; a false answer is red; no answer and
    absent say nothing against the account. */
