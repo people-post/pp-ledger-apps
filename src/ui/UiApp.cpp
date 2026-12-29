@@ -7,6 +7,8 @@
 #include <ui/dom/Context.h>
 #include <ui/dom/Element.h>
 #include <ui/dom/ElementDocument.h>
+#include <ui/dom/Event.h>
+#include <ui/dom/EventListener.h>
 
 #include <SDL3/SDL.h>
 
@@ -144,11 +146,35 @@ std::string UiApp::assetPath(const std::string &relative) const {
   return (fs::path(PP_APPS_ASSETS_DIR) / relative).string();
 }
 
+/**
+ * A button is a plain element here, not a form control: its `disabled` attribute neither stops a click nor sets
+ * `:disabled`. One listener on every view, ahead of the button's own (capture phase), stops a click on a button that
+ * has it, so `data-attrif-disabled` means off; the theme styles `button[disabled]`.
+ */
+class UiApp::DisabledGuard : public ui::EventListener {
+public:
+  void ProcessEvent(ui::Event &event) override {
+    for (ui::Element *at = event.GetTargetElement(); at; at = at->GetParentNode()) {
+      if (at->GetTagName() == "button") {
+        if (at->HasAttribute("disabled")) {
+          event.StopImmediatePropagation();
+        }
+        return;
+      }
+    }
+  }
+};
+
 ui::ElementDocument *UiApp::loadView(const std::string &view) {
   ui::ElementDocument *document = context_->LoadDocument(assetPath("views/" + view));
   if (!document) {
     SDL_Log("Cannot load the view %s", view.c_str());
+    return nullptr;
   }
+  if (!disabledGuard_) {
+    disabledGuard_ = std::make_unique<DisabledGuard>();
+  }
+  document->AddEventListener("click", disabledGuard_.get(), true);
   return document;
 }
 

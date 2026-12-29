@@ -108,6 +108,7 @@ public:
   bool running() const { return running_; }
 
 private:
+  class DisabledGuard;
   void drainPosted();
   std::optional<std::vector<std::string>> takeAnswer();
   /** Advance the development script; false once it quits. */
@@ -130,6 +131,7 @@ private:
   int idleSeconds_{0};
   std::function<void()> onIdle_;
   bool idleFired_{false};
+  std::unique_ptr<DisabledGuard> disabledGuard_;
 };
 
 } // namespace apps::ui_host
