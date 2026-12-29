@@ -49,6 +49,7 @@ Money moneyOf(const pp::ledger::operation::Operation &operation) {
     auto tx = pp::ledger::utl::binaryUnpack<Ledger::TxDefault>(operation.record.data);
     if (tx) {
       m.known = true;
+      m.from = tx.value().fromWalletId;
       m.to = tx.value().toWalletId;
       m.token = tx.value().tokenId;
       m.amount = tx.value().amount;
@@ -60,6 +61,7 @@ Money moneyOf(const pp::ledger::operation::Operation &operation) {
     auto tx = pp::ledger::utl::binaryUnpack<Ledger::TxNewUser>(operation.record.data);
     if (tx) {
       m.known = true;
+      m.from = tx.value().fromWalletId;
       m.to = tx.value().toWalletId;
       m.newAccount = true;
       m.amount = tx.value().amount;
@@ -71,6 +73,7 @@ Money moneyOf(const pp::ledger::operation::Operation &operation) {
     auto tx = pp::ledger::utl::binaryUnpack<Ledger::TxUserUpdate>(operation.record.data);
     if (tx) {
       m.known = true;
+      m.from = tx.value().walletId;
       m.fee = tx.value().fee;
     }
     break;
@@ -80,6 +83,7 @@ Money moneyOf(const pp::ledger::operation::Operation &operation) {
     if (first) {
       m.known = true;
       m.everything = true;
+      m.from = first.value().fromWalletId;
       m.to = first.value().toWalletId;
       m.fee = first.value().fee;
       for (const auto &extra : operation.moreRecords) {

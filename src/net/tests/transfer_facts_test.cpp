@@ -1,6 +1,9 @@
 // The confirmation page's rows and the Send form's token options.
 #include "net/TransferFacts.h"
 
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/ledger/Ledger.h"
+
 #include <gtest/gtest.h>
 
 using namespace apps::net;
@@ -120,4 +123,54 @@ TEST(TransferFactsTest, MovingEverythingLeavesNothing) {
   EXPECT_EQ(rowOf(f, "Amount"), "everything the account holds");
   EXPECT_EQ(rowOf(f, "Paying account balance after"), "nothing left");
   EXPECT_EQ(rowOf(f, "Receiving account balance after"), "unknown");
+}
+
+namespace {
+
+namespace op = pp::ledger::operation;
+using pp::ledger::Ledger;
+
+op::Operation operationOf(uint16_t type, const std::string &data) {
+  op::Operation o;
+  o.record.type = type;
+  o.record.data = data;
+  o.kind = op::kindOf(o);
+  return o;
+}
+
+} // namespace
+
+TEST(TransferFactsTest, MoneyNamesThePayerTheRecordNames) {
+  Ledger::TxDefault transfer;
+  transfer.fromWalletId = 11;
+  transfer.toWalletId = 22;
+  transfer.amount = 5;
+  const auto sent = moneyOf(operationOf(Ledger::T_DEFAULT, pp::ledger::utl::binaryPack(transfer)));
+  EXPECT_EQ(sent.from, std::optional<uint64_t>(11));
+  EXPECT_EQ(sent.to, std::optional<uint64_t>(22));
+
+  Ledger::TxNewUser created;
+  created.fromWalletId = 33;
+  created.toWalletId = 44;
+  const auto opened = moneyOf(operationOf(Ledger::T_NEW_USER, pp::ledger::utl::binaryPack(created)));
+  EXPECT_EQ(opened.from, std::optional<uint64_t>(33));
+  EXPECT_TRUE(opened.newAccount);
+
+  Ledger::TxUserUpdate update;
+  update.walletId = 55;
+  const auto replaced = moneyOf(operationOf(Ledger::T_USER_UPDATE, pp::ledger::utl::binaryPack(update)));
+  EXPECT_EQ(replaced.from, std::optional<uint64_t>(55));
+  EXPECT_FALSE(replaced.to.has_value());
+
+  Ledger::TxDefault second = transfer;
+  second.toWalletId = 23;
+  op::Operation batch = operationOf(Ledger::T_DEFAULT, pp::ledger::utl::binaryPack(transfer));
+  Ledger::Record extra;
+  extra.type = Ledger::T_DEFAULT;
+  extra.data = pp::ledger::utl::binaryPack(second);
+  batch.moreRecords.push_back(extra);
+  batch.kind = op::kindOf(batch);
+  const auto all = moneyOf(batch);
+  EXPECT_TRUE(all.everything);
+  EXPECT_EQ(all.from, std::optional<uint64_t>(11));
 }

@@ -632,6 +632,7 @@ void WalletAction::pickFrom(ui::DataModelHandle, ui::Event &event, const ui::Var
 }
 
 void WalletAction::clearPending() {
+  ++generation_; // a preparation still running belongs to the page that was cleared
   pending_.reset();
   hasPending_ = false;
   canSend_ = false;
@@ -659,7 +660,7 @@ void WalletAction::present(pp::ledger::operation::Operation operation, std::opti
       facts->money = net::moneyOf(operation);
     }
     if (facts && facts->money.known) {
-      facts->payer = from_;
+      facts->payer = facts->money.from ? accountText(*facts->money.from, "") : "";
       facts->payee = facts->money.to ? accountText(*facts->money.to, facts->payeeDomain) : "";
       facts->needed = needed;
       facts->keys = static_cast<uint32_t>(operation.signers.publicKeys.size());
@@ -671,11 +672,11 @@ void WalletAction::present(pp::ledger::operation::Operation operation, std::opti
         lines_.push_back({label, value});
       }
     }
-    // A batch's own lines list every transfer; the rest are what the confirmation rows already state.
+    // The record's own From, Account and Funded by lines stay, so a payer or receiver that differs would show; a
+    // batch's lines list every transfer.
     const bool restated = facts && facts->money.known && !facts->money.everything;
     for (const auto &[label, value] : summary.value().lines) {
-      const bool same = label == "From" || label == "To" || label == "Amount" || label == "Fee" ||
-                        label == "Account" || label == "Funded by";
+      const bool same = label == "To" || label == "Amount" || label == "Fee";
       if (!(restated && same)) {
         lines_.push_back({label, value});
       }
@@ -827,6 +828,7 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto balance = std::make_shared<std::string>();
   auto facts = std::make_shared<net::TransferFacts>();
+  const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
   const uint64_t value = amount.value();
   online_.withChain(
@@ -893,8 +895,11 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         *made = std::move(op.value());
         return "";
       },
-      [this, made, balance, facts](const std::string &error) {
+      [this, made, balance, facts, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return; // the screen was shown again or another account chosen meanwhile
+        }
         balance_ = *balance;
         if (!error.empty()) {
           say(error + ".");
@@ -932,6 +937,7 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
   auto balance = std::make_shared<std::string>();
   auto facts = std::make_shared<net::TransferFacts>();
   auto fee = std::make_shared<uint64_t>(0);
+  const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
   online_.withChain(
       [verifier, made, balance, facts, fee, fromId, request](net::ChainLink &link) -> std::string {
@@ -982,8 +988,11 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         *made = std::move(op.value());
         return "";
       },
-      [this, made, balance, facts, fee, request, fromId, network](const std::string &error) {
+      [this, made, balance, facts, fee, request, fromId, network, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return;
+        }
         balance_ = *balance;
         if (!error.empty()) {
           say(error + ".");
@@ -1151,6 +1160,7 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
   say("", "Proving the account, and making the key replacement…");
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto facts = std::make_shared<net::TransferFacts>();
+  const Ticket ticket = this->ticket();
   const uint64_t id = *from;
   const std::string newKey = key.value().publicKey;
   online_.withChain(
@@ -1178,8 +1188,11 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
         *made = std::move(op.value());
         return "";
       },
-      [this, made, facts, newKey](const std::string &error) {
+      [this, made, facts, newKey, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return;
+        }
         if (!error.empty()) {
           say(error + ". The new key stays in the vault, unused.");
           return;
@@ -1205,6 +1218,7 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
   say("", "Proving both accounts, and making the transfers…");
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto facts = std::make_shared<net::TransferFacts>();
+  const Ticket ticket = this->ticket();
   const uint64_t id = *from;
   online_.withChain(
       [verifier, made, facts, id, toTyped](net::ChainLink &link) -> std::string {
@@ -1246,8 +1260,11 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
         *made = std::move(op.value());
         return "";
       },
-      [this, made, facts](const std::string &error) {
+      [this, made, facts, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return;
+        }
         if (!error.empty()) {
           say(error + ".");
           return;
@@ -1401,6 +1418,7 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto fee = std::make_shared<uint64_t>(0);
   auto facts = std::make_shared<net::TransferFacts>();
+  const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
   const uint64_t idValue = id.value();
   const uint64_t value = amount.value();
@@ -1443,8 +1461,11 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
         *made = std::move(op.value());
         return "";
       },
-      [this, made, fee, facts, idValue, value](const std::string &error) {
+      [this, made, fee, facts, idValue, value, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return;
+        }
         if (!error.empty()) {
           say(error + ".");
           return;

@@ -31,6 +31,8 @@ std::string tokenName(uint64_t token, const std::string &symbol);
 
 /** What an operation moves, as its record says. */
 struct Money {
+  /** The account that pays, as the record names it. */
+  std::optional<uint64_t> from;
   /** The account that receives: none for an operation that sends nowhere (a key replacement). */
   std::optional<uint64_t> to;
   /** The receiving account is created by this operation. */

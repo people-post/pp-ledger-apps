@@ -194,6 +194,14 @@ protected:
   /** An account as the wallet shows it: its label and number when it is in the wallet's list, else number and domain. */
   std::string accountText(uint64_t id, const std::string &domain);
   void clearPending();
+  /** What a preparation captures when it starts: this screen's showing and the account chosen. */
+  struct Ticket {
+    uint64_t generation{0};
+    std::optional<uint64_t> account;
+  };
+  Ticket ticket() const { return {generation_, desk_.selected}; }
+  /** The screen was not shown again and the account not changed since `t`: its result may replace the page. */
+  bool current(const Ticket &t) const { return t.generation == generation_ && t.account == desk_.selected; }
   void say(const std::string &error, const std::string &notice = "");
   /** After it is in a block: read the account again, proven. */
   virtual void afterSent() {}
@@ -215,6 +223,7 @@ protected:
   ui_host::Session &session_;
   WalletDesk &desk_;
   std::string from_;
+  uint64_t generation_{0};
   std::vector<Line> lines_;
   std::string signers_;
   bool canSend_{false};
