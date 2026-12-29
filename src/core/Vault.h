@@ -51,6 +51,11 @@ public:
   static std::string defaultDir();
   /** Shortest passphrase a vault takes. */
   static constexpr size_t kMinPassphraseLength = 10;
+  /**
+   * Why `passphrase` is not acceptable as a new passphrase (empty when it is): printable ASCII only,
+   * at least kMinPassphraseLength. Applies to setting one, never to unlocking or opening a backup.
+   */
+  static std::string passphraseProblem(std::string_view passphrase);
 
   const std::string &dir() const { return dir_; }
   bool exists() const;

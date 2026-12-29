@@ -8,6 +8,32 @@
 
 using namespace apps;
 
+TEST(KeyBackupsTest, ANewBackupPassphraseIsAsciiButAnOldOneStillOpens) {
+  const std::string chinese = "\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xb8\x96\xe7\x95\x8c\xe5\xaf\x86\xe7\xa0\x81\xe5\xa4\xa7\xe5\xae\xb6";
+  test::TempDir dir;
+  Vault from(dir / "from", KdfLimits::minimum());
+  Vault to(dir / "to", KdfLimits::minimum());
+  ASSERT_TRUE(from.create("first vault passphrase"));
+  ASSERT_TRUE(to.create("second vault passphrase"));
+  auto key = from.generateKey("savings", Role::Owner).value();
+  const auto limits = pp::ledger::operation::KeyBackupLimits::minimum();
+  EXPECT_FALSE(exportKeyBackup(from, key.id, chinese, limits));
+
+  // A file made elsewhere under a non-ASCII passphrase.
+  auto made = from.withPrivateKey(key.id, [&](const std::string &privateKey) -> pp::Roe<void> {
+    auto json = pp::ledger::operation::keyBackupToJson({key.label, key.publicKey, privateKey}, chinese, limits);
+    if (!json) {
+      return json.error();
+    }
+    auto imported = importKeyBackup(to, json.value(), chinese, Role::Owner);
+    if (!imported) {
+      return imported.error();
+    }
+    return {};
+  });
+  EXPECT_TRUE(made) << made.error().message;
+}
+
 TEST(KeyBackupsTest, AKeyMovesBetweenVaultsThroughABackup) {
   test::TempDir dir;
   Vault from(dir / "from", KdfLimits::minimum());

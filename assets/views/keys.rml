@@ -65,12 +65,15 @@
       <p class="muted">A lost key cannot be made again. Write the vault to a USB stick under a passphrase of its own,
         and keep the stick and the passphrase apart. The same passphrase seals a single key's backup (Save key
         backup…), the file other wallets read; and opens one (Import a key backup…).</p>
+      <p class="muted">A new backup passphrase needs <b>at least 10 characters</b>, printable ASCII only (letters,
+        digits, symbols, spaces). Opening an existing backup accepts any passphrase.</p>
       <label>Backup passphrase</label>
       <input id="backup-passphrase" class="field" type="password" data-value="backup_passphrase" data-attrif-disabled="busy"/>
       <div class="row">
         <button class="primary" data-event-click="keys_backup()" data-attrif-disabled="busy">Write a backup…</button>
         <button data-event-click="keys_restore()" data-attrif-disabled="busy">Restore from a backup…</button>
       </div>
+      <p class="error" data-if="backup_problem != ''">{{backup_problem}}</p>
     </div>
   </div>
 </body>

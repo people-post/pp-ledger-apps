@@ -253,12 +253,25 @@ pp::Roe<void> Vault::writeWrapped(std::string_view passphrase, const std::string
   return writeFileAtomic((std::filesystem::path(dir_) / kVaultFile).string(), sealed.value());
 }
 
+std::string Vault::passphraseProblem(std::string_view passphrase) {
+  for (const char c : passphrase) {
+    const auto byte = static_cast<unsigned char>(c);
+    if (byte < 0x20 || byte > 0x7E) {
+      return "The passphrase may use only letters, digits, symbols and spaces (printable ASCII)";
+    }
+  }
+  if (passphrase.size() < kMinPassphraseLength) {
+    return "The passphrase needs at least " + std::to_string(kMinPassphraseLength) + " characters";
+  }
+  return {};
+}
+
 pp::Roe<void> Vault::create(std::string_view passphrase) {
   if (exists()) {
     return pp::Error("A vault exists already in " + dir_);
   }
-  if (passphrase.size() < kMinPassphraseLength) {
-    return pp::Error("The passphrase needs at least " + std::to_string(kMinPassphraseLength) + " characters");
+  if (auto problem = passphraseProblem(passphrase); !problem.empty()) {
+    return pp::Error(problem);
   }
   std::string dataKey = randomBytes(kDataKeyBytes);
   if (auto written = writeWrapped(passphrase, dataKey); !written) {
@@ -285,8 +298,8 @@ pp::Roe<void> Vault::unlock(std::string_view passphrase) {
 }
 
 pp::Roe<void> Vault::changePassphrase(std::string_view current, std::string_view next) {
-  if (next.size() < kMinPassphraseLength) {
-    return pp::Error("The passphrase needs at least " + std::to_string(kMinPassphraseLength) + " characters");
+  if (auto problem = passphraseProblem(next); !problem.empty()) {
+    return pp::Error(problem);
   }
   if (auto unlocked = unlock(current); !unlocked) {
     return unlocked;
@@ -483,8 +496,8 @@ pp::Roe<void> Vault::writeFile(const std::string &name, const std::string &plain
 }
 
 pp::Roe<void> Vault::exportBackup(const std::string &path, std::string_view backupPassphrase) const {
-  if (backupPassphrase.size() < kMinPassphraseLength) {
-    return pp::Error("The backup passphrase needs at least " + std::to_string(kMinPassphraseLength) + " characters");
+  if (auto problem = passphraseProblem(backupPassphrase); !problem.empty()) {
+    return pp::Error("Backup: " + problem);
   }
   auto infos = keys();
   if (!infos) {

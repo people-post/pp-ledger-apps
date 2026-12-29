@@ -74,6 +74,7 @@ private:
   std::string newLabel_;
   std::string newRole_;
   std::string backupPassphrase_;
+  std::string backupProblem_;
   std::string error_;
   std::string notice_;
   bool busy_{false};

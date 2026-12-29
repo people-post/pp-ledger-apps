@@ -71,6 +71,7 @@ void KeysScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("new_label", &newLabel_);
   model.Bind("new_role", &newRole_);
   model.Bind("backup_passphrase", &backupPassphrase_);
+  model.Bind("backup_problem", &backupProblem_);
   model.Bind("error", &error_);
   model.Bind("notice", &notice_);
   model.Bind("busy", &busy_);
@@ -118,6 +119,7 @@ void KeysScreen::reload() {
 void KeysScreen::say(const std::string &error, const std::string &notice) {
   error_ = error;
   notice_ = notice;
+  backupProblem_.clear();
   refresh();
 }
 
@@ -292,9 +294,10 @@ void KeysScreen::removeCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
 }
 
 void KeysScreen::backup(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  if (backupPassphrase_.size() < Vault::kMinPassphraseLength) {
-    say("Choose a backup passphrase of at least " + std::to_string(Vault::kMinPassphraseLength) +
-        " characters, and keep it apart from the backup.");
+  if (auto problem = Vault::passphraseProblem(backupPassphrase_); !problem.empty()) {
+    say("");
+    backupProblem_ = problem + ".";
+    refresh();
     return;
   }
   app_->chooseFileToSave(kBackups, "pp-ledger-apps.ppbackup", [this](std::optional<std::string> path) {
@@ -326,9 +329,10 @@ void KeysScreen::exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::Var
   if (index < 0 || index >= static_cast<int>(keys_.size())) {
     return;
   }
-  if (backupPassphrase_.size() < pp::ledger::operation::kKeyBackupMinPassphrase) {
-    say("Type a passphrase for the key backup (at least " + std::to_string(pp::ledger::operation::kKeyBackupMinPassphrase) +
-        " characters) under Backup first, and keep it apart from the file.");
+  if (auto problem = Vault::passphraseProblem(backupPassphrase_); !problem.empty()) {
+    say("");
+    backupProblem_ = problem + ". Set the key backup's passphrase under Backup first.";
+    refresh();
     return;
   }
   const KeyRow row = keys_[static_cast<size_t>(index)];

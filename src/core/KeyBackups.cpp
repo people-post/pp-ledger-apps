@@ -6,6 +6,9 @@ namespace apps {
 
 pp::Roe<std::string> exportKeyBackup(const Vault &vault, const std::string &id, std::string_view passphrase,
                                      const pp::ledger::operation::KeyBackupLimits &limits) {
+  if (auto problem = Vault::passphraseProblem(passphrase); !problem.empty()) {
+    return pp::Error("Backup: " + problem);
+  }
   auto info = vault.key(id);
   if (!info) {
     return info.error();

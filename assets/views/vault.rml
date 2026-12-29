@@ -30,9 +30,11 @@
       <div class="card">
         <p class="sub">It keeps your keys on this computer, encrypted with a passphrase only you know.</p>
         <p class="warning">Nobody can recover a forgotten passphrase. Choose a few words you will remember.</p>
+        <p class="sub">Use <b>at least 10 characters</b>, printable ASCII only (letters, digits, symbols, spaces).</p>
         <label>Passphrase</label>
         <input id="create-passphrase" class="field" type="password" data-value="passphrase"
                data-event-change="vault_submit()" data-attrif-disabled="busy"/>
+        <p class="error" data-if="hint != ''">{{hint}}</p>
         <label>The same passphrase again</label>
         <input id="create-confirm" class="field" type="password" data-value="confirm"
                data-event-change="vault_submit()" data-attrif-disabled="busy"/>
