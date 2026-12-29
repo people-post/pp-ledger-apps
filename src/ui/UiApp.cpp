@@ -348,6 +348,17 @@ bool UiApp::stepScript() {
         scriptFailed_ = true;
         return false;
       }
+    } else if (verb == "expect-disabled" || verb == "expect-enabled") { // a control on the screen shown, off or on
+      const bool wanted = verb == "expect-disabled";
+      ui::Element *element =
+          shown_ && shown_->document() ? shown_->document()->GetElementById(rest.substr(rest.front() == '#')) : nullptr;
+      if (!element || element->HasAttribute("disabled") != wanted) {
+        SDL_Log(element ? (wanted ? "script: expected %s off" : "script: expected %s on")
+                        : "script: no element %s",
+                rest.c_str());
+        scriptFailed_ = true;
+        return false;
+      }
     } else if (verb == "expect-text" || verb == "expect-text-not") { // `#id words`: shown in that element, or not
       const bool wanted = verb == "expect-text";
       const size_t space = rest.find(' ');

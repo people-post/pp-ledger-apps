@@ -189,3 +189,25 @@ can still make an account that is legal but not what its owner expects. So the c
 owner looks at the account. It is a rule over the account the wallet proves, so it runs at every read, on what is
 there at that read. What the person accepted is remembered by its shape, so they answer once for the account they
 chose, and again only when it changes.
+
+## WL016 — An account offers what the wallet's keys can sign for it
+
+**Date:** 2026-12-29
+**Decision:** Each account on Accounts offers only what the wallet can do for it, from its proven keys counted against
+the vault's (`net::checkAccountRule`, WL015), at every read; nothing is stored or set by hand:
+- the wallet holds none of its keys (someone else's, watched): *Send…*, *Open one…* and *Evacuate…* are off, and so
+  is *Recovery…* unless the wallet holds keys of its recovery set (then *Recovery…* acts as that set, and its row
+  says so). *Copy number* and *Remove* stay;
+- the wallet holds some of its keys but fewer than the signatures it needs: every action is on, and the row says
+  what is prepared is saved as an operation file for its other signers;
+- nobody can sign for it (more signatures needed than it has keys): its actions are off, and its row says why;
+- absent, or not proven yet: its actions are off until it is proven.
+
+An action reached another way (the menu) is made from an account the wallet can act for: a picker offers the wallet's
+accounts but those the last read proved it cannot act for, and the only one is chosen when there is one. An account
+opened for a key card of a key the vault holds is said to be the person's own before signing, and once in a block
+*Add it to this wallet* follows it; opened by the wallet for one of its keys, it keeps WL015's rule.
+**Rationale:** An account added only to be watched looked as operable as one the wallet holds keys for, and the
+failure came after the form was filled in (issue #76). The keys decide, so the row follows the vault and the chain at
+each read and cannot disagree with what the wallet can sign; the chain still decides what lands. A send from the menu
+named no account even when the wallet had one (issue #74).

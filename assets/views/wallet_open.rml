@@ -6,7 +6,14 @@
 <body template="frame">
   <div class="page" data-model="wopen">
     <div class="card">
-      <h1>Open an account for someone, from {{from}}</h1>
+      <h1 id="open-title">Open an account for someone, from {{from}}</h1>
+      <div class="row" data-if="choices.size &gt; 1 &amp;&amp; !has_pending">
+        <label class="grow">From account</label>
+        <select id="from-pick" class="field" style="width: 320dp;" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
+          <option value="">Choose an account</option>
+          <option data-for="c : choices" data-attr-value="c.id">{{c.label}}</option>
+        </select>
+      </div>
       <div data-if="!has_pending">
         <p class="muted">For a friend who has no account yet: they make a key in their wallet (Keys, Make a new key),
           save its key card and give it to you. The account you open is theirs, for their key alone; what it starts
@@ -34,9 +41,11 @@
             <span class="value">{{line.value}}</span>
           </div>
         </div>
-        <p id="open-warning" class="warning">The new account belongs to {{owner}}'s key alone: neither you nor this
-          wallet can sign for it or take anything back from it. {{total}} (the amount and the fee) leaves {{from}}
-          for good.</p>
+        <p id="open-warning" class="warning" data-if="!own_key">The new account belongs to {{owner}}'s key alone:
+          neither you nor this wallet can sign for it or take anything back from it. {{total}} (the amount and the
+          fee) leaves {{from}} for good.</p>
+        <p id="open-own" class="note" data-if="own_key">The new account is yours: its key, {{owner}}, is in this
+          wallet. {{total}} (the amount and the fee) leaves {{from}}.</p>
         <p class="muted">{{signers}}</p>
         <div class="row">
           <button id="action-send" class="primary" data-if="can_send" data-event-click="action_send()" data-attrif-disabled="busy">Sign and send</button>
@@ -46,6 +55,7 @@
       </div>
       <div class="row" data-if="opened != ''">
         <h2 class="grow">Account <span id="open-opened">{{opened}}</span> is open</h2>
+        <button id="open-add" class="small primary" data-if="can_add" data-event-click="open_add()">Add it to this wallet</button>
         <button id="open-copy" class="small" data-event-click="open_copy()">Copy number</button>
       </div>
       <p class="notice" data-if="notice != ''">{{notice}}</p>

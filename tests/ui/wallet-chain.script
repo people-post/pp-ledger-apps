@@ -2,7 +2,8 @@
 # proves three accounts — two that exist (the first added by its domain), one that does not; the first, new to the
 # wallet with two keys of its own, is asked about (WL015) and kept, then not asked again — copies the
 # network id and the first account's number (plain digits) — then sends
-# from the first (its two keys in this vault) to the registrar by its domain, pays a pasted payment request
+# from the first (its two keys in this vault) to the registrar by its domain — the registrar and the absent one offer
+# no action, and Send from the menu is made from the first, the only account it can act for — pays a pasted payment request
 # to the registrar from it — the same request pasted again is said paid before and offered only as "Pay it
 # again", and cancelled — and evacuates it: its keys replaced with a new one made here.
 wait 5
@@ -65,6 +66,30 @@ expect #account-absent-2
 expect-not #account-proven-2
 expect #account-domain-0
 expect #account-domain-1
+expect-enabled #account-send-0
+expect-enabled #account-recovery-0
+expect-not #account-signing-0
+expect #account-not-mine-1
+expect-disabled #account-send-1
+expect-disabled #account-open-1
+expect-disabled #account-evacuate-1
+expect-disabled #account-recovery-1
+expect-enabled #account-copy-1
+expect-disabled #account-send-2
+expect-disabled #account-recovery-2
+click #account-row-1
+shot @OUT@/wallet-2b-watched.png
+click #account-row-1
+click #nav-send
+idle
+wait 3
+expect-not #from-pick
+expect-text #send-title issuer
+click #nav-accounts
+idle
+wait 5
+idle
+wait 5
 click #account-row-0
 click #account-copy-0
 clipboard @ACCOUNT@

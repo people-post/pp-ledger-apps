@@ -47,7 +47,7 @@ run_app() { # <app> <home> <script>
   sed -e "s|@OUT@|$out|g" -e "s|@NODE@|$node|g" -e "s|@SECOND@|$second|g" -e "s|@AMOUNT@|$amount|g" -e "s|@MINT@|$mint|g" -e "s|@CAP@|$cap|g" \
     -e "s|@ACCOUNT@|$account|g" -e "s|@FUND@|$fund|g" -e "s|@ISSUE@|$issue|g" -e "s|@SEND@|$send|g" \
     -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" -e "s|@NETWORK@|${networkId:-}|g" -e "s|@FRIEND@|${friend:-}|g" \
-    "$here/tests/ui/$script" >"$out/$script"
+    -e "s|@MINE@|${mine:-}|g" "$here/tests/ui/$script" >"$out/$script"
   PP_LEDGER_APPS_HOME="$home" timeout 300 xvfb-run -a -s "-screen 0 1280x900x24" \
     "$build/src/apps/$app/pp-ledger-$app" --script "$out/$script" >"$out/$app.log" 2>&1 ||
     { grep -a "script:" "$out/$app.log"; echo "FAIL: the $app app run"; exit 1; }
@@ -259,6 +259,15 @@ grep -q '"typeId":2,' "$out/friend-transactions.json" && grep -q '"amount":90[,}
 test "$(balance "$account")" -lt $((ownerBefore - 90)) ||
   { echo "FAIL: account $account paid less than 90 and a fee ($ownerBefore → $(balance "$account"))"; exit 1; }
 echo "✓ Wallet: account $account opened account $friend for the friend's key alone, funded with 90; its number copied"
+# An account opened for a key the wallet holds itself (owner.key, in its vault since step 6): the person's own.
+mine=$(((1 << 30) + 4000 + RANDOM))
+rm -f "$out/mine.ppcard"
+"$build/src/apps/devfixture/pp-ledger-devfixture" card-file owner "Mine" "$out/owner.key" "$out/mine.ppcard"
+run_app wallet "$out/wallet-home" wallet-open-own.script
+"$client" -b --host "$node" account "$mine" 2>/dev/null | tr -d ' \n' >"$out/mine.json"
+grep -q '"minSignatures":1' "$out/mine.json" && grep -qiF "$(tr -d ' \n' <"$out/owner.pub")" "$out/mine.json" ||
+  { echo "FAIL: account $mine was not opened for the wallet's own key ($out/mine.json)"; exit 1; }
+echo "✓ Wallet: account $account opened account $mine for a key of its own, from the menu; added to the wallet, proven, not asked about"
 run_app wallet "$out/friend-home" wallet-friend.script
 echo "✓ Wallet: the friend's wallet proves account $friend theirs, an unopened number absent, account $account someone else's"
 "$client" -b --host "$node" account "$friend" 2>/dev/null | tr -d ' \n' >"$out/friend-recovery.json"

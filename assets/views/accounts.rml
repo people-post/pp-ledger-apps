@@ -62,6 +62,8 @@
         <div class="note" data-if="r.not_mine" data-attr-id="'account-not-mine-' + it_index">Someone else's: it
           belongs to other keys, and this wallet holds none of them. You can watch it, not send from it. If it was
           opened for you, check the number, and that the card you gave was this wallet's key.</div>
+        <div class="note" data-if="r.recovery_held != ''" data-attr-id="'account-recovery-held-' + it_index">{{r.recovery_held}}</div>
+        <div class="note" data-if="r.signing != ''" data-attr-id="'account-signing-' + it_index">{{r.signing}}</div>
         <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + it_index">{{r.alert}}</div>
         <div class="fold-body opened">
           <div class="kv"><span class="k">State</span><span class="v">{{r.state}}</span></div>
@@ -69,11 +71,12 @@
           <div class="kv" data-if="r.tokens != ''"><span class="k">Tokens</span><span class="v">{{r.tokens}}</span></div>
           <div class="kv" data-if="r.recovery != ''"><span class="k">Recovery</span><span class="v">{{r.recovery}}</span></div>
           <div class="actions">
-            <button class="small primary" data-attr-id="'account-send-' + it_index" data-event-click="accounts_send(it_index)">Send…</button>
+            <!-- WL016: an action the vault cannot sign for is off; the notes above say why. -->
+            <button class="small primary" data-attr-id="'account-send-' + it_index" data-event-click="accounts_send(it_index)" data-attrif-disabled="!r.can_act">Send…</button>
             <button class="small" data-attr-id="'account-copy-' + it_index" data-event-click="accounts_copy(it_index)">Copy number</button>
-            <button class="small" data-attr-id="'account-open-' + it_index" data-event-click="accounts_open(it_index)">Open one…</button>
-            <button class="small" data-attr-id="'account-evacuate-' + it_index" data-event-click="accounts_evacuate(it_index)">Evacuate…</button>
-            <button class="small" data-attr-id="'account-recovery-' + it_index" data-event-click="accounts_recovery(it_index)">Recovery…</button>
+            <button class="small" data-attr-id="'account-open-' + it_index" data-event-click="accounts_open(it_index)" data-attrif-disabled="!r.can_act">Open one…</button>
+            <button class="small" data-attr-id="'account-evacuate-' + it_index" data-event-click="accounts_evacuate(it_index)" data-attrif-disabled="!r.can_act">Evacuate…</button>
+            <button class="small" data-attr-id="'account-recovery-' + it_index" data-event-click="accounts_recovery(it_index)" data-attrif-disabled="!r.can_recover">Recovery…</button>
             <button class="small" data-event-click="accounts_remove(it_index)">Remove</button>
           </div>
         </div>
