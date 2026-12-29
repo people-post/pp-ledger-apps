@@ -1,0 +1,80 @@
+#pragma once
+// The wallet's home page (assets/views/accounts.rml): what the person has, their accounts, the ones they watch, and
+// adding one. What it asks the screen to do comes back as AccountsActions.
+
+#include "views/AccountParts.h"
+
+#include <string>
+#include <vector>
+
+namespace apps::views {
+
+/** The data model the page binds (its data-model attribute) and the view file. */
+inline constexpr const char *kAccountsModel = "accounts";
+inline constexpr const char *kAccountsViewFile = "accounts.rml";
+
+/** An account on the home page; the person opens it by its number. */
+struct AccountRow {
+  std::string number; ///< the account's number, plain digits; the row's key
+  std::string name;   ///< the person's name for it, or the screen's stand-in
+  std::string initial;
+  std::string domain;   ///< an issuer's symbol; "" when none
+  std::string keysLine; ///< "2 of 2 keys, both here"; "" when it says nothing worth a line
+  Amount balance;
+  std::string extra; ///< what else it holds, in one line ("+ 1,000 ACME"); "" when nothing
+  ProofBadge badge{ProofBadge::NoAnswer};
+  std::string badgeText; ///< the badge's words ("proven", "no answer")
+  std::string alert;     ///< a warning that stays in view (a recovery announced); "" when none
+
+  /** The badge as the view's class suffix; non-const for the data model's getter. */
+  std::string badgeName() { return proofBadgeName(badge); }
+};
+
+/** The check the wallet asks for an account unlike the ones it makes (WL015); shown instead of the lists. */
+struct AccountCheck {
+  std::string name; ///< "" when there is nothing to check
+  std::vector<CheckLine> lines;
+};
+
+struct AccountsView {
+  /** The native unit over the accounts the vault can act for and proved; `amount` "" when it cannot be known. */
+  Amount total;
+  std::string totalLine; ///< "in 2 accounts, and 1,000 ACME · proven at block 18,204", or why there is no total
+  std::string tipLine;
+  bool canSend{false};
+  bool canReceive{false};
+  std::vector<AccountRow> yours;
+  std::vector<AccountRow> watching; ///< accounts the vault holds no key of; never in the total
+  AccountCheck check;
+  // The add form (written back by the view).
+  std::string newNumber; ///< a number, or an issuer's domain
+  std::string newName;
+  std::string error;
+  std::string notice;
+  bool busy{false};
+};
+
+/** What the page asks for. The screen answers; the view never sees ledger or network types. */
+class AccountsActions {
+public:
+  /** Show the account with this number (AccountRow::number, as the person saw it). */
+  virtual void select(const std::string &number) = 0;
+  virtual void send() = 0;
+  virtual void receive() = 0;
+  /** Add AccountsView::newNumber under AccountsView::newName. */
+  virtual void add() = 0;
+  /** Read every account again. */
+  virtual void refresh() = 0;
+  /** The person keeps the account under check (AccountsView::check). */
+  virtual void keepChecked() = 0;
+  /** The person removes the account under check from the wallet. */
+  virtual void removeChecked() = 0;
+
+protected:
+  ~AccountsActions() = default;
+};
+
+/** Binds `view` and `actions` to the page's model; both must outlive it. */
+void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, AccountsActions &actions);
+
+} // namespace apps::views
