@@ -5,19 +5,19 @@
 
    gray-900  #111827  headings, values, field and button text
    gray-800  #1f2937  body text; the top bar
-   gray-700  #374151  h3, .mono; a tab under the pointer
-   gray-600  #4b5563  the current tab
+   gray-700  #374151  h3, .mono, an account number's digits; a tab under the pointer
+   gray-600  #4b5563  the current tab; an amount's unit; a badge that says nothing against an account
    gray-500  #6b7280  muted text, fact labels; a node with no answer
    gray-400  #9ca3af  the bar's status, a step to do, disabled text, a checkbox's edge; a node not asked yet
    gray-300  #d1d5db  tab text; field edges; a button under the pointer
    gray-200  #e5e7eb  card edges; buttons
-   gray-100  #f3f4f6  lines between list items
+   gray-100  #f3f4f6  lines between list items; an account number's chip; a watched account's initial
    gray-50   #f9fafb  top bar text
    page      #f5f6f8  the window behind the cards
    white     #ffffff  cards, fields; text on blue and on the current tab
    blue-700  #1d4ed8  the main button under the pointer
    blue-600  #2563eb  the main button; focus; a checked box
-   blue-50   #eff6ff  a list option under the pointer
+   blue-50   #eff6ff  a list option under the pointer; an account's initial; the account chosen to receive into
    green-800 #065f46  notice text
    green-700 #047857  done (a finished step)
    checked   #15803d  a node whose answer checks back to block 0 (authentic, never "final")
@@ -278,3 +278,46 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .front .app-name { font-size: 30dp; color: #111827; text-align: center; margin-bottom: 4dp; }
 .front .app-sub { text-align: center; color: #6b7280; margin-bottom: 22dp; }
 .front button.full { margin: 16dp 0 6dp 0; }
+
+/* The wallet's account pages (accounts.rml, account.rml, receive.rml). */
+/* An account number or token id: plain digits in a fixed-width chip, never grouped like an amount. */
+.id { display: inline-block; font-family: "Noto Sans Mono"; font-size: 13dp; color: #374151; background-color: #f3f4f6;
+  padding: 1dp 7dp; border-radius: 5dp; white-space: nowrap; }
+.id.big { font-size: 40dp; background-color: transparent; color: #111827; padding: 0; }
+/* An amount's unit, smaller than its digits. */
+.unit { font-size: 0.55em; color: #4b5563; }
+.figure.money { font-size: 44dp; }
+.hero { display: flex; flex-direction: row; align-items: center; gap: 20dp; }
+.hero .actions { margin-top: 0; flex-shrink: 0; }
+.card-head { display: flex; flex-direction: row; align-items: center; margin-bottom: 4dp; }
+.card-head h2 { flex: 1; margin: 0; }
+.avatar { width: 38dp; height: 38dp; border-radius: 19dp; background-color: #eff6ff; color: #2563eb; font-size: 15dp;
+  line-height: 38dp; text-align: center; flex-shrink: 0; }
+.watch .avatar { background-color: #f3f4f6; color: #6b7280; }
+.list-row .sums { text-align: right; flex-shrink: 0; }
+.list-row .unit { font-size: 0.65em; }
+.list-row .extra { font-size: 14dp; color: #6b7280; text-align: right; }
+.facts-line { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10dp; margin-top: 14dp; }
+.back { margin-bottom: 14dp; }
+.centred { text-align: center; }
+.centred .actions { justify-content: center; }
+/* A proof badge (views::ProofBadge): proven is green only at a fresh tip; a false answer is red; no answer and
+   absent say nothing against the account. */
+.badge-proven { background-color: #ecfdf5; color: #15803d; }
+.badge-stale { background-color: #fffbeb; color: #92400e; }
+.badge-no-answer, .badge-absent { background-color: #f3f4f6; color: #4b5563; }
+.badge-does-not-check { background-color: #fef2f2; color: #b91c1c; }
+/* A watched account is never green: watching proves nothing it can send. */
+.watch .badge-proven, .watch .badge-stale, .badge.watched.badge-proven, .badge.watched.badge-stale {
+  background-color: #f3f4f6; color: #4b5563; }
+/* A menu under a button in the page (More on an account): markup only, like a fold. */
+.drop { position: relative; display: inline-block; }
+.drop .menu { display: none; position: absolute; top: 100%; left: 0; margin-top: 6dp; min-width: 200dp; z-index: 10;
+  background-color: #ffffff; border-radius: 8dp; border-width: 1dp; border-color: #e5e7eb; padding: 6dp 0; }
+.drop input.fold-toggle:checked ~ .menu { display: block; }
+.drop .btn:hover { background-color: #d1d5db; }
+.drop .btn.big { font-size: 17dp; padding: 12dp 26dp; border-radius: 8dp; }
+.drop label.btn { display: flex; flex-direction: row; align-items: center; gap: 6dp; }
+.drop .chev { font-size: 18dp; transform: rotate(90deg); }
+.choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8dp; justify-content: center; margin-top: 14dp; }
+button.chosen { background-color: #eff6ff; color: #1d4ed8; }

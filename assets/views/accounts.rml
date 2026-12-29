@@ -4,13 +4,16 @@
   <link type="text/template" href="frame.rml"/>
 </head>
 <body template="frame">
+  <!-- The wallet's home (views::AccountsView): what the person has, their accounts, the ones they watch. A row opens
+       the account's page; what is wrong with an account stays in view on its row. Ids are keyed by account number. -->
   <div class="page" data-model="accounts">
-    <!-- WL015: an account unlike the ones the wallet makes, in a shape the person has not accepted. -->
-    <div class="card" id="account-check" data-if="checking">
+    <!-- WL015: an account unlike the ones the wallet makes, in a shape the person has not accepted; nothing else shows
+         until they answer. -->
+    <div class="card" id="account-check" data-if="check.name != ''">
       <h2>Check this account</h2>
-      <p class="sub"><strong>{{check_name}}</strong> is not like the accounts this wallet makes: one key, yours, and no
+      <p class="sub"><strong>{{check.name}}</strong> is not like the accounts this wallet makes: one key, yours, and no
         recovery set. If you keep it, the wallet asks again only if its keys or recovery set change.</p>
-      <div data-for="l : check_lines">
+      <div data-for="l : check.lines">
         <div class="warning" data-if="l.danger" data-attr-id="'check-danger-' + it_index"><h3>{{l.title}}</h3>
           {{l.text}}</div>
         <div class="note" data-if="!l.danger" data-attr-id="'check-note-' + it_index"><h3>{{l.title}}</h3>
@@ -19,82 +22,91 @@
       <p class="sub">If someone opened it for you and you did not ask for this, don't put money in it: ask them for a
         new account, opened for your key alone.</p>
       <div class="actions">
-        <button id="check-keep" class="small" data-event-click="check_keep()">I chose this, keep it</button>
-        <button id="check-remove" class="small primary" data-event-click="check_remove()">Remove it from this
+        <button id="check-keep" class="small" data-event-click="accounts_keep_checked()">I chose this, keep it</button>
+        <button id="check-remove" class="small primary" data-event-click="accounts_remove_checked()">Remove it from this
           wallet</button>
       </div>
     </div>
-    <div class="card summary" data-if="!checking">
-      <p class="title">Your accounts</p>
-      <p class="sub">Tip: {{tip}}.</p>
-      <p class="sub" data-if="rows.size == 0">No accounts yet: add your account's number below.</p>
-      <p class="sub" data-if="rows.size > 0">To receive, give the payer your account's number (or its domain, an issuer's).</p>
-      <div class="actions">
-        <button id="accounts-refresh" class="small" data-event-click="accounts_refresh()" data-attrif-disabled="busy">Read again</button>
-      </div>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
-      <p class="error" data-if="error != ''">{{error}}</p>
-      <div class="fold-group">
-        <input type="checkbox" id="fold-accounts-proof" class="fold-toggle"/>
-        <label for="fold-accounts-proof" class="fold"><span class="grow">How an account is proven</span><span class="chev">&#x203A;</span></label>
-        <div class="fold-body">
-          <p class="sub">Each from block 0's hash: the beacon's signed tip, the blocks under it, the account in the block's
-            state.</p>
-        </div>
-      </div>
-    </div>
-    <div class="card" data-if="rows.size > 0 &amp;&amp; !checking">
-      <!-- A row opens to the account's detail and actions; what is wrong with it stays in view. -->
-      <div class="fold-group" data-for="r : rows">
-        <input type="checkbox" class="fold-toggle" data-attr-id="'fold-account-' + it_index"/>
-        <label class="list-row" data-attr-for="'fold-account-' + it_index" data-attr-id="'account-row-' + it_index">
+    <div data-if="check.name == ''">
+      <div class="card summary">
+        <div class="hero">
           <div class="grow">
-            <p class="name">{{r.label}}</p>
-            <p class="sub">account {{r.account}}<span data-if="r.domain != ''" data-attr-id="'account-domain-' + it_index"> · <strong>{{r.domain}}</strong></span></p>
+            <p class="eyebrow">YOUR MONEY</p>
+            <p class="figure money" id="home-total" data-if="total.amount != ''">{{total.amount}} <span class="unit">{{total.unit}}</span></p>
+            <p class="sub" id="home-total-line" data-if="total_line != ''">{{total_line}}</p>
           </div>
-          <span class="badge checked" data-if="r.proven &amp;&amp; !r.absent" data-attr-id="'account-proven-' + it_index">proven</span>
-          <span class="amount">{{r.balance}}</span>
-          <span class="chev">&#x203A;</span>
-        </label>
-        <div class="warning" data-if="r.absent" data-attr-id="'account-absent-' + it_index">No account has this number
-          yet. If someone is opening it for you, read again once they say it is open; if it stays absent, check the
-          number with them.</div>
-        <div class="note" data-if="r.not_mine" data-attr-id="'account-not-mine-' + it_index">Someone else's: it
-          belongs to other keys, and this wallet holds none of them. You can watch it, not send from it. If it was
-          opened for you, check the number, and that the card you gave was this wallet's key.</div>
-        <div class="note" data-if="r.recovery_held != ''" data-attr-id="'account-recovery-held-' + it_index">{{r.recovery_held}}</div>
-        <div class="note" data-if="r.signing != ''" data-attr-id="'account-signing-' + it_index">{{r.signing}}</div>
-        <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + it_index">{{r.alert}}</div>
-        <div class="fold-body opened">
-          <div class="kv"><span class="k">State</span><span class="v">{{r.state}}</span></div>
-          <div class="kv" data-if="r.keys != ''"><span class="k">Keys</span><span class="v">{{r.keys}} · {{r.renewal}}</span></div>
-          <div class="kv" data-if="r.tokens != ''"><span class="k">Tokens</span><span class="v">{{r.tokens}}</span></div>
-          <div class="kv" data-if="r.recovery != ''"><span class="k">Recovery</span><span class="v">{{r.recovery}}</span></div>
           <div class="actions">
-            <!-- WL016: an action the vault cannot sign for is off; the notes above say why. -->
-            <button class="small primary" data-attr-id="'account-send-' + it_index" data-event-click="accounts_send(it_index)" data-attrif-disabled="!r.can_act">Send…</button>
-            <button class="small" data-attr-id="'account-copy-' + it_index" data-event-click="accounts_copy(it_index)">Copy number</button>
-            <button class="small" data-attr-id="'account-open-' + it_index" data-event-click="accounts_open(it_index)" data-attrif-disabled="!r.can_act">Open one…</button>
-            <button class="small" data-attr-id="'account-evacuate-' + it_index" data-event-click="accounts_evacuate(it_index)" data-attrif-disabled="!r.can_act">Evacuate…</button>
-            <button class="small" data-attr-id="'account-recovery-' + it_index" data-event-click="accounts_recovery(it_index)" data-attrif-disabled="!r.can_recover">Recovery…</button>
-            <button class="small" data-event-click="accounts_remove(it_index)">Remove</button>
+            <button id="home-send" class="big primary" data-event-click="accounts_send()" data-attrif-disabled="!can_send">Send</button>
+            <button id="home-receive" class="big" data-event-click="accounts_receive()" data-attrif-disabled="!can_receive">Receive</button>
+          </div>
+        </div>
+        <p class="notice" data-if="notice != ''">{{notice}}</p>
+        <p class="error" data-if="error != ''">{{error}}</p>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Your accounts</h2>
+          <button id="accounts-refresh" class="small link" data-event-click="accounts_refresh()" data-attrif-disabled="busy">Read again</button>
+        </div>
+        <p class="sub" data-if="tip_line != ''">{{tip_line}}</p>
+        <p class="sub" data-if="yours.size == 0">No accounts yet: add your account's number below.</p>
+        <div data-for="r : yours">
+          <div class="list-row" data-attr-id="'account-row-' + r.number" data-event-click="accounts_select(r.number)">
+            <span class="avatar">{{r.initial}}</span>
+            <div class="grow">
+              <p class="name">{{r.name}}<span data-if="r.domain != ''"> · {{r.domain}}</span></p>
+              <p class="sub"><span class="id">{{r.number}}</span><span data-if="r.keys_line != ''"> · {{r.keys_line}}</span></p>
+            </div>
+            <span data-attr-class="'badge badge-' + r.badge" data-attr-id="'account-badge-' + r.number">{{r.badge_text}}</span>
+            <div class="sums">
+              <p class="amount" data-if="r.balance.amount != ''">{{r.balance.amount}} <span class="unit">{{r.balance.unit}}</span></p>
+              <p class="extra" data-if="r.extra != ''">{{r.extra}}</p>
+            </div>
+            <span class="chev">&#x203A;</span>
+          </div>
+          <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + r.number">{{r.alert}}</div>
+        </div>
+        <div class="fold-group">
+          <input type="checkbox" id="fold-add-account" class="fold-toggle"/>
+          <label for="fold-add-account" class="fold" id="accounts-add-open"><span class="grow">+ Add an account</span><span class="chev">&#x203A;</span></label>
+          <div class="fold-body">
+            <div class="row">
+              <div class="grow">
+                <label>Its number, or its domain (an issuer's symbol)</label>
+                <input id="account-number" class="field" type="text" data-value="new_number"/>
+              </div>
+              <div class="grow">
+                <label>A name for it (yours only)</label>
+                <input id="account-label" class="field" type="text" data-value="new_name"/>
+              </div>
+            </div>
+            <div class="actions">
+              <button id="accounts-add" class="primary" data-event-click="accounts_add()">Add</button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-    <div class="card" data-if="!checking">
-      <h2>Add an account</h2>
-      <div class="row">
-        <div class="grow">
-          <label>Its number, or its domain (an issuer's symbol)</label>
-          <input id="account-number" class="field" type="text" data-value="new_account"/>
-        </div>
-        <div class="grow">
-          <label>A name for it (yours only)</label>
-          <input id="account-label" class="field" type="text" data-value="new_label"/>
+      <div class="card watch" id="accounts-watching" data-if="watching.size &gt; 0">
+        <h2>Watching</h2>
+        <p class="sub">Accounts you follow but cannot send from: this wallet holds none of their keys. They are not in
+          your money above.</p>
+        <div data-for="r : watching">
+          <div class="list-row" data-attr-id="'account-row-' + r.number" data-event-click="accounts_select(r.number)">
+            <span class="avatar">{{r.initial}}</span>
+            <div class="grow">
+              <p class="name">{{r.name}}<span data-if="r.domain != ''"> · {{r.domain}}</span></p>
+              <p class="sub"><span class="id">{{r.number}}</span><span data-if="r.keys_line != ''"> · {{r.keys_line}}</span></p>
+            </div>
+            <span data-attr-class="'badge badge-' + r.badge" data-attr-id="'account-badge-' + r.number">{{r.badge_text}}</span>
+            <div class="sums">
+              <p class="amount" data-if="r.balance.amount != ''">{{r.balance.amount}} <span class="unit">{{r.balance.unit}}</span></p>
+              <p class="extra" data-if="r.extra != ''">{{r.extra}}</p>
+            </div>
+            <span class="chev">&#x203A;</span>
+          </div>
+          <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + r.number">{{r.alert}}</div>
         </div>
       </div>
-      <button id="accounts-add" data-event-click="accounts_add()">Add</button>
     </div>
   </div>
 </body>
