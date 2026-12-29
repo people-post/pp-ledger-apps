@@ -35,7 +35,7 @@
           <p class="muted">Each recovery key from its key card (Keys, Save key card…, in the holder's wallet).
             This account's keys sign it; after that, they cannot change it.</p>
           <div class="item" data-for="k : set_keys">
-            <span class="grow">{{k.name}} <span class="muted">{{k.fingerprint}}</span></span>
+            <span class="grow">{{k.name}} <span class="muted fp">{{k.fingerprint}}</span></span>
             <button class="small" data-event-click="recov_set_drop(it_index)">Remove</button>
           </div>
           <button id="recovery-add-card" data-event-click="recov_set_card()" data-attrif-disabled="busy">Add a key card…</button>
@@ -62,7 +62,7 @@
         <p class="muted">The owner's key card, from their new wallet — or a new key made here, if the account is
           yours. The account is frozen until they take over.</p>
         <div class="item" data-for="k : new_keys">
-          <span class="grow">{{k.name}} <span class="muted">{{k.fingerprint}}</span></span>
+          <span class="grow">{{k.name}} <span class="muted fp">{{k.fingerprint}}</span></span>
           <button class="small" data-event-click="recov_new_drop(it_index)">Remove</button>
         </div>
         <div class="row">
@@ -79,7 +79,7 @@
         <p class="muted">The new recovery keys from their cards; or remove the set (the account's keys may then
           name a new one).</p>
         <div class="item" data-for="k : change_keys">
-          <span class="grow">{{k.name}} <span class="muted">{{k.fingerprint}}</span></span>
+          <span class="grow">{{k.name}} <span class="muted fp">{{k.fingerprint}}</span></span>
           <button class="small" data-event-click="recov_change_drop(it_index)">Remove</button>
         </div>
         <button id="change-add-card" data-event-click="recov_change_card()" data-attrif-disabled="busy">Add a key card…</button>

@@ -11,7 +11,7 @@
         The admin set in force ({{admins}}) can do nothing meanwhile. Choose the new admins from their key cards (at least 3; 2 or more to sign).</p>
       <div class="item" data-for="candidate : candidates">
         <input type="checkbox" data-attr-id="'recovery-' + it_index" data-checked="candidate.chosen" data-attrif-disabled="busy"/>
-        <span class="grow">{{candidate.name}} ({{candidate.fingerprint}})</span>
+        <span class="grow">{{candidate.name}} (<span class="fp">{{candidate.fingerprint}}</span>)</span>
       </div>
       <p class="muted" data-if="candidates.size == 0">No other admin key cards: add the new admins' cards under Keys and people.</p>
       <label>Signatures needed</label>

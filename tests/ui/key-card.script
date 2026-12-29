@@ -1,5 +1,5 @@
 # Keys and people: a key card is shown before it is added — its name, its key signed by itself, its fingerprint —
-# and added only once confirmed.
+# and added only once confirmed; a click on its fingerprint copies it whole and says so.
 wait 5
 click #unlock-passphrase
 type fixture passphrase
@@ -14,7 +14,14 @@ click #keys-add-card
 idle
 wait 3
 expect #card-preview
+click #preview-fp-0
+expect #copied-tip
+expect-text #copied-tip Copied
+clipboard @KIM_FP@
 shot @OUT@/key-card-preview.png
+idle
+wait 3
+expect-not #copied-tip
 click #card-preview-add
 idle
 wait 3

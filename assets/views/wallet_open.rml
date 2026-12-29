@@ -20,7 +20,7 @@
           with comes from your account.</p>
         <label>Their key card</label>
         <div class="row">
-          <span class="grow" data-if="owner != ''"><strong>{{owner}}</strong> · <span class="mono">{{owner_fingerprint}}</span></span>
+          <span class="grow" data-if="owner != ''"><strong>{{owner}}</strong> · <span class="mono fp">{{owner_fingerprint}}</span></span>
           <span class="grow muted" data-if="owner == ''">None chosen</span>
           <button id="open-card" data-event-click="open_card()" data-attrif-disabled="busy">Choose their key card…</button>
         </div>

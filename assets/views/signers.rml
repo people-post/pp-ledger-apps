@@ -55,7 +55,7 @@
         <button id="recovery-withdraw" data-event-click="recovery_withdraw()" data-attrif-disabled="busy">Withdraw the recovery… (its recovery keys sign)</button>
       </div>
       <div class="item" data-for="k : recovery_keys">
-        <span class="grow">{{k.name}} <span class="muted">{{k.fingerprint}}</span></span>
+        <span class="grow">{{k.name}} <span class="muted fp">{{k.fingerprint}}</span></span>
         <button class="small" data-event-click="recovery_drop(it_index)">Remove</button>
       </div>
       <button id="recovery-card" data-event-click="recovery_card()" data-attrif-disabled="busy">Add a recovery key card…</button>

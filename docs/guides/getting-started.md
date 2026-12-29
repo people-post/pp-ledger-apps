@@ -54,7 +54,8 @@ Under **Keys and people**:
 4. **Add the cards of the people you work with**, so the apps show their names instead of long
    numbers. *Add a key card…* shows the card first: its name, its key and whether the key signed it, and
    the fingerprint (four groups of four characters). Check the fingerprint with its owner, by phone or in
-   person, then *Add to people*.
+   person, then *Add to people*. A click on a fingerprint copies it whole, to paste in a message; one inside a
+   longer line, such as an operation's summary, is selected and copied like any text.
 
 ## The network card (role apps)
 

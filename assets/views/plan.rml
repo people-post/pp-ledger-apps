@@ -26,7 +26,7 @@
       <p class="warning" data-if="section.keys.size == 0">No {{section.role}} key cards yet (Keys and people).</p>
       <div class="item" data-for="key : section.keys">
         <input type="checkbox" data-attr-id="'plan-' + section.role + '-' + it_index" data-checked="key.chosen"/>
-        <span class="grow">{{key.name}} ({{key.fingerprint}})</span>
+        <span class="grow">{{key.name}} (<span class="fp">{{key.fingerprint}}</span>)</span>
       </div>
       <div class="row" style="margin-top: 8dp;">
         <label>Signatures needed</label>
@@ -39,7 +39,7 @@
       <p class="warning" data-if="beacons.size == 0">No beacon key card yet (Keys and people).</p>
       <div class="item" data-for="beacon : beacons">
         <input type="checkbox" data-attr-id="'plan-beacon-' + it_index" data-checked="beacon.chosen"/>
-        <span class="grow">{{beacon.name}} ({{beacon.fingerprint}})</span>
+        <span class="grow">{{beacon.name}} (<span class="fp">{{beacon.fingerprint}}</span>)</span>
       </div>
     </div>
     <div class="card">
@@ -48,7 +48,7 @@
       <p class="muted" data-if="miners.size == 0">None: no miner key cards.</p>
       <div class="item" data-for="miner : miners">
         <input type="checkbox" data-checked="miner.chosen"/>
-        <span class="grow">{{miner.name}} ({{miner.fingerprint}})</span>
+        <span class="grow">{{miner.name}} (<span class="fp">{{miner.fingerprint}}</span>)</span>
         <input class="field" style="width: 180dp; margin: 0;" type="text" data-value="miner.stake"/>
       </div>
     </div>

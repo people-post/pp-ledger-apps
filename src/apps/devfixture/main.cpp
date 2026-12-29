@@ -13,6 +13,8 @@
 //     Writes <name>.key and <name>.pub, as pp-client keygen does (hex; never over a file).
 //   pp-ledger-devfixture card-file <role> <name> <name>.key <out.ppcard>
 //     Writes a key card file signed by the pp-client keygen key (with its .pub), as Keys → Save key card… does.
+//   pp-ledger-devfixture fingerprint <name>.pub
+//     Prints the key's fingerprint, as the screens show it.
 //   pp-ledger-devfixture verify <operation file> <signatures>
 //     Exit 0 when the file holds exactly that many valid signatures (and no invalid one).
 #include "core/AddressBook.h"
@@ -82,6 +84,17 @@ int main(int argc, char **argv) {
       std::cerr << "cannot write " << name << ".key / .pub\n";
       return 1;
     }
+    return 0;
+  }
+  if (argc == 3 && std::string(argv[1]) == "fingerprint") { // the fingerprint screens show for a .pub file's key
+    std::ifstream pubFile(argv[2]);
+    std::string pubHex;
+    pubFile >> pubHex;
+    if (pubHex.empty()) {
+      std::cerr << argv[2] << " does not read\n";
+      return 1;
+    }
+    std::cout << pp::ledger::operation::fingerprint(pp::ledger::utl::hexDecode(pubHex)) << "\n";
     return 0;
   }
   if (argc == 6 && std::string(argv[1]) == "card-file") {

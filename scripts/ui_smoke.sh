@@ -13,7 +13,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 run() { # <home> <script> [args...]
   local home=$1 script=$2
   shift 2
-  sed -e "s|@OUT@|$out|g" -e "s|@FIXTURE@|$out/fixture|g" "$script" >"$out/$(basename "$script")"
+  sed -e "s|@OUT@|$out|g" -e "s|@FIXTURE@|$out/fixture|g" -e "s|@KIM_FP@|${kimFingerprint:-}|g" "$script" >"$out/$(basename "$script")"
   PP_LEDGER_APPS_HOME="$home" timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" \
     "$signer" --script "$out/$(basename "$script")" "$@"
 }
@@ -42,10 +42,11 @@ run "$out/fixture" "$here/tests/ui/genesis.script" "$out/fixture/genesis.json"
 PP_APPS_DEV_IDLE_SECONDS=2 run "$out/fixture" "$here/tests/ui/lock.script" ||
   { echo "FAIL: the app did not lock itself"; exit 1; }
 
-# 6. A key card: previewed (signed by its key, its fingerprint), then added to the people.
+# 6. A key card: previewed (signed by its key, its fingerprint), then added to the people; its fingerprint copied.
 rm -f "$out/kim.key" "$out/kim.pub" "$out/kim.ppcard"
 "$fixture" keygen "$out/kim"
 "$fixture" card-file owner "Kim" "$out/kim.key" "$out/kim.ppcard"
+kimFingerprint=$("$fixture" fingerprint "$out/kim.pub")
 run "$out/fixture" "$here/tests/ui/key-card.script" ||
   { echo "FAIL: the key card was not previewed and added"; exit 1; }
 echo "UI smoke passed (screenshots in $out)"

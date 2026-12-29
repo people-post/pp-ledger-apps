@@ -165,6 +165,23 @@ public:
   }
 };
 
+/** One listener on every view: a click inside an element of class `fp` copies it (UiApp::copyClicked). */
+class UiApp::CopyOnClick : public ui::EventListener {
+public:
+  explicit CopyOnClick(UiApp &app) : app_(app) {}
+  void ProcessEvent(ui::Event &event) override {
+    for (ui::Element *at = event.GetTargetElement(); at; at = at->GetParentNode()) {
+      if (at->IsClassSet("fp")) {
+        app_.copyClicked(*at);
+        return;
+      }
+    }
+  }
+
+private:
+  UiApp &app_;
+};
+
 ui::ElementDocument *UiApp::loadView(const std::string &view) {
   ui::ElementDocument *document = context_->LoadDocument(assetPath("views/" + view));
   if (!document) {
@@ -173,9 +190,40 @@ ui::ElementDocument *UiApp::loadView(const std::string &view) {
   }
   if (!disabledGuard_) {
     disabledGuard_ = std::make_unique<DisabledGuard>();
+    copyOnClick_ = std::make_unique<CopyOnClick>(*this);
   }
   document->AddEventListener("click", disabledGuard_.get(), true);
+  document->AddEventListener("click", copyOnClick_.get());
   return document;
+}
+
+void UiApp::copyClicked(ui::Element &element) {
+  // The whole value as the element holds it, whatever the screen shortens it to.
+  std::string text = element.GetInnerRML();
+  const auto first = text.find_first_not_of(" \t\n");
+  const auto last = text.find_last_not_of(" \t\n");
+  text = first == std::string::npos ? "" : text.substr(first, last - first + 1);
+  ui::ElementDocument *document = element.GetOwnerDocument();
+  if (text.empty() || !document) {
+    return;
+  }
+  const bool copied = copyText(text);
+  // "Copied" (or why not) just under the value, for a moment.
+  ui::ElementPtr made = document->CreateElement("div");
+  made->SetClass("copied-tip", true);
+  made->SetId("copied-tip");
+  made->SetInnerRML(copied ? "Copied" : "Not copied");
+  const ui::Vector2f at = element.GetAbsoluteOffset(ui::BoxArea::Border) - document->GetAbsoluteOffset(ui::BoxArea::Content);
+  made->SetProperty("left", std::to_string(static_cast<int>(at.x)) + "px");
+  made->SetProperty("top",
+                    std::to_string(static_cast<int>(at.y + element.GetBox().GetSize(ui::BoxArea::Border).y) + 2) + "px");
+  ui::Element *tip = document->AppendChild(std::move(made));
+  runInBackground([] { SDL_Delay(1200); },
+                  [document, tip] {
+                    if (tip->GetParentNode() == document) {
+                      document->RemoveChild(tip);
+                    }
+                  });
 }
 
 void UiApp::show(Screen &screen) {
