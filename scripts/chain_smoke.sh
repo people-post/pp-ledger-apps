@@ -267,7 +267,7 @@ run_app wallet "$out/wallet-home" wallet-open-own.script
 "$client" -b --host "$node" account "$mine" 2>/dev/null | tr -d ' \n' >"$out/mine.json"
 grep -q '"minSignatures":1' "$out/mine.json" && grep -qiF "$(tr -d ' \n' <"$out/owner.pub")" "$out/mine.json" ||
   { echo "FAIL: account $mine was not opened for the wallet's own key ($out/mine.json)"; exit 1; }
-echo "✓ Wallet: account $account opened account $mine for a key of its own, from the menu; added to the wallet, proven, not asked about"
+echo "✓ Wallet: account $account opened account $mine for a key of its own, from its page; added to the wallet, proven, not asked about"
 run_app wallet "$out/friend-home" wallet-friend.script
 echo "✓ Wallet: the friend's wallet proves account $friend theirs, an unopened number absent, account $account someone else's"
 "$client" -b --host "$node" account "$friend" 2>/dev/null | tr -d ' \n' >"$out/friend-recovery.json"

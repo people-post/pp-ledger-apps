@@ -1,11 +1,12 @@
 # Against a running chain: the wallet pins the network from a card, checks its node back to block 0,
 # proves three accounts — two that exist (the first added by its domain), one that does not; the first, new to the
 # wallet with two keys of its own, is asked about (WL015) and kept, then not asked again — copies the
-# network id and the first account's number (plain digits) — then sends
-# from the first (its two keys in this vault) to the registrar by its domain — the registrar and the absent one offer
-# no action, and Send from the menu is made from the first, the only account it can act for — pays a pasted payment request
-# to the registrar from it — the same request pasted again is said paid before and offered only as "Pay it
-# again", and cancelled — and evacuates it: its keys replaced with a new one made here.
+# network id and, on the first account's page and its Receive page, its number (plain digits), and watches for a
+# payment there and stops — then sends from the first (its two keys in this vault) to the registrar by its domain —
+# the registrar, someone else's, is watched and its page offers no action, and Send on the home is made from the
+# first, the only account it can act for — pays a pasted payment request to the registrar from it — the same request
+# pasted again is said paid before and offered only as "Pay it again", and cancelled — and evacuates it from its
+# page's More: its keys replaced with a new one made here.
 wait 5
 click #unlock-passphrase
 type wallet passphrase
@@ -27,6 +28,7 @@ shot @OUT@/wallet-1-network.png
 click #nav-accounts
 idle
 wait 3
+click #accounts-add-open
 click #account-number
 type @DOMAIN_LC@
 click #account-label
@@ -60,27 +62,41 @@ idle
 wait 5
 idle
 wait 5
-expect #account-proven-0
-expect #account-proven-1
-expect #account-absent-2
-expect-not #account-proven-2
-expect #account-domain-0
-expect #account-domain-1
-expect-enabled #account-send-0
-expect-enabled #account-recovery-0
-expect-not #account-signing-0
-expect #account-not-mine-1
-expect-disabled #account-send-1
-expect-disabled #account-open-1
-expect-disabled #account-evacuate-1
-expect-disabled #account-recovery-1
-expect-enabled #account-copy-1
-expect-disabled #account-send-2
-expect-disabled #account-recovery-2
-click #account-row-1
+expect-text #account-badge-@ACCOUNT@ proven
+expect-text #account-badge-2 proven
+expect-text #account-badge-1073742823 no account yet
+expect-text #account-row-@ACCOUNT@ @DOMAIN@
+expect-text #accounts-watching registrar
+expect-text #account-row-2 REG
+expect #home-total
+expect-enabled #home-send
+expect-enabled #home-receive
+shot @OUT@/wallet-2-accounts.png
+click #account-row-2
+idle
+wait 3
+expect-disabled #account-send
+expect-disabled #account-receive
+expect-disabled #account-open-for
+expect-enabled #account-copy
+click #account-more
+expect-not #account-evacuate
+expect-not #account-recovery
+expect #account-remove
+click #account-more
 shot @OUT@/wallet-2b-watched.png
-click #account-row-1
-click #nav-send
+click #account-back
+idle
+wait 3
+click #account-row-1073742823
+idle
+wait 3
+expect-disabled #account-send
+expect-text #account-proof proven absent
+click #account-back
+idle
+wait 3
+click #home-send
 idle
 wait 3
 expect-not #from-pick
@@ -88,13 +104,34 @@ expect-text #send-title issuer
 click #nav-accounts
 idle
 wait 5
+click #account-row-@ACCOUNT@
 idle
 wait 5
-click #account-row-0
-click #account-copy-0
+expect-text #account-number @ACCOUNT@
+expect-enabled #account-send
+expect-enabled #account-receive
+expect-enabled #account-open-for
+click #account-copy
 clipboard @ACCOUNT@
-shot @OUT@/wallet-2-accounts.png
-click #account-send-0
+shot @OUT@/wallet-2c-account.png
+click #account-receive
+idle
+wait 3
+expect-text #receive-number @ACCOUNT@
+expect-text #receive-domain @DOMAIN@
+click #receive-copy
+clipboard @ACCOUNT@
+click #receive-watch
+wait 30
+expect #receive-stop
+expect-not #receive-arrived
+shot @OUT@/wallet-2d-receive.png
+click #receive-stop
+expect #receive-watch
+click #receive-back
+idle
+wait 3
+click #account-send
 idle
 wait 3
 click #send-to
@@ -151,7 +188,11 @@ idle
 click #nav-accounts
 idle
 wait 5
-click #account-evacuate-0
+click #account-row-@ACCOUNT@
+idle
+wait 3
+click #account-more
+click #account-evacuate
 idle
 wait 3
 click #evac-keys

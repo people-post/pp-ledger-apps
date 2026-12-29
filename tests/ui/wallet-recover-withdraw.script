@@ -7,7 +7,7 @@ click #unlock
 idle
 wait 5
 click #nav-more
-click #nav-recovery
+click #nav-recover
 idle
 wait 3
 click #recover-account

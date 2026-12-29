@@ -13,8 +13,10 @@ idle
 wait 5
 idle
 wait 3
-click #account-row-0
-click #account-open-0
+click #account-row-@ACCOUNT@
+idle
+wait 3
+click #account-open-for
 idle
 wait 3
 answer @OUT@/friend.ppcard

@@ -17,6 +17,7 @@ wait 3
 click #nav-accounts
 idle
 wait 3
+click #accounts-add-open
 click #account-number
 type @FRIEND@
 click #account-label
@@ -40,15 +41,18 @@ idle
 wait 5
 idle
 wait 5
-expect #account-proven-0
-expect-not #account-absent-0
-expect-not #account-not-mine-0
-expect #account-absent-1
-expect #account-not-mine-2
+expect-text #account-badge-@FRIEND@ proven
+expect-text #account-badge-1073742823 no account yet
+expect-text #accounts-watching owner
+expect-text-not #accounts-watching mine
 expect-not #account-check
 shot @OUT@/wallet-16-friend.png
-click #account-row-0
-click #account-recovery-0
+click #account-row-@FRIEND@
+idle
+wait 3
+expect-enabled #account-send
+click #account-more
+click #account-recovery
 idle
 wait 5
 idle
@@ -92,6 +96,6 @@ idle
 wait 5
 idle
 wait 5
-expect #account-proven-0
+expect-text #account-badge-@FRIEND@ proven
 expect-not #account-check
 quit

@@ -1,7 +1,7 @@
 # Against a running chain, after wallet-open.script: the owner's wallet opens an account for a key card of a key it
-# holds — from the menu, made from the only account it can act for — and the card says the account is the person's
-# own; once in a block, it offers to add it, and added it is proven, can be sent from, and is not asked about (WL015:
-# one key, the wallet's).
+# holds — from the page of the account it is made from — and the card says the account is the person's own; once in
+# a block, it offers to add it, and added it is proven, can be sent from, and is not asked about (WL015: one key, the
+# wallet's).
 wait 5
 click #unlock-passphrase
 type wallet passphrase
@@ -13,7 +13,10 @@ idle
 wait 5
 idle
 wait 3
-click #nav-open
+click #account-row-@ACCOUNT@
+idle
+wait 3
+click #account-open-for
 idle
 wait 3
 expect-not #from-pick
@@ -51,7 +54,11 @@ wait 5
 idle
 wait 5
 expect-not #account-check
-expect #account-proven-3
-expect-enabled #account-send-3
+expect-text #account-badge-@MINE@ proven
+click #account-row-@MINE@
+idle
+wait 3
+expect-enabled #account-send
+expect-not #account-note-0
 shot @OUT@/wallet-16b-own-added.png
 quit
