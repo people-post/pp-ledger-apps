@@ -14,6 +14,7 @@
 
 namespace ui {
 class Context;
+class Element;
 class ElementDocument;
 } // namespace ui
 
@@ -99,6 +100,11 @@ public:
   /** Call `onIdle` once nobody has touched the app for `seconds` (again after the next touch). */
   /** Put `text` on the system clipboard, exactly as given; false when the system refused it. */
   bool copyText(const std::string &text);
+  /**
+   * Every view's click-to-copy values: a click on an element of class `fp` (a key's fingerprint, wherever a screen
+   * shows one) copies its whole text and says "Copied" beside it for a moment. Screens only mark the element.
+   */
+  void copyClicked(ui::Element &element);
   void setIdleTimeout(int seconds, std::function<void()> onIdle);
 
   /** The main loop, until the window closes or quit(); the exit code. */
@@ -109,6 +115,7 @@ public:
 
 private:
   class DisabledGuard;
+  class CopyOnClick;
   void drainPosted();
   std::optional<std::vector<std::string>> takeAnswer();
   /** Advance the development script; false once it quits. */
@@ -132,6 +139,7 @@ private:
   std::function<void()> onIdle_;
   bool idleFired_{false};
   std::unique_ptr<DisabledGuard> disabledGuard_;
+  std::unique_ptr<CopyOnClick> copyOnClick_;
 };
 
 } // namespace apps::ui_host

@@ -21,7 +21,7 @@
       <label>Its owner's keys</label>
       <p class="muted" data-if="keys.size == 0">None yet: add the owner's key card, or the .pub file pp-client keygen made.</p>
       <div class="item" data-for="key : keys">
-        <span class="grow">{{key.name}} ({{key.fingerprint}})</span>
+        <span class="grow">{{key.name}} (<span class="fp">{{key.fingerprint}}</span>)</span>
         <button class="small" data-event-click="registrar_remove_key(it_index)">Remove</button>
       </div>
       <div class="row" style="margin: 8dp 0 12dp 0;">
