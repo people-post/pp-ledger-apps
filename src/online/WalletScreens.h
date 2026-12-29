@@ -11,6 +11,7 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace apps::online {
@@ -32,6 +33,12 @@ public:
   std::shared_ptr<net::Verifier> verifier() const { return online_.verifier(); }
   /** The account the person chose to send from or evacuate (Accounts). */
   std::optional<uint64_t> selected;
+  /**
+   * Accounts the last read of Accounts proved the vault cannot act for: absent, someone else's, or nobody can sign
+   * for them. A hint for which accounts an action offers to act from; each action proves its account again before
+   * it signs.
+   */
+  std::set<uint64_t> cannotAct;
 
 private:
   Online &online_;
@@ -64,6 +71,16 @@ public:
     bool absent{false};
     /** It exists, and this wallet holds none of its keys: someone else's. */
     bool notMine{false};
+    /**
+     * What the vault can do for it, from its proven keys against the vault's (WL016): act for it (send, open one,
+     * evacuate), and act on its recovery (its keys, or its recovery set's). Both false until it is proven.
+     */
+    bool canAct{false};
+    bool canRecover{false};
+    /** Said when the vault holds some of its keys but not enough to sign alone, or nobody can sign; "" when not. */
+    std::string signing;
+    /** Said when the vault holds none of its keys but keys of its recovery set; "" when not. */
+    std::string recoveryHeld;
   };
 
   /** What an account has that the wallet's own rule would not give it (WL015), and what that means. */
@@ -138,9 +155,17 @@ public:
     std::string label;
     std::string value;
   };
+  /** An account the action can be made from, in the picker: its number (plain digits) and its name as shown. */
+  struct Choice {
+    std::string id;
+    std::string label;
+  };
 
 protected:
-  /** Bind what every action shows: from, lines, signers, can_send, has_pending, error, notice, busy. */
+  /**
+   * Bind what every action shows: from, lines, signers, can_send, has_pending, error, notice, busy; and the picker of
+   * the account it is made from (choices, pick, from_pick).
+   */
   void bindAction(ui::DataModelConstructor &model);
   /** Show `operation` for the person to send or save. */
   void present(pp::ledger::operation::Operation operation);
@@ -154,7 +179,10 @@ protected:
   virtual void landed(const ui_host::Session::SubmitProgress & /*progress*/) {}
   /** Not in a block: `progress.failure` says what is known of where it went. */
   virtual void sendFailed(const ui_host::Session::SubmitProgress & /*progress*/) {}
-  /** The account chosen (Accounts), or say so; none when none. */
+  /**
+   * The account chosen (Accounts, or the picker), or say so; none when none. The picker offers the wallet's accounts
+   * but those last proven it cannot act for; when it offers one alone and none is chosen, that one is.
+   */
   std::optional<uint64_t> fromAccount();
   /** Whose keys sign, in what the action says of them ("the account's", "its recovery set's"). */
   std::string signersAre_{"the account's"};
@@ -175,7 +203,11 @@ private:
   void sendIt(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void saveFile(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void cancel(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** Another account picked: the action starts again from it. */
+  void pickFrom(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
 
+  std::vector<Choice> choices_;
+  std::string pick_;
   std::function<void(const std::string &)> made_;
   std::optional<pp::ledger::operation::Operation> pending_;
 };
@@ -272,9 +304,15 @@ private:
   void pickNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void prepare(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** The account opened for a key of this vault's, added to the wallet's accounts. */
+  void addOpened(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
 
   /** Their key, from their card; its name and fingerprint as shown. */
   std::string key_;
+  /** The card's key is one this vault holds: the account opened is the person's own. */
+  bool ownKey_{false};
+  /** The account opened is the person's own and not among the wallet's accounts yet. */
+  bool canAdd_{false};
   std::string owner_;
   std::string ownerFingerprint_;
   std::string number_;

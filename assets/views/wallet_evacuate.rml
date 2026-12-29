@@ -7,6 +7,13 @@
   <div class="page" data-model="wevac">
     <div class="card">
       <h1>Evacuate {{from}}</h1>
+      <div class="row" data-if="choices.size &gt; 1 &amp;&amp; !has_pending">
+        <label class="grow">From account</label>
+        <select id="from-pick" class="field" style="width: 320dp;" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
+          <option value="">Choose an account</option>
+          <option data-for="c : choices" data-attr-value="c.id">{{c.label}}</option>
+        </select>
+      </div>
       <p class="muted" data-if="holds != ''">Now: {{holds}} (proven).</p>
       <div data-if="!has_pending">
         <h2>Replace its keys</h2>

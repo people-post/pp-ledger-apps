@@ -34,7 +34,8 @@ struct AppOptions {
    * `idle` (background work done), `answer <path>[|<path>…]` (the next file dialog's choice), `sleep <ms>`,
    * `scroll #id`, `expect #id` (fails the run unless the screen shown has it), `expect-not #id` (fails it if so),
    * `expect-text #id <words>` (fails it unless that element is shown with the words in it), `expect-text-not
-   * #id <words>` (fails it if so),
+   * #id <words>` (fails it if so), `expect-disabled #id` and `expect-enabled #id` (fail it unless that control is
+   * off, or on),
    * `clipboard <text>` (fails it unless the clipboard holds exactly that text), `shot <png>`, `quit`. A failed step
    * ends the run with exit code 1.
    */
@@ -107,6 +108,7 @@ public:
   bool running() const { return running_; }
 
 private:
+  class DisabledGuard;
   void drainPosted();
   std::optional<std::vector<std::string>> takeAnswer();
   /** Advance the development script; false once it quits. */
@@ -129,6 +131,7 @@ private:
   int idleSeconds_{0};
   std::function<void()> onIdle_;
   bool idleFired_{false};
+  std::unique_ptr<DisabledGuard> disabledGuard_;
 };
 
 } // namespace apps::ui_host

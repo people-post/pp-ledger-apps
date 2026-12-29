@@ -150,7 +150,9 @@ button:hover { background-color: #d1d5db; }
 button.primary { background-color: #2563eb; color: #ffffff; }
 button.primary:hover { background-color: #1d4ed8; }
 button.small { font-size: 13dp; padding: 4dp 10dp; }
-button:disabled { background-color: #e5e7eb; color: #9ca3af; cursor: default; }
+/* A button is not a form control here: its disabled attribute is what marks it off (UiApp stops its clicks). */
+button:disabled, button[disabled], button.primary[disabled]:hover, button[disabled]:hover {
+  background-color: #e5e7eb; color: #9ca3af; cursor: default; }
 
 /* Lists */
 .item {

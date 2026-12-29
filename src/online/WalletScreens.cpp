@@ -12,6 +12,8 @@
 #include "ledger/common/Utilities.h"
 #include "core/payment/codec/PayRequest.h"
 
+#include <ui/dom/Event.h>
+
 #include <sodium.h>
 
 #include <algorithm>
@@ -157,6 +159,10 @@ void AccountsScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("proven", &Row::proven);
     row.RegisterMember("absent", &Row::absent);
     row.RegisterMember("not_mine", &Row::notMine);
+    row.RegisterMember("can_act", &Row::canAct);
+    row.RegisterMember("can_recover", &Row::canRecover);
+    row.RegisterMember("signing", &Row::signing);
+    row.RegisterMember("recovery_held", &Row::recoveryHeld);
   }
   model.RegisterArray<std::vector<Row>>();
   if (auto line = model.RegisterStruct<CheckLine>()) {
@@ -283,7 +289,12 @@ void AccountsScreen::read() {
         const auto &accounts = desk_.book().accounts;
         const auto keys = session_.vault.keys();
         const std::vector<KeyInfo> vaultKeys = keys ? keys.value() : std::vector<KeyInfo>{};
+        std::vector<std::string> held;
+        for (const auto &k : vaultKeys) {
+          held.push_back(k.publicKey);
+        }
         rows_.clear();
+        desk_.cannotAct.clear();
         for (size_t i = 0; i < accounts.size(); ++i) {
           Row row{accounts[i].label, formatAmount(accounts[i].id), "", "", "", "", "", "", "", "", false};
           const Read *r = i < results->size() ? &(*results)[i] : nullptr;
@@ -295,11 +306,10 @@ void AccountsScreen::read() {
             row.state = provenText("proven absent", *r->account);
             row.absent = true;
             row.proven = true;
+            desk_.cannotAct.insert(accounts[i].id);
           } else {
             const auto &w = r->account->wallet;
-            const bool held = std::any_of(w.publicKeys.begin(), w.publicKeys.end(), [&](const std::string &k) {
-              return std::any_of(vaultKeys.begin(), vaultKeys.end(), [&](const KeyInfo &mine) { return mine.publicKey == k; });
-            });
+            const auto check = net::checkAccountRule(w, held);
             auto symbol = [&](uint64_t token) {
               const auto it = symbols->find(token);
               return it == symbols->end() ? std::string() : it->second;
@@ -324,16 +334,30 @@ void AccountsScreen::read() {
                                       "If you did not ask for it, ask its recovery keys' holders to withdraw it.");
             row.state = provenText("proven", *r->account);
             row.proven = true;
-            row.notMine = !held;
+            row.notMine = check.watched();
+            // WL016: what the vault can sign for decides what the row offers; the chain still decides what lands.
+            row.canAct = !check.watched() && !check.nobodyCanSign();
+            row.canRecover = row.canAct || check.recoveryMine > 0;
+            if (check.nobodyCanSign()) {
+              row.signing = "Nobody can sign for it: it needs " + std::to_string(check.minSignatures) +
+                            " signatures from " + counted(check.keys, "key", "keys") + ".";
+            } else if (row.canAct && check.needsOthers()) {
+              row.signing = "This wallet holds " + std::to_string(check.mine) + " of the " +
+                            std::to_string(check.minSignatures) +
+                            " signatures it needs: what you prepare for it is saved as an operation file for its "
+                            "other signers.";
+            }
+            if (check.watched() && check.recoveryMine > 0) {
+              row.recoveryHeld = "This wallet holds keys of its recovery set: Recovery… acts as that set.";
+            }
+            if (!row.canAct) {
+              desk_.cannotAct.insert(accounts[i].id);
+            }
           }
           rows_.push_back(std::move(row));
         }
         // WL015: every account proven with a key of the wallet's, against its own rule; one that breaks it is asked
         // about unless the person accepted it as it is.
-        std::vector<std::string> held;
-        for (const auto &k : vaultKeys) {
-          held.push_back(k.publicKey);
-        }
         const auto &book = desk_.book().accounts;
         waiting_.clear();
         for (const auto &r : *results) {
@@ -500,7 +524,12 @@ void AccountsScreen::refreshAll(ui::DataModelHandle, ui::Event &, const ui::Vari
 void AccountsScreen::choose(const ui::VariantList &args, const std::string &screen) {
   const int index = indexArg(args);
   const auto &accounts = desk_.book().accounts;
-  if (index < 0 || index >= static_cast<int>(accounts.size())) {
+  if (index < 0 || index >= static_cast<int>(accounts.size()) || index >= static_cast<int>(rows_.size())) {
+    return;
+  }
+  // The buttons are off for what the vault cannot sign; a click that reaches here anyway does nothing.
+  const Row &row = rows_[static_cast<size_t>(index)];
+  if (!(screen == "recovery" ? row.canRecover : row.canAct)) {
     return;
   }
   desk_.selected = accounts[static_cast<size_t>(index)].id;
@@ -538,6 +567,14 @@ void WalletAction::bindAction(ui::DataModelConstructor &model) {
   model.BindEventCallback("action_send", &WalletAction::sendIt, this);
   model.BindEventCallback("action_file", &WalletAction::saveFile, this);
   model.BindEventCallback("action_cancel", &WalletAction::cancel, this);
+  if (auto choice = model.RegisterStruct<Choice>()) {
+    choice.RegisterMember("id", &Choice::id);
+    choice.RegisterMember("label", &Choice::label);
+  }
+  model.RegisterArray<std::vector<Choice>>();
+  model.Bind("choices", &choices_);
+  model.Bind("pick", &pick_);
+  model.BindEventCallback("from_pick", &WalletAction::pickFrom, this);
 }
 
 void WalletAction::say(const std::string &error, const std::string &notice) {
@@ -547,11 +584,23 @@ void WalletAction::say(const std::string &error, const std::string &notice) {
 }
 
 std::optional<uint64_t> WalletAction::fromAccount() {
+  choices_.clear();
+  for (const auto &a : desk_.book().accounts) {
+    if (!desk_.cannotAct.count(a.id)) {
+      choices_.push_back({std::to_string(a.id), a.label.empty() ? formatAmount(a.id)
+                                                                : a.label + " (" + formatAmount(a.id) + ")"});
+    }
+  }
+  if (!desk_.selected && choices_.size() == 1) {
+    desk_.selected = std::stoull(choices_.front().id);
+  }
   if (!desk_.selected) {
     from_ = "none chosen";
-    say("Choose the account under Accounts.");
+    pick_.clear();
+    say(choices_.empty() ? "Add your account under Accounts first." : "Choose the account it is made from.");
     return std::nullopt;
   }
+  pick_ = std::to_string(*desk_.selected);
   from_ = formatAmount(*desk_.selected);
   for (const auto &a : desk_.book().accounts) {
     if (a.id == *desk_.selected && !a.label.empty()) {
@@ -559,6 +608,17 @@ std::optional<uint64_t> WalletAction::fromAccount() {
     }
   }
   return desk_.selected;
+}
+
+void WalletAction::pickFrom(ui::DataModelHandle, ui::Event &event, const ui::VariantList &) {
+  // The select's own value: the bound `pick` may be written after this listener runs.
+  pick_ = event.GetParameter<std::string>("value", pick_);
+  const auto picked = std::find_if(choices_.begin(), choices_.end(), [&](const Choice &c) { return c.id == pick_; });
+  if (busy_ || picked == choices_.end() || (desk_.selected && std::to_string(*desk_.selected) == pick_)) {
+    return;
+  }
+  desk_.selected = std::stoull(picked->id);
+  willShow();
 }
 
 void WalletAction::clearPending() {
@@ -1167,6 +1227,9 @@ void OpenAccountScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("open_pick", &OpenAccountScreen::pickNumber, this);
   model.BindEventCallback("open_prepare", &OpenAccountScreen::prepare, this);
   model.BindEventCallback("open_copy", &OpenAccountScreen::copyNumber, this);
+  model.Bind("own_key", &ownKey_);
+  model.Bind("can_add", &canAdd_);
+  model.BindEventCallback("open_add", &OpenAccountScreen::addOpened, this);
 }
 
 void OpenAccountScreen::willShow() {
@@ -1191,6 +1254,14 @@ void OpenAccountScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::V
     key_ = card.value().publicKey;
     owner_ = card.value().name.empty() ? "their key" : card.value().name;
     ownerFingerprint_ = pp::ledger::operation::fingerprint(key_);
+    const auto keys = session_.vault.keys();
+    ownKey_ = keys && std::any_of(keys.value().begin(), keys.value().end(),
+                                  [&](const KeyInfo &k) { return k.publicKey == key_; });
+    canAdd_ = false;
+    if (ownKey_) {
+      say("", "That key is in this wallet: the account will be yours, for that key alone.");
+      return;
+    }
     say("", "Check the fingerprint with " + owner_ + " (by phone or in person): the account will be that key's alone.");
   });
 }
@@ -1303,7 +1374,8 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
         sending_ = idValue;
         total_ = formatAmount(value + *fee);
         present(*made);
-        lines_.push_back({"It belongs to", owner_ + "'s key alone (" + ownerFingerprint_ + ")"});
+        lines_.push_back({"It belongs to", (ownKey_ ? "your key " + owner_ + ", in this wallet," : owner_ + "'s key") +
+                                               " alone (" + ownerFingerprint_ + ")"});
         lines_.push_back({"You pay", formatAmount(value) + " + the fee " + formatAmount(*fee) + " = " + total_});
         say("", "");
       });
@@ -1336,9 +1408,13 @@ void OpenAccountScreen::afterSent() {
         number_.clear();
         amount_.clear();
         total_.clear();
+        const auto &accounts = desk_.book().accounts;
+        canAdd_ = ownKey_ && std::none_of(accounts.begin(), accounts.end(),
+                                          [&](const wallet::FollowedAccount &a) { return a.id == id; });
         say("", "Opened. Account " + opened_ + " is proven at block " + formatAmount((*proven)->provenAtBlock) +
-                    ", holding " + formatAmount(native((*proven)->wallet)) + ". Give " + owner_ +
-                    " its number: they add it under Accounts.");
+                    ", holding " + formatAmount(native((*proven)->wallet)) + "." +
+                    (ownKey_ ? " Its key is in this wallet: add it to your accounts here."
+                             : " Give " + owner_ + " its number: they add it under Accounts."));
       });
 }
 
@@ -1351,6 +1427,23 @@ void OpenAccountScreen::copyNumber(ui::DataModelHandle, ui::Event &, const ui::V
     return;
   }
   say("", "Copied account number " + openedId_ + ".");
+}
+
+void OpenAccountScreen::addOpened(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  auto id = parseAmount(openedId_);
+  if (!canAdd_ || !id) {
+    return;
+  }
+  auto &accounts = desk_.book().accounts;
+  // Opened by this wallet for one of its keys, alone (WL015's rule): nothing to ask about when it is read.
+  accounts.push_back({id.value(), owner_ == "their key" ? "" : owner_});
+  if (auto saved = desk_.save(); !saved) {
+    accounts.pop_back();
+    say(saved.error().message);
+    return;
+  }
+  canAdd_ = false;
+  say("", "Added account " + opened_ + " to this wallet: it is under Accounts.");
 }
 
 // ---- Recovery ----

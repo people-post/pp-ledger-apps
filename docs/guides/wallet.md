@@ -51,7 +51,12 @@ is *proven absent*. What the wallet cannot prove
   (`1,000 ACME`), proven too. The wallet proves both accounts, then shows what the transfer does. If this wallet holds
   enough of the account's keys: *Sign and send*; it follows the transfer into a block and proves the
   balance again. If others must sign too: *Save as an operation file…* and hand it to them
-  ([Signing](signing.md)).
+  ([Signing](signing.md)). Send from the menu offers the accounts this wallet can send from, and takes the only one
+  when there is one.
+- **What an account offers**: only what this wallet's keys can sign for. An account you only watch (someone else's,
+  none of its keys here) offers no *Send…*, *Open one…* or *Evacuate…*, and *Recovery…* only if this wallet holds
+  keys of its recovery set. If it needs more signatures than this wallet holds, what you prepare is saved as an
+  operation file for its other signers, and its row says so.
 - **Pay a request** (Send… on the account that pays): paste the payment request a service gave you — the text
   starting `pp-pay-v1:` — and *Read and prepare*. The wallet pays only on the network it pinned, and only before the
   request ends. It proves the account the request pays and shows the request's fields: who it pays, the amount, its
@@ -72,6 +77,9 @@ it to you. On Accounts, *Open one…* on the account that pays, then:
 
 They add the number under Accounts. If it says no account has that number yet, they read again once you say it is
 open; if it says the account belongs to other keys, the number or the card was wrong.
+
+If the card is for a key this wallet holds (a second account of your own), the wallet says so before you sign, and
+once it is open *Add it to this wallet* puts it under Accounts.
 
 ### When the wallet asks about an account
 

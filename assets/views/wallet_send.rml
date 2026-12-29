@@ -6,7 +6,14 @@
 <body template="frame">
   <div class="page" data-model="wsend">
     <div class="card">
-      <h1>Send from {{from}}</h1>
+      <h1 id="send-title">Send from {{from}}</h1>
+      <div class="row" data-if="choices.size &gt; 1 &amp;&amp; !has_pending">
+        <label class="grow">From account</label>
+        <select id="from-pick" class="field" style="width: 320dp;" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
+          <option value="">Choose an account</option>
+          <option data-for="c : choices" data-attr-value="c.id">{{c.label}}</option>
+        </select>
+      </div>
       <p class="muted" data-if="balance != ''">It holds {{balance}} of the native token (proven).</p>
       <div data-if="!has_pending">
         <label>Pay a request: paste it (it starts pp-pay-v1:)</label>
