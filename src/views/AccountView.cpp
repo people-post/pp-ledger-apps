@@ -31,7 +31,7 @@ void bindAccountView(ui::DataModelConstructor &model, AccountView &view, Account
     return [&actions, action](ui::DataModelHandle, ui::Event &, const ui::VariantList &) { (actions.*action)(); };
   };
   model.BindEventCallback("account_back", plain(&AccountActions::back));
-  model.BindEventCallback("account_refresh", plain(&AccountActions::refresh));
+  model.BindEventCallback("account_read_again", plain(&AccountActions::readAgain));
   model.BindEventCallback("account_send", plain(&AccountActions::send));
   model.BindEventCallback("account_receive", plain(&AccountActions::receive));
   model.BindEventCallback("account_open_for", plain(&AccountActions::openFor));

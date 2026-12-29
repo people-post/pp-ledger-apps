@@ -48,7 +48,8 @@ class AccountActions {
 public:
   /** Back to the home page. */
   virtual void back() = 0;
-  virtual void refresh() = 0;
+  /** Read the account again ("Read again"; not named refresh, which a Screen uses to redraw). */
+  virtual void readAgain() = 0;
   virtual void send() = 0;
   virtual void receive() = 0;
   /** Open an account for someone, paid from this one. */

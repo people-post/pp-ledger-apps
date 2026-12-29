@@ -41,7 +41,7 @@ void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, Accou
   model.BindEventCallback("accounts_send", plain(&AccountsActions::send));
   model.BindEventCallback("accounts_receive", plain(&AccountsActions::receive));
   model.BindEventCallback("accounts_add", plain(&AccountsActions::add));
-  model.BindEventCallback("accounts_refresh", plain(&AccountsActions::refresh));
+  model.BindEventCallback("accounts_read_again", plain(&AccountsActions::readAgain));
   model.BindEventCallback("accounts_keep_checked", plain(&AccountsActions::keepChecked));
   model.BindEventCallback("accounts_remove_checked", plain(&AccountsActions::removeChecked));
   model.BindEventCallback("accounts_select",

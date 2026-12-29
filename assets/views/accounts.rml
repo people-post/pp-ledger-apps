@@ -46,7 +46,7 @@
       <div class="card">
         <div class="card-head">
           <h2>Your accounts</h2>
-          <button id="accounts-refresh" class="small link" data-event-click="accounts_refresh()" data-attrif-disabled="busy">Read again</button>
+          <button id="accounts-refresh" class="small link" data-event-click="accounts_read_again()" data-attrif-disabled="busy">Read again</button>
         </div>
         <p class="sub" data-if="tip_line != ''">{{tip_line}}</p>
         <p class="sub" data-if="yours.size == 0">No accounts yet: add your account's number below.</p>

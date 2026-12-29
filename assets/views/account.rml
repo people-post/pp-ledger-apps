@@ -62,7 +62,7 @@
         <label for="fold-account-proof" class="fold"><span class="grow">How it is proven</span><span class="chev">&#x203A;</span></label>
         <div class="fold-body">
           <p class="sub" data-for="l : how_proven">{{l}}</p>
-          <button id="account-refresh" class="small" data-event-click="account_refresh()" data-attrif-disabled="busy">Read again</button>
+          <button id="account-refresh" class="small" data-event-click="account_read_again()" data-attrif-disabled="busy">Read again</button>
         </div>
       </div>
     </div>

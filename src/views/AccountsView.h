@@ -63,8 +63,8 @@ public:
   virtual void receive() = 0;
   /** Add AccountsView::newNumber under AccountsView::newName. */
   virtual void add() = 0;
-  /** Read every account again. */
-  virtual void refresh() = 0;
+  /** Read every account again ("Read again"; not named refresh, which a Screen uses to redraw). */
+  virtual void readAgain() = 0;
   /** The person keeps the account under check (AccountsView::check). */
   virtual void keepChecked() = 0;
   /** The person removes the account under check from the wallet. */
