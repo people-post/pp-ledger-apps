@@ -212,6 +212,27 @@ std::string unitOf(uint64_t token, const std::map<uint64_t, std::string> &symbol
 }
 
 /** A balance, grouped, with its sign (an issuer's own token is negative). */
+/** a + b, stopped at the type's most or least instead of wrapping; `capped` set when it stops. */
+uint64_t addCapped(uint64_t a, uint64_t b, bool &capped) {
+  if (b > std::numeric_limits<uint64_t>::max() - a) {
+    capped = true;
+    return std::numeric_limits<uint64_t>::max();
+  }
+  return a + b;
+}
+
+int64_t addCapped(int64_t a, int64_t b, bool &capped) {
+  if (b > 0 && a > std::numeric_limits<int64_t>::max() - b) {
+    capped = true;
+    return std::numeric_limits<int64_t>::max();
+  }
+  if (b < 0 && a < std::numeric_limits<int64_t>::min() - b) {
+    capped = true;
+    return std::numeric_limits<int64_t>::min();
+  }
+  return a + b;
+}
+
 /** |amount|, also for the lowest int64. */
 uint64_t magnitude(int64_t amount) {
   return amount < 0 ? static_cast<uint64_t>(-(amount + 1)) + 1 : static_cast<uint64_t>(amount);
@@ -444,6 +465,9 @@ void AccountsScreen::show() {
   view_.canReceive = false;
   view_.tipLine = tip_;
   uint64_t total = 0;
+  // Sums of numbers a network gives stop at their type's most instead of wrapping, and the page says "at least".
+  bool totalCapped = false;
+  std::set<uint64_t> tokensCapped;
   size_t proven = 0;
   size_t unknown = 0;
   std::map<uint64_t, int64_t> tokens;
@@ -474,11 +498,15 @@ void AccountsScreen::show() {
     if (!f.proven) {
       ++unknown;
     } else if (f.exists && !f.stuck) { // what nobody can sign for is not money anyone can move; its page says so
-      total += f.native;
+      total = addCapped(total, f.native, totalCapped);
       ++proven;
       for (const auto &[token, amount] : f.others) {
         if (token != a.id || amount >= 0) { // an issuer's own token: what it has issued, not what it holds
-          tokens[token] += amount;
+          bool capped = false;
+          tokens[token] = addCapped(tokens[token], amount, capped);
+          if (capped) {
+            tokensCapped.insert(token);
+          }
         }
       }
     }
@@ -498,14 +526,15 @@ void AccountsScreen::show() {
     view_.totalLine = desk_.book().accounts.empty() ? "Add your account below to see what it holds." : "";
   } else {
     view_.total = {formatAmount(total), unit, ""};
-    std::string line = "in " + counted(proven, "account", "accounts");
+    std::string line = (totalCapped ? "At least this, in " : "in ") + counted(proven, "account", "accounts");
     size_t shown = 0;
     for (const auto &[token, amount] : tokens) {
       if (amount <= 0) {
         continue;
       }
       if (++shown == 1) {
-        line += ", and " + signedAmount(amount) + " " + unitOf(token, desk_.symbols);
+        line += std::string(", and ") + (tokensCapped.count(token) ? "at least " : "") + signedAmount(amount) + " " +
+                unitOf(token, desk_.symbols);
       }
     }
     if (shown > 1) {
@@ -845,15 +874,18 @@ void ReceiveScreen::willShow() {
   view_.arrived.clear();
   view_.error.clear();
   view_.choices.clear();
-  // The wallet's accounts it can receive into: listed, and not proven absent or someone else's.
+  // The accounts a payer may be given: listed, and whose last read proved them worth receiving into (canReceive).
+  // A payment cannot be taken back, so a number not proven yet waits for a proof.
   const auto held = heldKeys(session_);
+  size_t unproven = 0;
   for (const auto &a : desk_.book().accounts) {
     const auto it = desk_.reads.find(a.id);
-    if (it != desk_.reads.end()) {
-      const AccountFacts f = factsOf(it->second, held, desk_.symbols, &a);
-      if (f.proven && !f.canReceive) {
-        continue;
-      }
+    if (it == desk_.reads.end() || !it->second.account) {
+      ++unproven;
+      continue;
+    }
+    if (!factsOf(it->second, held, desk_.symbols, &a).canReceive) {
+      continue;
     }
     view_.choices.push_back({std::to_string(a.id), a.label.empty() ? std::to_string(a.id) : a.label});
   }
@@ -868,7 +900,8 @@ void ReceiveScreen::willShow() {
   view_.number.clear();
   view_.proofLine.clear();
   if (view_.choices.empty()) {
-    view_.error = "No account to receive into yet: add yours under Accounts.";
+    view_.error = unproven > 0 ? "No account proven to receive into yet: read again under Accounts."
+                               : "No account to receive into yet: add yours under Accounts.";
   }
   if (!chosen.empty()) {
     pick(chosen);
@@ -1026,7 +1059,7 @@ void ReceiveScreen::read() {
             for (size_t i = 0; i < grew.size(); ++i) {
               list += (i == 0 ? "" : ", ") + grew[i];
             }
-            view_.arrived = list + " arrived, " + provenText("proven", a) + ".";
+            view_.arrived = list + " arrived since you began watching, " + provenText("proven", a) + ".";
             view_.watching = false; // done: something came
           }
         }
