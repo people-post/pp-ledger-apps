@@ -138,6 +138,15 @@ TEST(AdminOperationsTest, RotatingTheAdminSetKeepsItsShape) {
   EXPECT_EQ(carried.genesis.wallet.minSignatures, 3u);
 }
 
+TEST(AdminOperationsTest, ABeaconKeyMayNotBeTheBeaconAnAdminOrARecoveryKey) {
+  const auto info = chain();
+  const auto &authority = info.meta.authority;
+  EXPECT_TRUE(checkBeaconKey(info, key()));
+  EXPECT_FALSE(checkBeaconKey(info, authority.beacon.publicKey));
+  EXPECT_FALSE(checkBeaconKey(info, info.meta.genesis.wallet.publicKeys[1]));
+  EXPECT_FALSE(checkBeaconKey(info, authority.recovery.publicKeys[2]));
+}
+
 TEST(AdminOperationsTest, TheNextBeaconCertificateIsTheNextGeneration) {
   const ChainInfo info = chain();
   // An admin key cannot be the beacon's.

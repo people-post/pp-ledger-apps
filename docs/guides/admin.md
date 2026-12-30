@@ -35,3 +35,4 @@ current admins are ticked.
 When the beacon's operator moves to a new signing key, they give you its key card (role "beacon").
 Choose it and *Make the certificate…*: once signed and submitted, the beacon signs with the new key.
 Do this only together with the beacon's operator.
+A card that is the beacon's current key, an admin key or a recovery key is refused when chosen.
