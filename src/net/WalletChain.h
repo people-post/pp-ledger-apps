@@ -35,10 +35,23 @@ struct VerifiedTip {
   int64_t timestamp{0};
   /** How old the tip may be on this computer's clock (freshBoundSeconds of the config in force); 0: no bound. */
   int64_t freshForSeconds{0};
+  /** Slot length (seconds) and slots per epoch of the config the tip's trail checked back to block 0; 0: unknown. */
+  uint64_t slotDuration{0};
+  uint64_t slotsPerEpoch{0};
   /** tipFresh when tipAndBlocks checked it, on this computer's clock. Only that check says fresh: a tip nobody
    * checked is not. */
   bool fresh{false};
 };
+
+/** "12 s", "5 min", "3 h", "2 days": a span of seconds as people read it (negative counts as 0). */
+std::string spanText(int64_t seconds);
+
+/** How long `slots` slots of `slotSeconds` each last; none when it is past any span (int64 seconds). */
+std::optional<int64_t> slotsSeconds(uint64_t slots, uint64_t slotSeconds);
+
+/** "3600 s (60 min)", "5000 s (about 83 min)", "90 s"; empty when either parameter is 0 (unknown) or the
+ * product is past any span. */
+std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch);
 
 /** Seconds a tip may trail this computer's clock beyond the chain's own heartbeat: room for clock skew. */
 inline constexpr int64_t kClockSkewSeconds = 120;
