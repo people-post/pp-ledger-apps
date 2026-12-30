@@ -261,8 +261,6 @@ test "$(balance "$account")" -lt $((ownerBefore - 90)) ||
 echo "✓ Wallet: account $account opened account $friend for the friend's key alone, funded with 90; its number copied"
 # An account opened for a key the wallet holds itself (owner.key, in its vault since step 6): the person's own.
 mine=$(((1 << 30) + 4000 + RANDOM))
-rm -f "$out/mine.ppcard"
-"$build/src/apps/devfixture/pp-ledger-devfixture" card-file owner "Mine" "$out/owner.key" "$out/mine.ppcard"
 run_app wallet "$out/wallet-home" wallet-open-own.script
 "$client" -b --host "$node" account "$mine" 2>/dev/null | tr -d ' \n' >"$out/mine.json"
 grep -q '"minSignatures":1' "$out/mine.json" && grep -qiF "$(tr -d ' \n' <"$out/owner.pub")" "$out/mine.json" ||

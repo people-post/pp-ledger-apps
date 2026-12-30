@@ -2,6 +2,7 @@
 
 #include "net/AccountRule.h"
 #include "net/TokenOperations.h"
+#include "core/AddressBook.h"
 #include "core/Operations.h"
 #include "core/Roles.h"
 #include "ledger/common/BinaryPack.hpp"
@@ -2081,7 +2082,11 @@ void OpenAccountScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("amount", &amount_);
   model.Bind("total", &total_);
   model.Bind("opened", &opened_);
+  model.Bind("known_keys", &knownRows_);
+  model.Bind("choosing", &choosing_);
   model.BindEventCallback("open_card", &OpenAccountScreen::chooseCard, this);
+  model.BindEventCallback("open_known", &OpenAccountScreen::toggleKnownKeys, this);
+  model.BindEventCallback("open_pick_key", &OpenAccountScreen::pickKnownKey, this);
   model.BindEventCallback("open_pick", &OpenAccountScreen::pickNumber, this);
   model.BindEventCallback("open_prepare", &OpenAccountScreen::prepare, this);
   model.BindEventCallback("open_copy", &OpenAccountScreen::copyNumber, this);
@@ -2092,9 +2097,13 @@ void OpenAccountScreen::bind(ui::DataModelConstructor &model) {
 
 void OpenAccountScreen::willShow() {
   clearPending();
+  // The list is read again when opened: Keys and people may have changed meanwhile.
+  closeKnownKeys();
+  // The signing line is about the paying account; what the new account's key is said apart, in the warning.
+  signersAre_ = "the paying account's";
   total_.clear();
   if (fromAccount()) {
-    say("", "Their key card, a number for the account and what it starts with: the account is theirs, opened and "
+    say("", "Their key, a number for the account and what it starts with: the account is theirs, opened and "
             "funded from yours.");
   }
 }
@@ -2109,19 +2118,59 @@ void OpenAccountScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::V
       say(card.error().message);
       return;
     }
-    key_ = card.value().publicKey;
-    owner_ = card.value().name.empty() ? "their key" : card.value().name;
-    ownerFingerprint_ = pp::ledger::operation::fingerprint(key_);
-    const auto keys = session_.vault.keys();
-    ownKey_ = keys && std::any_of(keys.value().begin(), keys.value().end(),
-                                  [&](const KeyInfo &k) { return k.publicKey == key_; });
-    canAdd_ = false;
-    if (ownKey_) {
-      say("", "That key is in this wallet: the account will be yours, for that key alone.");
-      return;
-    }
-    say("", "Check the fingerprint with " + owner_ + " (by phone or in person): the account will be that key's alone.");
+    setOwner(card.value().publicKey, card.value().name);
   });
+}
+
+void OpenAccountScreen::setOwner(const std::string &publicKey, const std::string &name) {
+  key_ = publicKey;
+  owner_ = name.empty() ? "their key" : name;
+  ownerFingerprint_ = pp::ledger::operation::fingerprint(key_);
+  const auto keys = session_.vault.keys();
+  ownKey_ = keys && std::any_of(keys.value().begin(), keys.value().end(),
+                                [&](const KeyInfo &k) { return k.publicKey == key_; });
+  canAdd_ = false;
+  if (ownKey_) {
+    say("", "That key is in this wallet: the account will be yours, for that key alone.");
+    return;
+  }
+  say("", "Check the fingerprint with " + owner_ + " (by phone or in person): the account will be that key's alone.");
+}
+
+void OpenAccountScreen::closeKnownKeys() {
+  choosing_ = false;
+  knownRows_.clear();
+  knownKeys_.clear();
+  knownNames_.clear();
+}
+
+void OpenAccountScreen::toggleKnownKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  const bool open = !choosing_;
+  closeKnownKeys();
+  if (!open) {
+    return;
+  }
+  choosing_ = true;
+  // A read error is said, never taken for "no keys" (knownOwnerKeys).
+  const auto known = knownOwnerKeys(session_.vault);
+  for (const auto &key : known.keys) {
+    knownRows_.push_back(
+        {key.yours ? key.name + " (yours)" : key.name, pp::ledger::operation::fingerprint(key.publicKey)});
+    knownKeys_.push_back(key.publicKey);
+    knownNames_.push_back(key.name);
+  }
+  say(known.problem);
+}
+
+void OpenAccountScreen::pickKnownKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  const int index = indexArg(args);
+  if (index < 0 || index >= static_cast<int>(knownKeys_.size())) {
+    return;
+  }
+  const std::string key = knownKeys_[index];
+  const std::string name = knownNames_[index];
+  closeKnownKeys();
+  setOwner(key, name);
 }
 
 void OpenAccountScreen::pickNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -2164,7 +2213,7 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
   opened_.clear();
   openedId_.clear();
   if (key_.empty()) {
-    say("Choose their key card first: the account will be that key's alone.");
+    say("Choose their key first (a key card or from Keys and people): the account will be that key's alone.");
     return;
   }
   auto id = parseAmount(number_);

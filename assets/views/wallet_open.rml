@@ -18,11 +18,19 @@
         <p class="muted">For a friend who has no account yet: they make a key in their wallet (Keys, Make a new key),
           save its key card and give it to you. The account you open is theirs, for their key alone; what it starts
           with comes from your account.</p>
-        <label>Their key card</label>
+        <label>Their key</label>
         <div class="row">
           <span class="grow" data-if="owner != ''"><strong>{{owner}}</strong> · <span class="mono fp">{{owner_fingerprint}}</span></span>
           <span class="grow muted" data-if="owner == ''">None chosen</span>
-          <button id="open-card" data-event-click="open_card()" data-attrif-disabled="busy">Choose their key card…</button>
+          <button id="open-known" data-event-click="open_known()" data-attrif-disabled="busy">Choose from Keys and people</button>
+          <button id="open-card" data-event-click="open_card()" data-attrif-disabled="busy">Add a key card…</button>
+        </div>
+        <div data-if="choosing" style="margin-bottom: 12dp;">
+          <p class="muted" data-if="known_keys.size == 0 &amp;&amp; error == ''">Keys and people holds no owner keys yet.</p>
+          <div class="item" data-for="key : known_keys">
+            <span class="grow">{{key.label}} (<span class="fp">{{key.value}}</span>)</span>
+            <button class="small" data-attr-id="'open-key-' + it_index" data-event-click="open_pick_key(it_index)">Choose</button>
+          </div>
         </div>
         <label>The new account's number</label>
         <div class="row">
@@ -41,11 +49,11 @@
             <span class="value">{{line.value}}</span>
           </div>
         </div>
-        <p id="open-warning" class="warning" data-if="!own_key">The new account belongs to {{owner}}'s key alone:
-          neither you nor this wallet can sign for it or take anything back from it. {{total}} (the amount and the
-          fee) leaves {{from}} for good.</p>
-        <p id="open-own" class="note" data-if="own_key">The new account is yours: its key, {{owner}}, is in this
-          wallet. {{total}} (the amount and the fee) leaves {{from}}.</p>
+        <p id="open-warning" class="warning" data-if="!own_key">The new account's only key is {{owner}}'s, and this
+          wallet holds no key for it: you cannot sign for the account or take anything back from it.
+          {{total}} (the amount and the fee) leaves {{from}} for good.</p>
+        <p id="open-own" class="note" data-if="own_key">The new account's only key is {{owner}}, and this wallet
+          holds it: the account is yours. {{total}} (the amount and the fee) leaves {{from}}.</p>
         <p class="muted">{{signers}}</p>
         <div class="row">
           <button id="action-send" class="primary" data-if="can_send" data-event-click="action_send()" data-attrif-disabled="busy">Sign and send</button>

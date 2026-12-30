@@ -1,7 +1,7 @@
-# Against a running chain, after wallet-open.script: the owner's wallet opens an account for a key card of a key it
-# holds — from the page of the account it is made from — and the card says the account is the person's own; once in
-# a block, it offers to add it, and added it is proven, can be sent from, and is not asked about (WL015: one key, the
-# wallet's).
+# Against a running chain, after wallet-open.script: the owner's wallet opens an account for a key it holds, picked
+# from the vault's owner keys on the page of the account it is made from, and the card says the account is the
+# person's own; once in a block, it offers to add it, and added it is proven, can be sent from, and is not asked
+# about (WL015: one key, the wallet's).
 wait 5
 click #unlock-passphrase
 type wallet passphrase
@@ -21,9 +21,12 @@ idle
 wait 3
 expect-not #from-pick
 expect-text #open-title issuer
-answer @OUT@/mine.ppcard
-click #open-card
+click #open-known
+idle
 wait 3
+click #open-key-0
+wait 3
+expect-not #open-key-0
 click #open-number
 type @MINE@
 click #open-amount
