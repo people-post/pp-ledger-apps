@@ -20,6 +20,7 @@ public:
   explicit KeysScreen(Session &session, std::string role = "admin") : session_(session), newRole_(std::move(role)) {}
   void willShow() override;
   std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
+  void dropRefused(const std::string &reason) override { say(reason); }
 
   struct KeyRow {
     std::string id;

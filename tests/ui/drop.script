@@ -1,5 +1,5 @@
-# Files dropped on the window: a key card is previewed as if chosen with the button; a file the page does not
-# take, and a directory, are refused with the reason shown.
+# Files dropped on the window (as SDL drop events): a key card is previewed as if chosen with the button; a drop the
+# page cannot take is refused with the reason in the page's own error line.
 wait 5
 click #unlock-passphrase
 type fixture passphrase
@@ -10,16 +10,23 @@ click #nav-keys
 idle
 wait 3
 drop @OUT@/kim.ppcard
+wait 3
 idle
 wait 3
 expect #card-preview
+drop @OUT@/kim.ppcard
+wait 3
+expect-text #keys-error cancel it, first
 click #card-preview-cancel
 wait 3
 drop @OUT@/kim.ppcard|@OUT@/kim.key
-expect-text #drop-tip one file
+wait 3
+expect-text #keys-error one file
 drop @FIXTURE@/transfer.json
-expect-text #drop-tip Drop a key
+wait 3
+expect-text #keys-error Drop a key
 drop @FIXTURE@
-expect-text #drop-tip not a regular file
+wait 3
+expect-text #keys-error not a file this page can take
 shot @OUT@/drop-refused.png
 quit

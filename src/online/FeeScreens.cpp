@@ -553,6 +553,9 @@ void RelaysScreen::importCsvFile(const std::string &path) {
 }
 
 std::string RelaysScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (!hasDraft_) {
+    return "Uptimes are for a round: read its period first (Period), then drop the CSV.";
+  }
   if (paths.size() != 1) {
     return "Drop one CSV file.";
   }

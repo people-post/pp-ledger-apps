@@ -102,7 +102,7 @@ public:
   void chooseFileToSave(const std::vector<FileFilter> &filters, const std::string &suggested,
                         std::function<void(std::optional<std::string>)> done);
 
-  /** Files dropped on the window: refused here when not a regular file, else offered to the screen shown. */
+  /** Files dropped on the window: refused when one is not a regular file, else offered to the screen shown. */
   void dropFiles(const std::vector<std::string> &paths);
 
   /** Call `onIdle` once nobody has touched the app for `seconds` (again after the next touch). */
@@ -143,8 +143,8 @@ private:
   int scriptWait_{0};
   bool scriptFailed_{false};
   std::vector<std::string> dialogAnswers_;
-  void showDropNotice(const std::string &reason);
-  int dropNoticeSerial_{0};
+  /** The paths of a script's last `drop`, alive while its events wait in SDL's queue. */
+  std::vector<std::string> scriptDrops_;
   int idleSeconds_{0};
   std::function<void()> onIdle_;
   bool idleFired_{false};

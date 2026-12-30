@@ -95,6 +95,7 @@ public:
       : OperationForm(online, std::move(made)), session_(session) {}
   void willShow() override;
   std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
+  void dropRefused(const std::string &reason) override { say(reason); }
 
 protected:
   std::string modelName() const override { return "beacon"; }

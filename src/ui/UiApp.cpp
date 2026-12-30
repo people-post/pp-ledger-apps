@@ -335,42 +335,13 @@ void UiApp::dropFiles(const std::vector<std::string> &paths) {
     std::error_code ec;
     // symlink_status: a link is refused, not followed.
     if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, ec)) || ec) {
-      showDropNotice(std::filesystem::path(path).filename().string() + " is not a regular file.");
+      shown_->dropRefused(std::filesystem::path(path).filename().string() + " is not a file this page can take.");
       return;
     }
   }
   if (const std::string reason = shown_->acceptDroppedFiles(paths); !reason.empty()) {
-    showDropNotice(reason);
+    shown_->dropRefused(reason);
   }
-}
-
-void UiApp::showDropNotice(const std::string &reason) {
-  ui::ElementDocument *document = shown_ ? shown_->document() : nullptr;
-  if (!document) {
-    return;
-  }
-  if (ui::Element *old = document->GetElementById("drop-tip")) {
-    document->RemoveChild(old);
-  }
-  std::string text;
-  for (const char c : reason) { // the tip is RML: a file name may hold markup
-    text += c == '<' ? "&lt;" : c == '>' ? "&gt;" : c == '&' ? "&amp;" : std::string(1, c);
-  }
-  ui::ElementPtr made = document->CreateElement("div");
-  made->SetClass("drop-tip", true);
-  made->SetId("drop-tip");
-  made->SetInnerRML(text);
-  document->AppendChild(std::move(made));
-  const int serial = ++dropNoticeSerial_;
-  runInBackground([] { SDL_Delay(5000); },
-                  [this, document, serial] {
-                    if (serial != dropNoticeSerial_) {
-                      return; // a newer notice owns the element
-                    }
-                    if (ui::Element *tip = document->GetElementById("drop-tip")) {
-                      document->RemoveChild(tip);
-                    }
-                  });
 }
 
 void UiApp::chooseFilesToOpen(const std::vector<FileFilter> &filters,
@@ -565,7 +536,20 @@ bool UiApp::stepScript() {
     } else if (verb == "answer") {
       dialogAnswers_.push_back(rest);
     } else if (verb == "drop") {
-      dropFiles(splitPaths(rest));
+      // As the window gets them: a batch of SDL drop events, taken by WindowHost on the next frame.
+      scriptDrops_ = splitPaths(rest);
+      SDL_Event event{};
+      event.type = SDL_EVENT_DROP_BEGIN;
+      SDL_PushEvent(&event);
+      for (const auto &path : scriptDrops_) {
+        event = SDL_Event{};
+        event.type = SDL_EVENT_DROP_FILE;
+        event.drop.data = path.c_str(); // kept in scriptDrops_ until the next drop
+        SDL_PushEvent(&event);
+      }
+      event = SDL_Event{};
+      event.type = SDL_EVENT_DROP_COMPLETE;
+      SDL_PushEvent(&event);
     } else if (verb == "shot") {
       context_->Update();
       host_.beginFrame();

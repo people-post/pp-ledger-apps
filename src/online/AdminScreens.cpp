@@ -379,6 +379,9 @@ void BeaconScreen::chooseCardFile(const std::string &path) {
 }
 
 std::string BeaconScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (busy_) {
+    return "Wait for the certificate being made: the card can be changed after.";
+  }
   if (paths.size() != 1) {
     return "Drop one key card.";
   }

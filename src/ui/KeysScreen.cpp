@@ -494,6 +494,9 @@ std::string KeysScreen::acceptDroppedFiles(const std::vector<std::string> &paths
       restoreFile(path);
     }
   } else if (matchesFilters(path, kKeyCardFiles)) {
+    if (previewing_) {
+      return "Add the key card shown to people, or cancel it, first.";
+    }
     addCardFile(path);
   } else {
     return "Drop a key (.key or .pub), a key backup (.ppkey), a vault backup (.ppbackup) or a key card (.ppcard).";

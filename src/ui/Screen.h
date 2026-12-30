@@ -25,10 +25,12 @@ public:
   virtual void willShow() {}
 
   /**
-   * Files dropped on the window while this screen is shown: an empty string when taken, else why not (shown to the
-   * person). Paths are regular files (not directories or links); the extension alone is not proof of the content.
+   * Files dropped on the window while this screen is shown: an empty string when taken, else why not, said on the
+   * page (dropRefused). The extension alone is not proof of the content. A page that takes no files ignores them.
    */
-  virtual std::string acceptDroppedFiles(const std::vector<std::string> &paths);
+  virtual std::string acceptDroppedFiles(const std::vector<std::string> &) { return ""; }
+  /** Say why a drop was refused, in the page's own error line, until the next action. */
+  virtual void dropRefused(const std::string &) {}
 
   ui::ElementDocument *document() const { return document_; }
 

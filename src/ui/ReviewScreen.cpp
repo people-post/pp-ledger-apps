@@ -280,6 +280,12 @@ std::string ReviewScreen::acceptDroppedFiles(const std::vector<std::string> &pat
     }
   }
   if (review_) { // an operation is open: the files are copies of it, signed apart
+    if (paths.size() == 1) {
+      auto other = openOperation(paths.front());
+      if (other && !op::merge({review_->operation, other.value().operation})) {
+        return "That is another operation. Close this operation to open another.";
+      }
+    }
     addCopyFiles(paths);
   } else if (paths.size() == 1) {
     open(paths.front());
