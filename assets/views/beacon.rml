@@ -11,7 +11,7 @@
       <p class="muted">1. The beacon's operator makes the new key and hands you its key card.</p>
       <p class="muted">2. You make the certificate here, and the admins sign it.</p>
       <p class="muted">3. Once it is on the chain, the beacon moves to the new key by itself, if its operator has put that key on
-        the beacon.</p>
+        the beacon. If no beacon holds that key, no blocks are made until one does.</p>
       <p class="muted">In force: {{current}}. The certificate makes the new key generation {{next}}.</p>
       <div class="row">
         <button id="beacon-card" style="margin-bottom: 12dp;" data-event-click="beacon_card()" data-attrif-disabled="busy">Choose its key card…</button>
