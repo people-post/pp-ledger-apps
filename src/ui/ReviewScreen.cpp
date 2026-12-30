@@ -131,6 +131,10 @@ void ReviewScreen::importFiles(const std::vector<std::string> &paths) {
     if (!imported) {
       if (!first.empty()) {
         openEntry(first);
+      } else {
+        review_.reset();
+        entryId_.clear();
+        show();
       }
       say(imported.error().message);
       return;
@@ -163,6 +167,8 @@ bool ReviewScreen::load(const std::string &id) {
   if (id != entryId_) {
     submitStatus_.clear();
     submitted_ = false;
+    against_.clear();
+    againstTitle_.clear();
   }
   review_ = std::move(review.value());
   entryId_ = id;
@@ -405,16 +411,23 @@ void ReviewScreen::submit(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   say("", "");
   const std::string id = entryId_;
   session_.submit(review_->operation, [this, id](const Session::SubmitProgress &progress) {
-    submitStatus_ = progress.status;
     if (progress.done || progress.failed) {
       submitting_ = false;
-      submitted_ = progress.done;
     }
+    std::string recordError;
     if (progress.done) {
       OperationStore store(session_.vault);
       if (auto marked = store.markSubmitted(id, progress.block); !marked) {
-        error_ = "Submitted, but not recorded: " + marked.error().message;
+        recordError = "Submitted, but not recorded: " + marked.error().message;
       }
+    }
+    if (id != entryId_) {
+      return; // another operation is open: this one's status shows when it is reopened
+    }
+    submitStatus_ = progress.status;
+    submitted_ = progress.done;
+    if (!recordError.empty()) {
+      error_ = recordError;
     }
     refresh();
   });
