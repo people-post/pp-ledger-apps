@@ -51,7 +51,7 @@ TEST(CoreTransferFactsTest, WithoutBalancesTheRowsStillStateWhatTheOperationDoes
   EXPECT_EQ(rowOf(f, "Paying account"), "Reserve (1)");
   EXPECT_EQ(rowOf(f, "Receiving account"), "2,000,000,000");
   EXPECT_EQ(rowOf(f, "Amount"), "100 native");
-  EXPECT_EQ(rowOf(f, "Fee (the chain's minimum, not selectable)"), "3 native");
+  EXPECT_EQ(rowOf(f, "Fee (as set in the operation)"), "3 native");
   EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "103 native");
   EXPECT_EQ(rowOf(f, "Signatures needed"), "2 of 3 keys");
   EXPECT_EQ(rowOf(f, "Sign before"), "soon");
@@ -71,4 +71,11 @@ TEST(CoreTransferFactsTest, AnAccountIsNamedWithItsNumberAndItsDomain) {
             "Registrar (" + formatAmount(pp::ledger::AccountIds::ID_REGISTRAR) + ")");
   EXPECT_EQ(accountLabel(1'048'600, "abcd.pp"), "1,048,600, abcd.pp");
   EXPECT_EQ(accountLabel(1'048'600), "1,048,600");
+}
+
+TEST(CoreTransferFactsTest, AFeeIsCalledTheChainsMinimumOnlyWhenTheCallerSaysSo) {
+  TransferFacts f = reviewed();
+  f.feeIsMinimum = true;
+  EXPECT_EQ(rowOf(f, "Fee (the chain's minimum, not selectable)"), "3 native");
+  EXPECT_EQ(rowOf(f, "Fee (as set in the operation)"), "<missing>");
 }
