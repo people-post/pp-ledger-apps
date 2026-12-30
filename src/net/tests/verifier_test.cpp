@@ -822,7 +822,9 @@ TEST_F(VerifierTest, ATransferListedManyTimesIsTakenAndCheckedOnce) {
   repeats.connect(std::make_unique<RewritesListing>(chain->transport(),
                                                     [](const auto &, auto &reply) {
                                                       if (!reply.transfers.empty()) {
-                                                        reply.transfers.assign(10'000, reply.transfers.front());
+                                                        // A copy: assign may free the storage the row is in.
+                                                        const auto row = reply.transfers.front();
+                                                        reply.transfers.assign(10'000, row);
                                                       }
                                                     }),
                   "a node that repeats a row");
