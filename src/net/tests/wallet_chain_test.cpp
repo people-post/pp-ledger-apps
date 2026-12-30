@@ -310,3 +310,25 @@ TEST(WalletChainTest, TheAdminSetIsReadFromOneState) {
   // The proof's own block is the state proven: a config update in it is in both.
   EXPECT_TRUE(checkAdminSnapshot({blockAt(42, 3), blockAt(41, 3, {pp::ledger::Ledger::T_CONFIG})}, admin, admin));
 }
+
+TEST(WalletChainTest, SpansReadAsPeopleReadThem) {
+  EXPECT_EQ(spanText(-5), "0 s");
+  EXPECT_EQ(spanText(119), "119 s");
+  EXPECT_EQ(spanText(120), "2 min");
+  EXPECT_EQ(spanText(7'199), "119 min");
+  EXPECT_EQ(spanText(7'200), "2 h");
+  EXPECT_EQ(spanText(172'800), "2 days");
+}
+
+TEST(WalletChainTest, EpochLengthIsSlotTimesSlots) {
+  EXPECT_EQ(epochLengthText(5, 720), "5 s x 720 = 3600 s");
+  EXPECT_EQ(epochLengthText(0, 720), "") << "an unknown parameter shows nothing";
+  EXPECT_EQ(epochLengthText(5, 0), "");
+}
+
+TEST(WalletChainTest, LatencyShowsMillisecondsThenSeconds) {
+  EXPECT_EQ(latencyText(-1), "");
+  EXPECT_EQ(latencyText(84), "84 ms");
+  EXPECT_EQ(latencyText(999), "999 ms");
+  EXPECT_EQ(latencyText(1'250), "1.3 s");
+}

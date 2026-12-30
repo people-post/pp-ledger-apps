@@ -21,10 +21,16 @@
       </div>
       <div class="card">
         <h2>Its nodes</h2>
+        <div class="params" data-if="epoch_length != ''">
+          <p class="sub">Slot duration: {{slot_duration}}</p>
+          <p class="sub">Slots per epoch: {{slots_per_epoch}}</p>
+          <p class="sub">Epoch length: {{epoch_length}}</p>
+        </div>
         <div class="item" data-for="n : nodes">
           <span class="grow">
             <span class="mono">{{n.address}}</span><br/>
-            <span data-attr-class="'node-state tone-' + n.tone">{{n.state}}</span>
+            <span data-attr-class="'node-state tone-' + n.tone">{{n.state}}</span><br/>
+            <span class="muted" data-if="n.latency != ''">Round trip {{n.latency}}</span>
           </span>
           <span class="badge plain" data-if="n.current">asked</span>
           <span class="badge plain" data-if="n.added">added by you</span>

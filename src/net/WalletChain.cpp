@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <ctime>
 #include <limits>
 #include <set>
@@ -37,6 +38,39 @@ int64_t freshBoundSeconds(const pp::ledger::BlockChainConfig &config) {
     return 0;
   }
   return static_cast<int64_t>(2 * config.heartbeatSlots * config.slotDuration) + kClockSkewSeconds;
+}
+
+std::string spanText(int64_t seconds) {
+  seconds = std::max<int64_t>(0, seconds);
+  if (seconds < 120) {
+    return std::to_string(seconds) + " s";
+  }
+  if (seconds < 7200) {
+    return std::to_string(seconds / 60) + " min";
+  }
+  if (seconds < 172800) {
+    return std::to_string(seconds / 3600) + " h";
+  }
+  return std::to_string(seconds / 86400) + " days";
+}
+
+std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
+  if (slotDuration == 0 || slotsPerEpoch == 0) {
+    return "";
+  }
+  return std::to_string(slotDuration) + " s x " + std::to_string(slotsPerEpoch) + " = " +
+         std::to_string(slotDuration * slotsPerEpoch) + " s";
+}
+
+std::string latencyText(int64_t millis) {
+  if (millis < 0) {
+    return "";
+  }
+  if (millis < 1000) {
+    return std::to_string(millis) + " ms";
+  }
+  const int64_t tenths = (millis + 50) / 100;
+  return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " s";
 }
 
 bool clockBehind(int64_t timestamp, int64_t now) { return timestamp - now > kClockSkewSeconds; }
@@ -171,6 +205,8 @@ pp::Roe<Verifier::TipCheck> Verifier::checkUnder(ChainLink &link, const pp::ledg
   // computer's clock.
   verified.freshForSeconds = freshBoundSeconds(trail.value().config());
   verified.fresh = tipFresh(verified.timestamp, std::time(nullptr), verified.freshForSeconds);
+  verified.slotDuration = trail.value().config().slotDuration;
+  verified.slotsPerEpoch = trail.value().config().slotsPerEpoch;
   return TipCheck{verified, std::move(blocks), std::move(trail.value())};
 }
 
@@ -1034,6 +1070,12 @@ std::vector<NodeView> checkNodes(const pp::ledger::NetworkCard &card) {
     if (auto linked = link.connect(address); !linked) {
       view.error = linked.error().message;
     } else {
+      // One cheap read timed on its own: the check's later reads fetch blocks and proofs, which say little of distance.
+      const auto started = std::chrono::steady_clock::now();
+      if (link.signedTip()) {
+        view.latencyMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+      }
       Verifier verifier(card);
       auto tip = verifier.tip(link);
       if (tip) {

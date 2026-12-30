@@ -35,10 +35,22 @@ struct VerifiedTip {
   int64_t timestamp{0};
   /** How old the tip may be on this computer's clock (freshBoundSeconds of the config in force); 0: no bound. */
   int64_t freshForSeconds{0};
+  /** Slot length (seconds) and slots per epoch of the config the tip's trail checked back to block 0; 0: unknown. */
+  uint64_t slotDuration{0};
+  uint64_t slotsPerEpoch{0};
   /** tipFresh when tipAndBlocks checked it, on this computer's clock. Only that check says fresh: a tip nobody
    * checked is not. */
   bool fresh{false};
 };
+
+/** "12 s", "5 min", "3 h", "2 days": a span of seconds as people read it (negative counts as 0). */
+std::string spanText(int64_t seconds);
+
+/** "5 s x 720 = 3600 s"; empty when either parameter is 0 (unknown). */
+std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch);
+
+/** A round trip as people read it: "84 ms", "1.2 s"; empty when negative (not measured). */
+std::string latencyText(int64_t millis);
 
 /** Seconds a tip may trail this computer's clock beyond the chain's own heartbeat: room for clock skew. */
 inline constexpr int64_t kClockSkewSeconds = 120;
@@ -414,6 +426,8 @@ struct NodeView {
   uint64_t behindBy{0};
   /** NoAnswer and Failed: why. */
   std::string error;
+  /** Milliseconds of one round trip to the node (a STATUS read); -1 when not measured. */
+  int64_t latencyMs{-1};
 };
 
 /** Each of `card`'s nodes asked for its tip, verified, one link each (blocking: off the UI thread). */

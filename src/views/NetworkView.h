@@ -28,6 +28,7 @@ struct NodeRow {
   NodeTone tone{NodeTone::NotAsked};
   bool current{false}; ///< the node the app asks
   bool added{false};   ///< typed by the person (NetworkActions::addNode), not on the card
+  std::string latency; ///< round trip to the node, as read; empty when not measured
 
   /** The tone as the view's class suffix (tone-<name>); non-const for the data model's getter. */
   std::string toneName();
@@ -38,6 +39,10 @@ struct NetworkView {
   std::string network;
   std::string genesis; ///< block 0's hash, written for people
   std::vector<NodeRow> nodes;
+  /** The network's slot parameters from the config its nodes' tips were checked against; empty until a node checks. */
+  std::string slotDuration;
+  std::string slotsPerEpoch;
+  std::string epochLength; ///< "5 s x 720 = 3600 s"
   // What the person types to pin a network by hand (written back by the view).
   std::string typedNetwork;
   std::string typedGenesis;
