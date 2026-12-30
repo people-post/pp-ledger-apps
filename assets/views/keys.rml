@@ -5,7 +5,7 @@
 </head>
 <body template="frame">
   <div class="page" data-model="keys">
-    <p class="error" data-if="error != ''">{{error}}</p>
+    <p id="keys-error" class="error" data-if="error != ''">{{error}}</p>
     <p class="notice" data-if="notice != ''">{{notice}}</p>
     <div class="card">
       <h2>Your keys</h2>

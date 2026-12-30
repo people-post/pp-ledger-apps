@@ -49,4 +49,7 @@ rm -f "$out/kim.key" "$out/kim.pub" "$out/kim.ppcard"
 kimFingerprint=$("$fixture" fingerprint "$out/kim.pub")
 run "$out/fixture" "$here/tests/ui/key-card.script" ||
   { echo "FAIL: the key card was not previewed and added"; exit 1; }
+# 7. A key card dropped on the window is previewed like a chosen one; other drops are refused with a reason.
+run "$out/fixture" "$here/tests/ui/drop.script" ||
+  { echo "FAIL: the dropped files were not handled"; exit 1; }
 echo "UI smoke passed (screenshots in $out)"

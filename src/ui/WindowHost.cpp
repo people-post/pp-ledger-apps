@@ -120,6 +120,20 @@ bool WindowHost::processEvents(ui::Context *context, bool waitForEvent) {
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
       context->SetDensityIndependentPixelRatio(densityRatio());
       break;
+    case SDL_EVENT_DROP_BEGIN:
+      dropped_.clear();
+      break;
+    case SDL_EVENT_DROP_FILE:
+      if (ev.drop.data) {
+        dropped_.emplace_back(ev.drop.data);
+      }
+      break;
+    case SDL_EVENT_DROP_COMPLETE:
+      if (onDrop_ && !dropped_.empty()) {
+        onDrop_(std::move(dropped_));
+      }
+      dropped_.clear();
+      break;
     default:
       break;
     }

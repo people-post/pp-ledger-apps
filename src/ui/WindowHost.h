@@ -5,8 +5,10 @@
 #include <ui/paint/RenderInterface.h>
 #include <ui/base/SystemInterface.h>
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 struct SDL_Window;
 union SDL_Event;
@@ -34,6 +36,9 @@ public:
   /** Pixels per dp: the context's density ratio. */
   float densityRatio() const;
 
+  /** Called on the UI thread with the paths of each batch of files dropped on the window. */
+  void setDropHandler(std::function<void(std::vector<std::string>)> handler) { onDrop_ = std::move(handler); }
+
   /** Feed pending events to `context`; false once the window is closed. */
   bool processEvents(ui::Context *context, bool waitForEvent);
   void beginFrame();
@@ -46,6 +51,8 @@ public:
 private:
   struct State;
   std::unique_ptr<State> state_;
+  std::function<void(std::vector<std::string>)> onDrop_;
+  std::vector<std::string> dropped_;
 };
 
 } // namespace apps::ui_host

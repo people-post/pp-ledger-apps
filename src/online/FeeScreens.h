@@ -44,6 +44,8 @@ public:
   RoundsScreen(Online &online, ui_host::Session &session, FeeDesk &desk)
       : online_(online), session_(session), desk_(desk) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
+  void dropRefused(const std::string &reason) override { say(reason); }
 
   struct Row {
     std::string number;
@@ -60,6 +62,7 @@ protected:
 private:
   void startNext(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void importRound(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void importRoundFile(const std::string &path);
   void exportRound(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void say(const std::string &error, const std::string &notice = "");
 
@@ -121,6 +124,8 @@ class RelaysScreen : public ui_host::Screen {
 public:
   explicit RelaysScreen(FeeDesk &desk) : desk_(desk) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
+  void dropRefused(const std::string &reason) override { say(reason); }
 
   struct RelayRow {
     std::string name;
@@ -138,6 +143,7 @@ private:
   void add(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void remove(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void importCsv(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void importCsvFile(const std::string &path);
   void keep(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   /** The rows into the relay list and the draft's measures; false (said) when a row is wrong. */
   bool apply();

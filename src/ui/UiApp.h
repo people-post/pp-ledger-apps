@@ -32,7 +32,7 @@ struct AppOptions {
   /**
    * Development (PP_APPS_DEV_HOOKS): steps to drive the app, one per line — `click #id`,
    * `type <text>`, `enter` (Return in the focused field), `clear` (the focused field), `wait <frames>`,
-   * `idle` (background work done), `answer <path>[|<path>…]` (the next file dialog's choice), `sleep <ms>`,
+   * `idle` (background work done), `answer <path>[|<path>…]` (the next file dialog's choice), `drop <path>[|<path>…]` (files dropped on the window), `sleep <ms>`,
    * `scroll #id`, `expect #id` (fails the run unless the screen shown has it), `expect-not #id` (fails it if so),
    * `expect-text #id <words>` (fails it unless that element is shown with the words in it), `expect-text-not
    * #id <words>` (fails it if so), `expect-disabled #id` and `expect-enabled #id` (fail it unless that control is
@@ -57,6 +57,11 @@ inline const std::vector<FileFilter> kKeyCardFiles = {{"Key cards", "ppcard"}};
 inline const std::vector<FileFilter> kOperationFiles = {{"Operation files", "ppop;json"}};
 /** Operation files to save. */
 inline const std::vector<FileFilter> kNewOperationFiles = {{"Operation files", "ppop"}};
+
+/** `path`'s extension without the dot, lower case. */
+std::string fileExtension(const std::string &path);
+/** Whether `path`'s extension is one of `filters`'. */
+bool matchesFilters(const std::string &path, const std::vector<FileFilter> &filters);
 
 class UiApp {
 public:
@@ -97,6 +102,9 @@ public:
   void chooseFileToSave(const std::vector<FileFilter> &filters, const std::string &suggested,
                         std::function<void(std::optional<std::string>)> done);
 
+  /** Files dropped on the window: refused when one is not a regular file, else offered to the screen shown. */
+  void dropFiles(const std::vector<std::string> &paths);
+
   /** Call `onIdle` once nobody has touched the app for `seconds` (again after the next touch). */
   /** Put `text` on the system clipboard, exactly as given; false when the system refused it. */
   bool copyText(const std::string &text);
@@ -135,6 +143,8 @@ private:
   int scriptWait_{0};
   bool scriptFailed_{false};
   std::vector<std::string> dialogAnswers_;
+  /** The paths of a script's last `drop`, alive while its events wait in SDL's queue. */
+  std::vector<std::string> scriptDrops_;
   int idleSeconds_{0};
   std::function<void()> onIdle_;
   bool idleFired_{false};
