@@ -212,7 +212,6 @@ std::string unitOf(uint64_t token, const std::map<uint64_t, std::string> &symbol
   return token == pp::ledger::AccountIds::ID_GENESIS ? "" : "token " + std::to_string(token);
 }
 
-/** A balance, grouped, with its sign (an issuer's own token is negative). */
 /** a + b, stopped at the type's most or least instead of wrapping; `capped` set when it stops. */
 uint64_t addCapped(uint64_t a, uint64_t b, bool &capped) {
   if (b > std::numeric_limits<uint64_t>::max() - a) {
@@ -239,6 +238,7 @@ uint64_t magnitude(int64_t amount) {
   return amount < 0 ? static_cast<uint64_t>(-(amount + 1)) + 1 : static_cast<uint64_t>(amount);
 }
 
+/** A balance, grouped, with its sign (an issuer's own token is negative). */
 std::string signedAmount(int64_t amount) { return (amount < 0 ? "-" : "") + formatAmount(magnitude(amount)); }
 
 /** What one read says of an account, for both of its pages. */
@@ -1029,8 +1029,10 @@ void ReceiveScreen::willShow() {
   view_.number.clear();
   view_.proofLine.clear();
   if (view_.choices.empty()) {
-    view_.error = unproven > 0 ? "No account proven to receive into yet: read again under Accounts."
-                               : "No account to receive into yet: add yours under Accounts.";
+    view_.error = unproven > 0                        ? "No account proven to receive into yet: read again under Accounts."
+                  : desk_.book().accounts.empty() ? "No account to receive into yet: add yours under Accounts."
+                                                  : "None of these accounts can receive here: see each one's page "
+                                                    "under Accounts.";
   }
   if (!chosen.empty()) {
     pick(chosen);
