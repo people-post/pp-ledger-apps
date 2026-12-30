@@ -9,6 +9,7 @@
 #include "ledger/ledger/AccountIds.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <cctype>
@@ -105,6 +106,36 @@ void MintScreen::makeMint(ui::DataModelHandle, ui::Event &, const ui::VariantLis
 
 // ---- Config ----
 
+namespace {
+
+/** One line on what a setting does, by ConfigField::name. */
+std::string purposeOf(const std::string &name) {
+  static const std::map<std::string, std::string> purposes = {
+      {"maxTransactionsPerBlock", "Records one block may hold, renewals included."},
+      {"maxBlockBytes", "Bytes one block may take, as stored and sent."},
+      {"maxValidationTimespanSeconds", "Widest validity window a transaction may ask for."},
+      {"maxIssuancePerEpoch", "Most tokens the admins may mint to the reserve per epoch, fee included. 0: none."},
+      {"newAccountFee", "One-time fee for creating an account, on top of the metadata fee."},
+      {"minFeeCoefficients.0", "Fee = base + per KiB x + per KiB² x², x = metadata KiB beyond the free bytes."},
+      {"minFeeCoefficients.1", "The per-KiB part of that fee."},
+      {"minFeeCoefficients.2", "The per-KiB² part of that fee."},
+      {"freeCustomMetaSize", "Metadata bytes an account holds without a fee."},
+      {"maxCustomMetaSize", "Most metadata bytes an account may hold."},
+      {"heartbeatSlots", "Slots an idle chain waits before it seals an empty block. 0: never."},
+      {"minerMinStake", "Balance a miner needs to register and to be elected."},
+      {"minerRegistrationFee", "Fee a miner pays to register, on top of the metadata fee."},
+      {"minerDueAfterSlots", "Slots after its last block a miner is due to produce one. 0: never due."},
+      {"minerMaxMissedSlots", "Slots a due miner may miss in a row before it is deregistered. 0: never."},
+      {"minerReregisterCooldownEpochs", "Epochs a deregistered miner waits before it may register again."},
+      {"checkpoint.minBlocks", "Least blocks between two checkpoints."},
+      {"checkpoint.minAgeSeconds", "Age a checkpoint's block must have; accounts last written before it must renew."},
+  };
+  const auto found = purposes.find(name);
+  return found == purposes.end() ? "" : found->second;
+}
+
+} // namespace
+
 void ConfigScreen::bind(ui::DataModelConstructor &model) {
   bindForm(model);
   if (auto row = model.RegisterStruct<Row>()) {
@@ -112,11 +143,14 @@ void ConfigScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("title", &Row::title);
     row.RegisterMember("current", &Row::current);
     row.RegisterMember("next", &Row::next);
+    row.RegisterMember("purpose", &Row::purpose);
   }
   model.RegisterArray<std::vector<Row>>();
   model.Bind("rows", &rows_);
   model.Bind("pending", &pending_);
+  model.Bind("any_changed", &anyChanged_);
   model.BindEventCallback("config_make", &ConfigScreen::makeUpdate, this);
+  model.BindEventCallback("config_edited", &ConfigScreen::edited, this);
 }
 
 void ConfigScreen::willShow() {
@@ -133,7 +167,7 @@ void ConfigScreen::willShow() {
         const auto &config = chain.value().meta.config;
         for (const auto &field : net::configFields()) {
           const std::string value = formatAmount(field.get(config));
-          rows->push_back({field.name, field.title, value, value});
+          rows->push_back({field.name, field.title, value, value, purposeOf(field.name)});
         }
         if (chain.value().meta.hasPending) {
           *pending = "An update is pending: it applies from epoch " +
@@ -145,8 +179,14 @@ void ConfigScreen::willShow() {
       [this, rows, pending](const std::string &error) {
         rows_ = *rows;
         pending_ = *pending;
+        anyChanged_ = false;
         say(error.empty() ? "" : error + ".");
       });
+}
+
+void ConfigScreen::edited(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  anyChanged_ = std::any_of(rows_.begin(), rows_.end(), [](const Row &row) { return row.next != row.current; });
+  refresh();
 }
 
 void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
