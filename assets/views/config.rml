@@ -10,7 +10,7 @@
       <p class="muted">One update can change several settings: change the New values you mean to.</p>
       <p class="muted">It takes effect from the next epoch after the block it is in.</p>
       <p class="muted">Only one update can be pending at a time.</p>
-      <p class="muted">The slot duration is fixed at genesis and cannot be changed.</p>
+      <p class="muted">The slot length and the slots per epoch are fixed at genesis and cannot be changed.</p>
       <p class="warning" data-if="pending != ''">{{pending}}</p>
       <div class="facts">
         <div class="item">
@@ -22,7 +22,7 @@
         <div class="item" data-for="row : rows">
           <span class="label">{{row.title}}</span>
           <span style="width: 110dp;">{{row.current}}</span>
-          <input class="field" style="width: 200dp; margin: 0;" type="text" data-attr-id="'config-' + row.name" data-value="row.next" data-class-changed="row.next != row.current" data-event-change="config_edited()" data-attrif-disabled="busy"/>
+          <input class="field" style="width: 200dp; margin: 0;" type="text" data-attr-id="'config-' + row.name" data-value="row.next" data-class-changed="row.changed" data-event-change="config_edited()" data-attrif-disabled="busy"/>
           <span class="grow muted">{{row.purpose}}</span>
         </div>
       </div>

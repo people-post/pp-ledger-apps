@@ -40,6 +40,9 @@ public:
     std::string current;
     std::string next;
     std::string purpose;
+    uint64_t value{0}; ///< the setting in force, as a number
+    bool changed{false}; ///< the New value differs from it (shown highlighted)
+    bool differs() const;
   };
 
 protected:

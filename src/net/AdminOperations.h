@@ -17,6 +17,7 @@ namespace apps::net {
 struct ConfigField {
   std::string name;  ///< "maxBlockBytes"
   std::string title; ///< "Block bytes, most"
+  std::string purpose; ///< One line on what the setting does, for whoever changes it
   std::function<uint64_t(const pp::ledger::BlockChainConfig &)> get;
   std::function<void(pp::ledger::BlockChainConfig &, uint64_t)> set;
 };
