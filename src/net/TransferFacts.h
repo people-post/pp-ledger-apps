@@ -19,7 +19,10 @@ struct TokenOption {
   std::string label;
 };
 
-/** The account issues the token (the chain's rule): it sends it without holding it, so its balance goes negative. */
+/**
+ * The account issues the token, by the ledger's own rule (AccountBuffer::issuesToken): it sends it without holding it,
+ * so its balance goes negative.
+ */
 bool issuesToken(uint64_t account, uint64_t token);
 
 /**

@@ -2,6 +2,7 @@
 
 #include "core/Amounts.h"
 #include "ledger/common/BinaryPack.hpp"
+#include "ledger/chain/AccountBuffer.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/ledger/Ledger.h"
 
@@ -27,9 +28,7 @@ std::string tokenName(uint64_t token, const std::string &symbol) {
   return token == AccountIds::ID_GENESIS ? kNative : "token " + formatAmount(token);
 }
 
-bool issuesToken(uint64_t account, uint64_t token) {
-  return account < AccountIds::ID_FIRST_USER && account == token;
-}
+bool issuesToken(uint64_t account, uint64_t token) { return pp::ledger::AccountBuffer::issuesToken(account, token); }
 
 std::vector<TokenOption> tokenOptions(const std::map<uint64_t, int64_t> &balances,
                                       const std::map<uint64_t, std::string> &symbols,
