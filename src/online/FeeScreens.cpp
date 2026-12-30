@@ -7,6 +7,7 @@
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
 
+#include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
@@ -197,9 +198,10 @@ void RoundsScreen::exportRound(ui::DataModelHandle, ui::Event &, const ui::Varia
 // ---- Period ----
 
 void PeriodScreen::bind(ui::DataModelConstructor &model) {
-  if (auto fact = model.RegisterStruct<FeeFact>()) {
-    fact.RegisterMember("label", &FeeFact::label);
-    fact.RegisterMember("value", &FeeFact::value);
+  if (auto fact = model.RegisterStruct<PeriodFact>()) {
+    fact.RegisterMember("label", &PeriodFact::label);
+    fact.RegisterMember("value", &PeriodFact::value);
+    fact.RegisterMember("note", &PeriodFact::note);
   }
   if (auto row = model.RegisterStruct<MinerRow>()) {
     row.RegisterMember("account", &MinerRow::account);
@@ -208,7 +210,7 @@ void PeriodScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("misses", &MinerRow::misses);
     row.RegisterMember("registered", &MinerRow::registered);
   }
-  model.RegisterArray<std::vector<FeeFact>>();
+  model.RegisterArray<std::vector<PeriodFact>>();
   model.RegisterArray<std::vector<MinerRow>>();
   model.Bind("number", &number_);
   model.Bind("from", &from_);
@@ -238,15 +240,26 @@ void PeriodScreen::willShow() {
     show(*desk_.book().draft);
     say("", "Read so far; read again to bring it up to date.");
   } else {
-    say("", "Choose where the period ends, and read the chain.");
+    say("", "Choose where the period ends, and read the chain. Reading only looks; it sends no transaction.");
   }
 }
 
 void PeriodScreen::show(const fees::Report &report) {
-  facts_ = {{"Blocks", blocksText(report.period) + " (" + formatAmount(report.blocks) + " blocks)"},
-            {"Slots", formatAmount(report.period.firstSlot) + " to " + formatAmount(report.period.lastSlot)},
-            {"Fees in them", formatAmount(report.fees)},
-            {"Fee account balance", formatAmount(report.feeBalance)}};
+  std::string slots = formatAmount(report.period.firstSlot) + " to " + formatAmount(report.period.lastSlot);
+  if (slotSeconds_ > 0 && report.period.lastSlot >= report.period.firstSlot && report.period.lastSlot > 0) {
+    const double days =
+        static_cast<double>(report.period.lastSlot - report.period.firstSlot + 1) * slotSeconds_ / 86400.0;
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%.1f", days);
+    slots += " (about " + std::string(buf) + " days)";
+  }
+  facts_ = {{"Blocks", blocksText(report.period) + " (" + formatAmount(report.blocks) + " blocks)", ""},
+            {"Slots", slots,
+             "An idle chain makes one heartbeat block per epoch, so a long range can hold few blocks."},
+            {"Fees in them", formatAmount(report.fees), "The fees paid in the blocks of this range only."},
+            {"Fee account balance", formatAmount(report.feeBalance),
+             "What the fee account holds now: cumulative, and it includes income from outside this range, "
+             "so it need not match the fees above."}};
   miners_.clear();
   for (const auto &m : report.miners) {
     miners_.push_back({formatAmount(m.account), formatAmount(m.blocks), formatAmount(m.fees), formatAmount(m.misses),
@@ -283,12 +296,14 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
   say("", "Reading the chain…");
   auto report = std::make_shared<fees::Report>();
   const uint64_t start = from.value();
+  auto slotSeconds = std::make_shared<uint64_t>(0);
   online_.withChain(
-      [this, report, start, endsAt, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+      [this, report, slotSeconds, start, endsAt, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
         auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
+        *slotSeconds = chain.value().meta.config.slotDuration;
         uint64_t to = chain.value().nextBlockId;
         if (endsAt) {
           auto at = net::blockAt(link, chain.value(), *endsAt);
@@ -309,12 +324,13 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
         *report = std::move(read.value());
         return "";
       },
-      [this, report, warning](const std::string &error) {
+      [this, report, slotSeconds, warning](const std::string &error) {
         busy_ = false;
         if (!error.empty()) {
           say(error + ".");
           return;
         }
+        slotSeconds_ = *slotSeconds;
         // The relays from the list, with the measures already entered for them.
         auto &book = desk_.book();
         std::map<std::string, uint32_t> entered;

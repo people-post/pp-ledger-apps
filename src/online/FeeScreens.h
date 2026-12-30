@@ -77,6 +77,12 @@ public:
   PeriodScreen(Online &online, FeeDesk &desk) : online_(online), desk_(desk) {}
   void willShow() override;
 
+  struct PeriodFact {
+    std::string label;
+    std::string value;
+    std::string note;
+  };
+
   struct MinerRow {
     std::string account;
     std::string blocks;
@@ -100,10 +106,12 @@ private:
   std::string number_;
   std::string from_;
   std::string endsAt_;
-  std::vector<FeeFact> facts_;
+  std::vector<PeriodFact> facts_;
   std::vector<MinerRow> miners_;
   std::string error_;
   std::string notice_;
+  /** Seconds per slot, from the chain's config at the last read; 0 until then (the days are left out). */
+  uint64_t slotSeconds_{0};
   bool busy_{false};
 };
 

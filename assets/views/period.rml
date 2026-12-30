@@ -8,24 +8,25 @@
     <div class="card">
       <h1>Round {{number}}: its period</h1>
       <p class="muted">The blocks the round pays for: from where the last round ended, to the end you choose.
-        The chain says who produced them, the fees in them, and the misses charged to miners due to produce.</p>
+        The chain says who produced them, the fees in them, and the misses (a missed block is charged to the miner who was due to produce it).</p>
       <div class="row">
         <div class="grow">
-          <label>From block</label>
+          <label>From block (the previous round's end; the first round starts at 1)</label>
           <input id="period-from" class="field" type="text" data-value="from" data-attrif-disabled="busy"/>
         </div>
         <div class="grow">
-          <label>Ends at (2026-10-31 or 2026-10-31 18:00, UTC; empty: now)</label>
+          <label>Ends at (YYYY-MM-DD or YYYY-MM-DD HH:MM, UTC; empty: now)</label>
           <input id="period-end" class="field" type="text" data-value="ends_at" data-attrif-disabled="busy"/>
         </div>
       </div>
       <button id="period-read" class="primary" data-event-click="period_read()" data-attrif-disabled="busy">Read the chain</button>
+      <p class="muted">Reading only looks at the chain and saves a local draft; it sends no transaction.</p>
       <p class="notice" data-if="notice != ''">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
       <div class="facts">
         <div class="item" data-for="fact : facts">
           <span class="label">{{fact.label}}</span>
-          <span class="value">{{fact.value}}</span>
+          <span class="value">{{fact.value}}<span class="muted" data-if="fact.note != ''"><br/>{{fact.note}}</span></span>
         </div>
       </div>
     </div>
