@@ -124,6 +124,10 @@ void NetworkCardScreen::importCard() {
 }
 
 void NetworkCardScreen::importCardFile(const std::string &path) {
+  if (view_.busy) {
+    say("Wait for the check of the nodes to finish.");
+    return;
+  }
   auto text = readFile(path);
   auto card = text ? wallet::readNetworkCard(text.value()) : pp::Roe<pp::ledger::NetworkCard>(text.error());
   if (!card) {
@@ -183,8 +187,11 @@ void NetworkCardScreen::check() {
   pp::ledger::NetworkCard pinned = *card;
   pinned.nodes = nodesToAsk(*card);
   app_->runInBackground([views, pinned] { *views = net::checkNodes(pinned); },
-                        [this, views, onCard = card->nodes] {
+                        [this, views, onCard = card->nodes, genesis = card->genesisHash] {
                           view_.busy = false;
+                          if (const auto &now = holder_.networkCard(); !now || now->genesisHash != genesis) {
+                            return; // another card was pinned meanwhile: these rows are of the old network
+                          }
                           view_.nodes.clear();
                           size_t good = 0;
                           for (const auto &v : *views) {
