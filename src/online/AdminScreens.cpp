@@ -112,11 +112,15 @@ void ConfigScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("title", &Row::title);
     row.RegisterMember("current", &Row::current);
     row.RegisterMember("next", &Row::next);
+    row.RegisterMember("purpose", &Row::purpose);
+    row.RegisterMember("changed", &Row::changed);
   }
   model.RegisterArray<std::vector<Row>>();
   model.Bind("rows", &rows_);
   model.Bind("pending", &pending_);
+  model.Bind("any_changed", &anyChanged_);
   model.BindEventCallback("config_make", &ConfigScreen::makeUpdate, this);
+  model.BindEventCallback("config_edited", &ConfigScreen::edited, this);
 }
 
 void ConfigScreen::willShow() {
@@ -133,7 +137,7 @@ void ConfigScreen::willShow() {
         const auto &config = chain.value().meta.config;
         for (const auto &field : net::configFields()) {
           const std::string value = formatAmount(field.get(config));
-          rows->push_back({field.name, field.title, value, value});
+          rows->push_back({field.name, field.title, value, value, field.purpose, field.get(config), false});
         }
         if (chain.value().meta.hasPending) {
           *pending = "An update is pending: it applies from epoch " +
@@ -145,8 +149,24 @@ void ConfigScreen::willShow() {
       [this, rows, pending](const std::string &error) {
         rows_ = *rows;
         pending_ = *pending;
+        anyChanged_ = false;
         say(error.empty() ? "" : error + ".");
       });
+}
+
+bool ConfigScreen::Row::differs() const {
+  // A value that does not read as a number differs too: Make says what is wrong with it.
+  auto typed = parseAmount(next);
+  return !typed || typed.value() != value;
+}
+
+void ConfigScreen::edited(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  anyChanged_ = false;
+  for (auto &row : rows_) {
+    row.changed = row.differs();
+    anyChanged_ = anyChanged_ || row.changed;
+  }
+  refresh();
 }
 
 void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -161,7 +181,7 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
       return;
     }
     shown.emplace_back(row.name, value.value());
-    if (row.next != row.current) {
+    if (value.value() != row.value) {
       values.emplace_back(row.name, value.value());
     }
   }

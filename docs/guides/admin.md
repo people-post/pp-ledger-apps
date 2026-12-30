@@ -11,8 +11,9 @@ included. At the start that limit is 0, so no minting happens until a config cha
 
 ## Config
 
-Each setting the chain lets you change is listed with its value now. Change the ones you mean to,
-and *Make the update…*. The change applies from the next epoch; only one change can wait at a time.
+Each setting the chain lets you change is listed with its current value and what it is for. Type new
+values for the ones you mean to (changed ones are highlighted), and *Make the update…* (off until
+something is changed). The change applies from the next epoch; only one change can wait at a time.
 The slot length and the epoch length are fixed at the start. When others review a change in a role
 app, they see exactly what it changes against the chain as it is now.
 

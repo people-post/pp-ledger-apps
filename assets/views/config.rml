@@ -7,18 +7,23 @@
   <div class="page" data-model="config">
     <div class="card">
       <h1>Change the chain's config</h1>
-      <p class="muted">Change the new values you mean to; the update applies from the epoch after the block it is in, one update at a time. Slot timing is fixed at genesis.</p>
+      <p class="muted">One update can change several settings: change the New values you mean to.</p>
+      <p class="muted">It takes effect from the next epoch after the block it is in.</p>
+      <p class="muted">Only one update can be pending at a time.</p>
+      <p class="muted">The slot length and the slots per epoch are fixed at genesis and cannot be changed.</p>
       <p class="warning" data-if="pending != ''">{{pending}}</p>
       <div class="facts">
         <div class="item">
           <span class="label"><strong>Setting</strong></span>
-          <span class="grow"><strong>In force</strong></span>
-          <span style="width: 220dp;"><strong>New</strong></span>
+          <span style="width: 110dp;"><strong>Current</strong></span>
+          <span style="width: 200dp;"><strong>New</strong></span>
+          <span class="grow"><strong>What it is for</strong></span>
         </div>
         <div class="item" data-for="row : rows">
           <span class="label">{{row.title}}</span>
-          <span class="grow">{{row.current}}</span>
-          <input class="field" style="width: 220dp; margin: 0;" type="text" data-attr-id="'config-' + row.name" data-value="row.next" data-attrif-disabled="busy"/>
+          <span style="width: 110dp;">{{row.current}}</span>
+          <input class="field" style="width: 200dp; margin: 0;" type="text" data-attr-id="'config-' + row.name" data-value="row.next" data-class-changed="row.changed" data-event-change="config_edited()" data-attrif-disabled="busy"/>
+          <span class="grow muted">{{row.purpose}}</span>
         </div>
       </div>
       <div class="row">
@@ -31,7 +36,7 @@
           <input id="form-notes" class="field" type="text" data-value="notes" data-attrif-disabled="busy"/>
         </div>
       </div>
-      <button id="config-make" class="primary" data-event-click="config_make()" data-attrif-disabled="busy">Make the update…</button>
+      <button id="config-make" class="primary" data-event-click="config_make()" data-attrif-disabled="busy || !any_changed">Make the update…</button>
       <p class="notice" data-if="notice != ''">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>

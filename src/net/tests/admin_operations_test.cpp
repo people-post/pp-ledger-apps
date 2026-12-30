@@ -7,6 +7,7 @@
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
 
+#include <set>
 #include <gtest/gtest.h>
 
 using namespace apps::net;
@@ -106,6 +107,15 @@ TEST(AdminOperationsTest, AConfigUpdateChangesSettingsTheChainAllows) {
   pending.meta.hasPending = true;
   pending.meta.pending.activationEpoch = 7;
   EXPECT_FALSE(makeConfigUpdate(pending, next, std::nullopt, making())); // one at a time
+}
+
+TEST(AdminOperationsTest, EverySettingAnUpdateMayChangeSaysWhatItIsFor) {
+  std::set<std::string> names;
+  for (const auto &field : configFields()) {
+    EXPECT_FALSE(field.purpose.empty()) << field.name;
+    EXPECT_TRUE(names.insert(field.name).second) << field.name << " is listed twice";
+  }
+  EXPECT_FALSE(names.empty());
 }
 
 TEST(AdminOperationsTest, RotatingTheAdminSetKeepsItsShape) {
