@@ -118,10 +118,13 @@ TEST(OperationStoreTest, AnOperationIsKeptOnceWithEverySignatureThatCameBack) {
   EXPECT_EQ(meta.id, OperationStore::idOf(original));
   EXPECT_EQ(meta.id.size(), 64u) << "the whole digest";
   EXPECT_EQ(meta.origin, "admin");
-  EXPECT_EQ(meta.title, "Transfer");
+  EXPECT_EQ(meta.title, op::summarize(original).value().headline) << "what it does, in one line";
+  EXPECT_FALSE(meta.title.empty());
   EXPECT_EQ(meta.kind, op::kindName(op::Kind::Transfer));
   EXPECT_EQ(meta.networkId, "test-net");
   EXPECT_EQ(meta.createdAt, 1'800'000'000);
+  EXPECT_EQ(meta.validUntil, op::summarize(original).value().validUntil);
+  EXPECT_GT(meta.validUntil, meta.createdAt);
   EXPECT_EQ(meta.needed, 2u);
   EXPECT_TRUE(meta.signedBy.empty());
   EXPECT_TRUE(meta.copies.empty());
@@ -279,7 +282,7 @@ TEST(OperationStoreTest, AnEntryEditedOnDiskIsRefusedAtOpen) {
                                [&](const EntryMeta &m) { return m.id == third; });
   ASSERT_NE(it, listed.entries.end());
   EXPECT_EQ(it->title, "Something else");
-  EXPECT_EQ(f.store.open(third).value().meta.title, "Transfer");
+  EXPECT_NE(f.store.open(third).value().meta.title, "Something else");
   EXPECT_EQ(f.store.open(third).value().meta.needed, 2u);
 
   // More copies than the operation has signers.

@@ -126,9 +126,10 @@ pp::Roe<void> describe(EntryMeta &meta, const op::Operation &operation, const op
     return summary.error();
   }
   meta.kind = op::kindName(op::kindOf(operation));
-  meta.title = summary.value().title;
+  meta.title = summary.value().headline.empty() ? summary.value().title : summary.value().headline;
   meta.networkId = operation.networkId;
   meta.createdAt = operation.createdAt;
+  meta.validUntil = summary.value().validUntil;
   meta.needed = check.needed;
   meta.signedBy = fingerprints(check.signedBy);
   return {};
@@ -158,6 +159,7 @@ std::string entryJson(const EntryMeta &meta, const op::Operation &operation) {
   root.set("title", meta.title);
   root.set("networkId", meta.networkId);
   root.setJsonUInt("createdAt", nonNegative(meta.createdAt));
+  root.setJsonUInt("validUntil", nonNegative(meta.validUntil));
   root.setJsonUInt("needed", meta.needed);
   root.set("signedBy", stringArray(meta.signedBy));
   root.set("operation", op::toJson(operation));
@@ -231,6 +233,7 @@ pp::Roe<Stored> readStored(const Vault &vault, const std::string &id, bool *newe
   meta.title = root.getString("title").value_or("");
   meta.networkId = root.getString("networkId").value_or("");
   meta.createdAt = asTime(root.getNonNegInt("createdAt"));
+  meta.validUntil = asTime(root.getNonNegInt("validUntil"));
   meta.needed = static_cast<uint32_t>(std::min<uint64_t>(root.getNonNegInt("needed").value_or(0), UINT32_MAX));
   meta.signedBy = readStrings(root, "signedBy");
   stored.operationJson = root.getString("operation").value_or("");
