@@ -123,9 +123,22 @@ std::vector<views::CheckLine> checkLines(const net::RuleCheck &c) {
 
 // ---- WalletDesk ----
 
+void WalletDesk::forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &next) {
+  const bool same = book_.card && next && book_.card->genesisHash == next->genesisHash;
+  if (same || (!book_.card && !next)) {
+    return;
+  }
+  reads.clear();
+  symbols.clear();
+  cannotAct.clear();
+  selected.reset();
+}
+
 std::string WalletDesk::load() {
   auto book = wallet::WalletBook::load(session_.vault);
-  book_ = book ? std::move(book.value()) : wallet::WalletBook{};
+  wallet::WalletBook loaded = book ? std::move(book.value()) : wallet::WalletBook{};
+  forgetReadsIfNetworkChanges(loaded.card);
+  book_ = std::move(loaded);
   online_.useCard(book_.card);
   return book ? "" : book.error().message;
 }
@@ -136,6 +149,7 @@ pp::Roe<void> WalletDesk::pinCard(const pp::ledger::NetworkCard &card) {
   if (card.nodes.empty()) {
     return pp::Error("The card names no node to ask");
   }
+  forgetReadsIfNetworkChanges(card);
   book_.card = card;
   if (auto saved = save(); !saved) {
     return saved;
@@ -173,9 +187,12 @@ AccountRead readAccount(net::Verifier &verifier, net::ChainLink &link, uint64_t 
   return r;
 }
 
+/** Each token's symbol as one read found it: its issuer's domain, or none when the issuer was not proven. */
+using SymbolRead = std::map<uint64_t, std::optional<std::string>>;
+
 /** Each token the proven accounts of `reads` hold, and the native one, to its issuer's domain, proven. */
 void readSymbols(net::Verifier &verifier, net::ChainLink &link, const std::vector<AccountRead> &reads,
-                 std::map<uint64_t, std::string> &symbols) {
+                 SymbolRead &symbols) {
   std::set<uint64_t> tokens = {pp::ledger::AccountIds::ID_GENESIS};
   for (const auto &r : reads) {
     if (r.account && r.account->exists) {
@@ -187,8 +204,19 @@ void readSymbols(net::Verifier &verifier, net::ChainLink &link, const std::vecto
     }
   }
   for (uint64_t token : tokens) {
-    if (auto issuer = verifier.account(link, token); issuer && issuer.value().exists) {
-      symbols[token] = issuer.value().wallet.domain;
+    auto issuer = verifier.account(link, token);
+    symbols[token] = issuer && issuer.value().exists ? std::optional<std::string>(issuer.value().wallet.domain)
+                                                      : std::nullopt;
+  }
+}
+
+/** Take a read's symbols into the desk's; one whose issuer was not proven this time is dropped, not kept stale. */
+void takeSymbols(std::map<uint64_t, std::string> &into, const SymbolRead &read) {
+  for (const auto &[token, symbol] : read) {
+    if (symbol) {
+      into[token] = *symbol;
+    } else {
+      into.erase(token);
     }
   }
 }
@@ -556,7 +584,7 @@ void AccountsScreen::read() {
   auto reads = std::make_shared<std::vector<AccountRead>>();
   auto tip = std::make_shared<std::optional<net::VerifiedTip>>();
   auto tipError = std::make_shared<std::string>();
-  auto symbols = std::make_shared<std::map<uint64_t, std::string>>();
+  auto symbols = std::make_shared<SymbolRead>();
   std::vector<uint64_t> ids;
   for (const auto &a : desk_.book().accounts) {
     ids.push_back(a.id);
@@ -575,13 +603,14 @@ void AccountsScreen::read() {
         readSymbols(*verifier, link, *reads, *symbols);
         return "";
       },
-      [this, ids, reads, tip, tipError, symbols](const std::string &error) {
+      [this, verifier, ids, reads, tip, tipError, symbols](const std::string &error) {
         view_.busy = false;
+        if (verifier != desk_.verifier()) {
+          return; // another network was pinned meanwhile: this read is of the old one
+        }
         tip_ = *tip ? "Tip: " + tipText(**tip) + "." : "Tip not verified: " + (tipError->empty() ? error : *tipError) + ".";
         const auto held = heldKeys(session_);
-        for (const auto &[token, symbol] : *symbols) {
-          desk_.symbols[token] = symbol;
-        }
+        takeSymbols(desk_.symbols, *symbols);
         desk_.cannotAct.clear();
         for (size_t i = 0; i < ids.size(); ++i) {
           AccountRead r = i < reads->size() ? (*reads)[i] : AccountRead{ids[i], std::nullopt, error, false, "", 0};
@@ -809,7 +838,7 @@ void AccountScreen::read() {
   view_.busy = true;
   refresh();
   auto r = std::make_shared<AccountRead>();
-  auto symbols = std::make_shared<std::map<uint64_t, std::string>>();
+  auto symbols = std::make_shared<SymbolRead>();
   const uint64_t id = id_;
   online_.withChain(
       [verifier, r, symbols, id](net::ChainLink &link) -> std::string {
@@ -817,14 +846,15 @@ void AccountScreen::read() {
         readSymbols(*verifier, link, {*r}, *symbols);
         return "";
       },
-      [this, r, symbols, id](const std::string &error) {
+      [this, verifier, r, symbols, id](const std::string &error) {
         view_.busy = false;
+        if (verifier != desk_.verifier()) {
+          return; // another network was pinned meanwhile: this read is of the old one
+        }
         if (!error.empty() && r->error.empty() && !r->account) {
           r->error = error;
         }
-        for (const auto &[token, symbol] : *symbols) {
-          desk_.symbols[token] = symbol;
-        }
+        takeSymbols(desk_.symbols, *symbols);
         const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.symbols, desk_.followed(id));
         if (f.proven && !f.canAct) {
           desk_.cannotAct.insert(id);
@@ -1132,6 +1162,7 @@ void ReceiveScreen::watch() {
   view_.error.clear();
   since_ = now();
   from_.reset();
+  fromHeight_ = 0;
   refresh();
   read();
 }
@@ -1179,21 +1210,19 @@ void ReceiveScreen::read() {
   const uint64_t round = round_;
   const uint64_t id = id_;
   auto r = std::make_shared<AccountRead>();
-  auto symbols = std::make_shared<std::map<uint64_t, std::string>>();
+  auto symbols = std::make_shared<SymbolRead>();
   online_.withChain(
       [verifier, r, symbols, id](net::ChainLink &link) -> std::string {
         *r = readAccount(*verifier, link, id);
         readSymbols(*verifier, link, {*r}, *symbols);
         return "";
       },
-      [this, r, symbols, round, id](const std::string &error) {
+      [this, verifier, r, symbols, round, id](const std::string &error) {
         busy_ = false;
-        if (round != round_ || !view_.watching) {
+        if (round != round_ || !view_.watching || verifier != desk_.verifier()) {
           return;
         }
-        for (const auto &[token, symbol] : *symbols) {
-          desk_.symbols[token] = symbol;
-        }
+        takeSymbols(desk_.symbols, *symbols);
         if (!r->account || !r->account->exists) {
           // Not proven this time: say so, and try again; nothing is said to have arrived.
           view_.proofLine = "Not proven this time: " +
@@ -1204,6 +1233,17 @@ void ReceiveScreen::read() {
           return;
         }
         const auto &a = *r->account;
+        // A baseline or an arrival is taken only from a fresh tip, and an arrival only from a tip above the baseline's.
+        if (auto fresh = net::requireFresh(a.tip, now()); !fresh) {
+          view_.proofLine = "Not taken this time: " + fresh.error().message + ". Trying again.";
+          refresh();
+          again();
+          return;
+        }
+        if (from_ && a.tip.height <= fromHeight_) {
+          again();
+          return;
+        }
         if (const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.symbols, desk_.followed(id)); !f.canReceive) {
           view_.watching = false;
           view_.proofLine.clear();
@@ -1216,6 +1256,7 @@ void ReceiveScreen::read() {
         const auto &balances = a.wallet.mBalances;
         if (!from_) { // the first proven read: what arrives is counted from here
           from_ = balances;
+          fromHeight_ = a.tip.height;
           view_.proofLine = "Watching from " + formatAmount(native(a.wallet)) + " " +
                             unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.symbols) + ", " +
                             provenText("proven", a) + ".";
