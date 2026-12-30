@@ -12,8 +12,8 @@ namespace apps::online {
 
 class RegistrarScreen : public OperationForm {
 public:
-  RegistrarScreen(Online &online, std::function<void(const std::string &)> made)
-      : OperationForm(online, std::move(made)) {}
+  RegistrarScreen(Online &online, ui_host::Session &session, std::function<void(const std::string &)> made)
+      : OperationForm(online, std::move(made)), session_(session) {}
   void willShow() override;
 
   struct OwnerKey {
@@ -31,6 +31,8 @@ private:
   void pickId(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void addPub(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void toggleVaultKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void addVaultKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void removeKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void makeAccount(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void makeAssignment(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
@@ -38,11 +40,16 @@ private:
   /** The least fee for the keys listed, from the chain. */
   void updateFee();
 
+  ui_host::Session &session_;
   std::string balance_;
   std::string signers_;
   std::string id_;
   std::vector<OwnerKey> keys_;
   std::vector<std::string> keyBytes_;
+  /** The vault's owner keys on offer (public halves only), shown while `choosing_`. */
+  std::vector<OwnerKey> vaultKeys_;
+  std::vector<std::string> vaultKeyBytes_;
+  bool choosing_{false};
   std::string minSignatures_{"1"};
   std::string amount_;
   std::string fee_;

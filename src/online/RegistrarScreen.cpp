@@ -5,6 +5,7 @@
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
 #include "core/KeyCard.h"
+#include "core/Roles.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/Utilities.h"
 
@@ -73,6 +74,8 @@ void RegistrarScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("signers", &signers_);
   model.Bind("id", &id_);
   model.Bind("keys", &keys_);
+  model.Bind("vault_keys", &vaultKeys_);
+  model.Bind("choosing", &choosing_);
   model.Bind("min_signatures", &minSignatures_);
   model.Bind("amount", &amount_);
   model.Bind("fee", &fee_);
@@ -82,6 +85,8 @@ void RegistrarScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("registrar_pick_id", &RegistrarScreen::pickId, this);
   model.BindEventCallback("registrar_add_card", &RegistrarScreen::addCard, this);
   model.BindEventCallback("registrar_add_pub", &RegistrarScreen::addPub, this);
+  model.BindEventCallback("registrar_vault_keys", &RegistrarScreen::toggleVaultKeys, this);
+  model.BindEventCallback("registrar_add_vault_key", &RegistrarScreen::addVaultKey, this);
   model.BindEventCallback("registrar_remove_key", &RegistrarScreen::removeKey, this);
   model.BindEventCallback("registrar_make", &RegistrarScreen::makeAccount, this);
   model.BindEventCallback("registrar_assign", &RegistrarScreen::makeAssignment, this);
@@ -91,6 +96,9 @@ void RegistrarScreen::clearForm() {
   id_.clear();
   keys_.clear();
   keyBytes_.clear();
+  vaultKeys_.clear();
+  vaultKeyBytes_.clear();
+  choosing_ = false;
   minSignatures_ = "1";
   amount_.clear();
   fee_.clear();
@@ -191,6 +199,41 @@ void RegistrarScreen::addPub(ui::DataModelHandle, ui::Event &, const ui::Variant
     }
     addKey(key, std::filesystem::path(*path).stem().string());
   });
+}
+
+void RegistrarScreen::toggleVaultKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  choosing_ = !choosing_;
+  vaultKeys_.clear();
+  vaultKeyBytes_.clear();
+  if (!choosing_) {
+    return;
+  }
+  auto keys = session_.vault.keys();
+  if (!keys) {
+    choosing_ = false;
+    say(keys.error().message);
+    return;
+  }
+  for (const auto &key : keys.value()) {
+    if (key.role == Role::Owner) {
+      vaultKeys_.push_back({key.label, op::fingerprint(key.publicKey)});
+      vaultKeyBytes_.push_back(key.publicKey);
+    }
+  }
+  say(vaultKeys_.empty() ? "This vault has no owner keys: make one on the Keys page." : "");
+}
+
+void RegistrarScreen::addVaultKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  const int index = indexArg(args);
+  if (index < 0 || index >= static_cast<int>(vaultKeys_.size())) {
+    return;
+  }
+  const std::string name = vaultKeys_[index].name;
+  const std::string publicKey = vaultKeyBytes_[index];
+  choosing_ = false;
+  vaultKeys_.clear();
+  vaultKeyBytes_.clear();
+  addKey(publicKey, name);
 }
 
 void RegistrarScreen::removeKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
