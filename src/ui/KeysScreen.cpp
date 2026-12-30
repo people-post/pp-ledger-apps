@@ -481,9 +481,12 @@ std::string KeysScreen::acceptDroppedFiles(const std::vector<std::string> &paths
   const std::string &path = paths.front();
   const std::string extension = fileExtension(path);
   Role role = Role::Admin;
-  if (extension == "key" || extension == "pub") {
+  if (extension == "pub") {
+    return "Drop the .key file: its .pub beside it is read with it.";
+  }
+  if (extension == "key") {
     if (keyImportReady(role)) {
-      importKeyFile(extension == "pub" ? std::filesystem::path(path).replace_extension(".key").string() : path, role);
+      importKeyFile(path, role);
     }
   } else if (matchesFilters(path, kKeyBackups)) {
     if (keyBackupImportReady(role)) {
@@ -499,7 +502,7 @@ std::string KeysScreen::acceptDroppedFiles(const std::vector<std::string> &paths
     }
     addCardFile(path);
   } else {
-    return "Drop a key (.key or .pub), a key backup (.ppkey), a vault backup (.ppbackup) or a key card (.ppcard).";
+    return "Drop a key (.key), a key backup (.ppkey), a vault backup (.ppbackup) or a key card (.ppcard).";
   }
   return "";
 }

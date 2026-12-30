@@ -22,6 +22,9 @@ wait 3
 drop @OUT@/kim.ppcard|@OUT@/kim.key
 wait 3
 expect-text #keys-error one file
+drop @OUT@/kim.pub
+wait 3
+expect-text #keys-error Drop the .key file
 drop @FIXTURE@/transfer.json
 wait 3
 expect-text #keys-error Drop a key
