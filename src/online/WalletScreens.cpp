@@ -8,6 +8,7 @@
 #include "core/AtomicFile.h"
 #include "core/KeyCard.h"
 #include "core/Amounts.h"
+#include "core/NoteText.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/Utilities.h"
 #include "core/payment/codec/PayRequest.h"
@@ -758,7 +759,14 @@ void AccountScreen::willShow() {
   view_.error.clear();
   view_.notice.clear();
   show();
+  showActivity();
   read();
+  readActivity();
+}
+
+void AccountScreen::readAgain() {
+  read();
+  readActivity();
 }
 
 void AccountScreen::show() {
@@ -852,6 +860,127 @@ void AccountScreen::copyNumber() {
     view_.error = "The system did not take the copy. The number is " + number + ".";
   } else {
     view_.notice = "Copied account number " + number + ".";
+  }
+  refresh();
+}
+
+void AccountScreen::readActivity() {
+  auto verifier = desk_.verifier();
+  if (!verifier || view_.activityBusy) {
+    return;
+  }
+  view_.activityBusy = true;
+  activityError_.clear();
+  showActivity();
+  auto read = std::make_shared<net::ActivityRead>();
+  const uint64_t id = id_;
+  online_.withChain(
+      [verifier, read, id](net::ChainLink &link) -> std::string {
+        auto got = verifier->activity(link, id);
+        if (!got) {
+          return got.error().message;
+        }
+        *read = std::move(got.value());
+        return "";
+      },
+      [this, read, id](const std::string &error) {
+        view_.activityBusy = false;
+        if (id != id_) {
+          readActivity(); // another account's page came up meanwhile: its read was waiting on this one
+          return;
+        }
+        if (error.empty()) {
+          activity_ = read;
+        } else {
+          activityError_ = error;
+        }
+        showActivity();
+      });
+}
+
+void AccountScreen::showOlder() {
+  auto verifier = desk_.verifier();
+  if (!verifier || !view_.canShowOlder || view_.activityBusy || !activity_ || activity_->accountId != id_) {
+    return;
+  }
+  view_.activityBusy = true;
+  activityError_.clear();
+  showActivity();
+  // A copy: one that fails part way is dropped, and the page keeps what it showed.
+  auto next = std::make_shared<net::ActivityRead>(*activity_);
+  const uint64_t id = id_;
+  online_.withChain(
+      [verifier, next](net::ChainLink &link) -> std::string {
+        auto down = verifier->older(link, *next);
+        return down ? "" : down.error().message;
+      },
+      [this, next, id](const std::string &error) {
+        view_.activityBusy = false;
+        if (id != id_) {
+          readActivity();
+          return;
+        }
+        if (error.empty()) {
+          activity_ = next;
+        } else {
+          activityError_ = error;
+        }
+        showActivity();
+      });
+}
+
+void AccountScreen::showActivity() {
+  view_.activity.clear();
+  view_.activityLine.clear();
+  view_.activityNote.clear();
+  view_.canShowOlder = false;
+  const net::ActivityRead *r = activity_ && activity_->accountId == id_ ? activity_.get() : nullptr;
+  std::vector<std::string> notes;
+  if (r) {
+    auto named = [this, r](uint64_t id) {
+      if (id == r->accountId) {
+        return std::string("this account");
+      }
+      const std::string name = desk_.nameOf(id);
+      return name.empty() ? std::to_string(id) : name + " (" + std::to_string(id) + ")";
+    };
+    const std::string nativeUnit = unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.symbols);
+    for (const auto &row : r->rows) {
+      views::ActivityRow v;
+      v.key = std::to_string(row.height) + "-" + std::to_string(row.index);
+      v.when = ago(row.time);
+      v.incoming = row.incoming;
+      const bool opened = row.type == pp::ledger::Ledger::T_NEW_USER;
+      v.counterpart = row.incoming ? (opened ? "opened by " : "from ") + named(row.counterpart)
+                                   : (opened ? "opened " : "to ") + named(row.counterpart);
+      v.amount = {formatAmount(row.amount), unitOf(row.tokenId, desk_.symbols), ""};
+      const std::string words = noteText(row.meta);
+      if (row.incoming) {
+        v.note = words;
+      } else {
+        const std::string fee = "fee " + formatAmount(row.fee) + (nativeUnit.empty() ? "" : " " + nativeUnit);
+        v.note = words.empty() ? fee : words + " \xC2\xB7 " + fee;
+      }
+      v.blockLine = "in block " + formatAmount(row.height) + ", proven";
+      v.isFinal = row.final;
+      view_.activity.push_back(std::move(v));
+    }
+    view_.activityLine = std::string(r->both ? "Transfers to and from this account" : "Transfers to this account") +
+                         " in blocks " + formatAmount(r->listedFrom) + " to " + formatAmount(r->tipHeight) +
+                         ", each proven in its block. Payments to or from programs are not listed.";
+    if (!r->both) {
+      notes.push_back("This node lists only what came in: payments from this account are not shown.");
+    }
+    if (r->rows.empty()) {
+      notes.push_back("No transfers in these blocks.");
+    }
+    view_.canShowOlder = !r->done();
+  }
+  if (!activityError_.empty()) {
+    notes.push_back("Could not read the activity: " + activityError_ + ".");
+  }
+  for (const auto &n : notes) {
+    view_.activityNote += (view_.activityNote.empty() ? "" : " ") + n;
   }
   refresh();
 }

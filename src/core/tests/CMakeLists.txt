@@ -8,6 +8,7 @@ pp_apps_add_test(apps_core_tests
     portable_test.cpp
     certificate_operation_test.cpp
     signing_log_test.cpp
+    note_text_test.cpp
     LIBS apps_core)
 # The certificate tests read pp-specs' relay certificate vectors (cmake/PpPins.cmake), with their operators' seeds.
 pp_pin_make_available(pp-specs FILES_ONLY)

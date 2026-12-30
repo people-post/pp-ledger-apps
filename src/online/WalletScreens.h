@@ -141,7 +141,7 @@ protected:
 
 private:
   void back() override;
-  void readAgain() override { read(); }
+  void readAgain() override;
   void send() override { go("send", view_.canSend); }
   void receive() override { go("receive", view_.canReceive); }
   void openFor() override { go("open", view_.canOpenFor); }
@@ -149,18 +149,26 @@ private:
   void recovery() override { go("recovery", view_.canRecover); }
   void remove() override;
   void copyNumber() override;
+  void showOlder() override;
 
   /** To `screen`, for this account, when the vault's keys allow it; a click that reaches here otherwise does nothing. */
   void go(const std::string &screen, bool allowed);
   void read();
   /** The page from the desk's last read of the account. */
   void show();
+  /** The account's transfers in the newest blocks, each proven in its block (Verifier::activity). */
+  void readActivity();
+  /** The activity read last, if it is this account's. */
+  void showActivity();
 
   Online &online_;
   ui_host::Session &session_;
   WalletDesk &desk_;
   views::AccountView view_;
   uint64_t id_{0};
+  /** The activity read last (for the account it names); a read in the background works on a copy. */
+  std::shared_ptr<net::ActivityRead> activity_;
+  std::string activityError_;
 };
 
 /**
