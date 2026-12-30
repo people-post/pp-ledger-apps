@@ -127,8 +127,7 @@ std::vector<views::CheckLine> checkLines(const net::RuleCheck &c) {
 
 void WalletDesk::forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &previous,
                                              const std::optional<pp::ledger::NetworkCard> &next) {
-  const bool same = previous && next && previous->genesisHash == next->genesisHash;
-  if (same || (!previous && !next)) {
+  if (net::sameNetwork(previous, next)) {
     return;
   }
   seen = {};
@@ -737,8 +736,12 @@ void AccountsScreen::add() {
         *found = id.value();
         return "";
       },
-      [this, found, follow](const std::string &error) {
+      [this, verifier, found, follow](const std::string &error) {
         view_.busy = false;
+        if (verifier != desk_.verifier()) {
+          say("Another network was pinned meanwhile: type the domain again.");
+          return; // the id is the old network's
+        }
         if (!error.empty()) {
           say(error + ".");
           return;
@@ -783,8 +786,10 @@ void AccountScreen::willShow() {
     session_.navigate("accounts");
     return;
   }
-  if (id_ != *desk_.selected) {
-    ++activityRound_; // another account's steps end with their round
+  if (id_ != *desk_.selected || activityVerifier_ != desk_.verifier()) {
+    // Another account, or another network pinned since: the steps of the old one end with their round.
+    activityVerifier_ = desk_.verifier();
+    ++activityRound_;
     activity_.reset();
     shownActivity_.reset();
     activityError_.clear();
@@ -1236,14 +1241,17 @@ void ReceiveScreen::read() {
           return;
         }
         const auto &a = *r->account;
-        // A baseline or an arrival is taken only from a fresh tip, and an arrival only from state proven in a block above the baseline's.
-        if (auto fresh = net::requireFresh(a.tip, now()); !fresh) {
-          view_.proofLine = "Not taken this time: " + fresh.error().message + ". Trying again.";
+        // A baseline or a comparison is taken only from a fresh tip, a comparison only from a block above the
+        // baseline's (net::watchTake).
+        const auto take = net::watchTake(a.tip, a.provenAtBlock,
+                                         from_ ? std::optional<uint64_t>(fromHeight_) : std::nullopt, now());
+        if (take.kind == net::WatchTake::Kind::NotFresh) {
+          view_.proofLine = "Not taken this time. " + take.why + ". Trying again.";
           refresh();
           again();
           return;
         }
-        if (from_ && a.provenAtBlock <= fromHeight_) {
+        if (take.kind == net::WatchTake::Kind::NotNewer) {
           again();
           return;
         }
@@ -1848,10 +1856,14 @@ void WalletSendScreen::afterSent() {
         *proven = account.value();
         return "";
       },
-      [this, proven, id](const std::string &error) {
+      [this, verifier, proven, id](const std::string &error) {
         if (!error.empty() || !*proven) {
           say("", "Sent and in a block. Reading it back, proven, failed for now: " + error + ".");
           return;
+        }
+        if (verifier != desk_.verifier()) {
+          say("", "Sent and in a block, on the network pinned before this one.");
+          return; // its balances are of the old network: nothing is kept from them
         }
         balance_ = formatAmount(native((*proven)->wallet));
         if (const auto *earlier = desk_.proven(id)) {

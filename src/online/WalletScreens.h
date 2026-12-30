@@ -209,6 +209,8 @@ private:
     bool more{false};
   };
   std::optional<ShownActivity> shownActivity_;
+  /** The verifier (the network) the activity read and shown is of. */
+  std::shared_ptr<net::Verifier> activityVerifier_;
   /** Bumped by each new read and by a change of account: a step of an older one is dropped when it ends. */
   uint64_t activityRound_{0};
   std::string activityError_;
