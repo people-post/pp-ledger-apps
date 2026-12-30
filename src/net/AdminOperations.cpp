@@ -205,28 +205,11 @@ pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::ledger
   return op::wrap(common, record);
 }
 
-std::string beaconKeyRefusal(const pp::ledger::ChainAuthority &authority, const pp::ledger::Wallet &admins,
-                             const std::string &publicKey) {
-  auto holds = [&publicKey](const std::vector<std::string> &keys) {
-    return std::find(keys.begin(), keys.end(), publicKey) != keys.end();
-  };
-  if (publicKey == authority.beacon.publicKey) {
-    return "This is the key the beacon signs with now. The new beacon needs a key of its own.";
-  }
-  if (holds(admins.publicKeys)) {
-    return "This is an admin key. The beacon's key must not be one that can sign for the admins.";
-  }
-  if (holds(authority.recovery.publicKeys)) {
-    return "This is a recovery key. The beacon's key must not be one that can sign for recovery.";
-  }
-  return "";
-}
+namespace {
 
-pp::Roe<op::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::string &publicKey,
-                                             const std::vector<std::string> &dialHints, const Making &making) {
-  if (auto ok = checkValidity(chain, making); !ok) {
-    return ok.error();
-  }
+/** The next generation's certificate for `publicKey`, no cutover, as the ledger checks one (validateNextBeaconCertificate). */
+pp::Roe<pp::ledger::BeaconCertificate> nextBeaconCertificate(const ChainInfo &chain, const std::string &publicKey,
+                                                            const std::vector<std::string> &dialHints) {
   const auto &authority = chain.meta.authority;
   if (auto frozen = pp::ledger::chain_tx::requireAdminSetNotFrozen(authority, "A beacon certificate"); !frozen) {
     return pp::Error(frozen.error().message);
@@ -245,10 +228,32 @@ pp::Roe<op::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::
       !valid) {
     return pp::Error(valid.error().message);
   }
+  return cert;
+}
+
+} // namespace
+
+pp::Roe<void> checkBeaconKey(const ChainInfo &chain, const std::string &publicKey) {
+  auto cert = nextBeaconCertificate(chain, publicKey, {});
+  if (!cert) {
+    return cert.error();
+  }
+  return {};
+}
+
+pp::Roe<op::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::string &publicKey,
+                                             const std::vector<std::string> &dialHints, const Making &making) {
+  if (auto ok = checkValidity(chain, making); !ok) {
+    return ok.error();
+  }
+  auto cert = nextBeaconCertificate(chain, publicKey, dialHints);
+  if (!cert) {
+    return cert.error();
+  }
   const op::Common common = adminCommon(chain, making);
   pp::ledger::Ledger::TxBeaconCert tx;
   tx.fee = 0;
-  tx.meta = cert.ltsToString();
+  tx.meta = cert.value().ltsToString();
   stamp(tx, common);
   pp::ledger::Ledger::Record record;
   record.type = pp::ledger::Ledger::T_BEACON_CERT;

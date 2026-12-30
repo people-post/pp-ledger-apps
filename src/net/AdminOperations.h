@@ -60,9 +60,11 @@ pp::Roe<pp::ledger::operation::Operation> makeMint(const ChainInfo &chain, uint6
 pp::Roe<pp::ledger::operation::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::ledger::BlockChainConfig &config,
                                                    const std::optional<pp::ledger::Wallet> &admins, const Making &making);
 
-/** Why `publicKey` cannot be the next beacon key (the current beacon, an admin or a recovery key), empty if it can. */
-std::string beaconKeyRefusal(const pp::ledger::ChainAuthority &authority, const pp::ledger::Wallet &admins,
-                             const std::string &publicKey);
+/**
+ * Whether `publicKey` may be the next beacon key, by the ledger's own check of the certificate that would carry it
+ * (not the current beacon key, an admin key or a recovery key; no recovery pending): the error says why not.
+ */
+pp::Roe<void> checkBeaconKey(const ChainInfo &chain, const std::string &publicKey);
 
 /** The next beacon generation's certificate (T_BEACON_CERT) for `publicKey`, no cutover. */
 pp::Roe<pp::ledger::operation::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::string &publicKey,

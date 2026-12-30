@@ -6,6 +6,7 @@
 
 #include "core/KeyCard.h"
 
+#include <optional>
 #include <vector>
 
 namespace apps::online {
@@ -102,9 +103,9 @@ private:
   std::string chosen_;
   std::string chosenKey_;
   std::string hints_;
-  // Read in willShow; empty until then, so a card is not checked before the chain is known.
-  pp::ledger::ChainAuthority authority_;
-  pp::ledger::Wallet admins_;
+  /** The proven chain from willShow; none until then, and a chosen card is checked against it once it is read (the
+   * certificate is checked again when it is made). */
+  std::optional<net::ChainInfo> chain_;
 };
 
 } // namespace apps::online

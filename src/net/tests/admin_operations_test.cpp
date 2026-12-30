@@ -130,12 +130,11 @@ TEST(AdminOperationsTest, RotatingTheAdminSetKeepsItsShape) {
 
 TEST(AdminOperationsTest, ABeaconKeyMayNotBeTheBeaconAnAdminOrARecoveryKey) {
   const auto info = chain();
-  const auto &admins = info.meta.genesis.wallet;
   const auto &authority = info.meta.authority;
-  EXPECT_EQ(beaconKeyRefusal(authority, admins, key()), "");
-  EXPECT_NE(beaconKeyRefusal(authority, admins, authority.beacon.publicKey), "");
-  EXPECT_NE(beaconKeyRefusal(authority, admins, admins.publicKeys[1]), "");
-  EXPECT_NE(beaconKeyRefusal(authority, admins, authority.recovery.publicKeys[2]), "");
+  EXPECT_TRUE(checkBeaconKey(info, key()));
+  EXPECT_FALSE(checkBeaconKey(info, authority.beacon.publicKey));
+  EXPECT_FALSE(checkBeaconKey(info, info.meta.genesis.wallet.publicKeys[1]));
+  EXPECT_FALSE(checkBeaconKey(info, authority.recovery.publicKeys[2]));
 }
 
 TEST(AdminOperationsTest, TheNextBeaconCertificateIsTheNextGeneration) {

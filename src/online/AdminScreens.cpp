@@ -307,26 +307,25 @@ void BeaconScreen::clearForm() {
 
 void BeaconScreen::willShow() {
   say("");
-  auto authority = std::make_shared<pp::ledger::ChainAuthority>();
-  auto admins = std::make_shared<pp::ledger::Wallet>();
+  chain_.reset();
+  auto read = std::make_shared<net::ChainInfo>();
   online_.withChain(
-      [authority, admins, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+      [read, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
         auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
-        *authority = chain.value().meta.authority;
-        *admins = chain.value().meta.genesis.wallet;
+        *read = std::move(chain.value());
         return "";
       },
-      [this, authority, admins](const std::string &error) {
+      [this, read](const std::string &error) {
         if (!error.empty()) {
           current_ = "unknown";
           say(error + ".");
           return;
         }
-        authority_ = *authority;
-        admins_ = *admins;
+        chain_ = *read;
+        const auto *authority = &chain_->meta.authority;
         current_ = "generation " + std::to_string(authority->beacon.generation) + ", key " +
                    nameOf(authority->beacon.publicKey, session_);
         next_ = std::to_string(authority->beacon.generation + 1);
@@ -344,10 +343,10 @@ void BeaconScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::Varian
       say(card.error().message);
       return;
     }
-    if (auto why = net::beaconKeyRefusal(authority_, admins_, card.value().publicKey); !why.empty()) {
+    if (auto ok = chain_ ? net::checkBeaconKey(*chain_, card.value().publicKey) : pp::Roe<void>{}; !ok) {
       chosenKey_.clear();
       chosen_.clear();
-      say(why + " Choose another card.");
+      say(ok.error().message + ". Choose another card.");
       return;
     }
     chosenKey_ = card.value().publicKey;
