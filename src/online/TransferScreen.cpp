@@ -59,7 +59,7 @@ void TransferScreen::willShow() {
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = net::minimumFee(chain.value(), record)) {
-          *fee = amountText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
+          *fee = unitsText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
         }
         return "";
       },

@@ -95,7 +95,7 @@ std::string formatUnits(uint64_t value, uint32_t decimals) {
   if (decimals == 0) {
     return formatNumber(value);
   }
-  if (decimals > kMaxDecimals) { // no token has these (TokenUnits refuses them): the base units, said as such
+  if (decimals > kMaxDecimals) { // past what parseUnits takes: the base units, said as such
     return formatNumber(value) + " base units";
   }
   const uint64_t one = pow10(decimals);

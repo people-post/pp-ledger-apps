@@ -28,6 +28,12 @@ struct Summarized {
 pp::Roe<Summarized> summarizeOperation(const pp::ledger::operation::Operation &operation,
                                        const std::optional<pp::ledger::operation::ConfigBaseline> &against = std::nullopt);
 
+/**
+ * `shown` (amounts in their tokens' units) paired with `base` (the same operation's summary in base units), line by
+ * line. A different number of lines is refused: the two cannot be paired.
+ */
+pp::Roe<Summarized> pairSummaries(pp::ledger::operation::Summary shown, const pp::ledger::operation::Summary &base);
+
 /** An operation as a reviewer sees it. */
 struct Review {
   pp::ledger::operation::Operation operation;

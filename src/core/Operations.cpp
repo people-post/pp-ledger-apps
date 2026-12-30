@@ -21,17 +21,27 @@ pp::Roe<Summarized> summarizeOperation(const op::Operation &operation,
   if (!base) {
     return base.error();
   }
-  Summarized out;
-  out.summary = std::move(shown.value());
-  const op::Summary &s = out.summary;
-  const op::Summary &b = base.value();
-  // The same summary but for its amounts' text: what differs holds an amount.
-  if (b.headline != s.headline) {
-    out.baseHeadline = b.headline;
+  return pairSummaries(std::move(shown.value()), base.value());
+}
+
+pp::Roe<Summarized> pairSummaries(op::Summary shown, const op::Summary &base) {
+  // pp-ledger's amount text changes how an amount reads, never which lines a summary has: line i of one is line i
+  // of the other. Should that ever not hold, the pairing would be wrong, so the operation does not open.
+  if (shown.lines.size() != base.lines.size()) {
+    return pp::Error("This operation's amounts cannot be shown in base units beside its tokens' units (" +
+                     std::to_string(shown.lines.size()) + " lines against " + std::to_string(base.lines.size()) +
+                     "), so it is not opened");
   }
-  for (size_t i = 0; i < std::min(s.lines.size(), b.lines.size()); ++i) {
-    if (b.lines[i].second != s.lines[i].second) {
-      out.baseLines.emplace_back(s.lines[i].first + ", in base units", b.lines[i].second);
+  Summarized out;
+  out.summary = std::move(shown);
+  const op::Summary &s = out.summary;
+  // The same summary but for its amounts' text: what differs holds an amount.
+  if (base.headline != s.headline) {
+    out.baseHeadline = base.headline;
+  }
+  for (size_t i = 0; i < s.lines.size(); ++i) {
+    if (base.lines[i].second != s.lines[i].second) {
+      out.baseLines.emplace_back(s.lines[i].first + ", in base units", base.lines[i].second);
     }
   }
   return out;

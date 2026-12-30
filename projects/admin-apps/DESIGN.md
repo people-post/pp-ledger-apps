@@ -144,7 +144,7 @@ token's own units, from its decimals (AD011):
   most the token's decimals after one "."; more is refused, never rounded ("This token has 6
   decimals"), and so is anything past the most a balance holds.
 - **Numbers are not amounts.** Account numbers, token ids, blocks, epochs, counts and sizes are
-  whole numbers, grouped, never in units.
+  whole numbers, never in units.
 - **Sign screens show base units too.** What an operation does reads in units; the same amounts in
   base units, as the chain holds them, are one tap away on every review (the wallet lists them as
   rows), so a signer can check the exact number signed.

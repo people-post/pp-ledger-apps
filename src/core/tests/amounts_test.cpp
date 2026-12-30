@@ -74,6 +74,7 @@ TEST(AmountsTest, AnAmountPastTheChainsMostIsRefused) {
   EXPECT_FALSE(parseUnits("10", 18));
   EXPECT_FALSE(parseUnits("99999999999999999999999", 6)) << "past uint64_t while reading";
   EXPECT_FALSE(parseUnits("1", 19)) << "no token has more than 18";
+  EXPECT_EQ(formatUnits(5, 19), "5 base units") << "past 18, the base units said as such";
 }
 
 TEST(AmountsTest, WhatIsShownTypesBackToTheSameAmount) {
@@ -90,6 +91,24 @@ TEST(AmountsTest, WhatIsShownTypesBackToTheSameAmount) {
 TEST(TokenUnitsTest, EveryTokenHasSixDecimals) {
   EXPECT_EQ(tokenDecimals(0), 6u);
   EXPECT_EQ(tokenDecimals(1ULL << 20), 6u);
+}
+
+TEST(TokenUnitsTest, ASendOfNothingIsRefusedInEveryToken) {
+  for (const uint64_t token : {uint64_t{0}, uint64_t{1} << 20}) {
+    for (const char *nothing : {"0", "0.0", "0.000000", "0,000"}) {
+      auto amount = amountToSend(nothing, token);
+      ASSERT_FALSE(amount) << nothing << " of token " << token;
+      EXPECT_EQ(amount.error().message, "Type an amount above 0") << nothing << " of token " << token;
+    }
+    EXPECT_EQ(amountToSend("0.000001", token).value(), 1u) << "the least amount is a send";
+    EXPECT_EQ(amountToSend("0.0000001", token).error().message, parseAmountOf("0.0000001", token).error().message)
+        << "a typing slip keeps its own words";
+  }
+}
+
+TEST(TokenUnitsTest, AFieldHoldsTheNumberAlone) {
+  EXPECT_EQ(unitsText(2'000'000, 5), "2") << "no token name lands in a field";
+  EXPECT_EQ(parseAmountOf(unitsText(1'234'567'891, 5), 5).value(), 1'234'567'891u) << "it reads back";
 }
 
 TEST(TokenUnitsTest, AnAmountIsNamedWithItsToken) {

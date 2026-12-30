@@ -55,7 +55,7 @@
         </div>
       </div>
       <p class="notice" data-if="notice != ''">{{notice}}</p>
-      <p class="error" data-if="error != ''">{{error}}</p>
+      <p class="error" id="send-error" data-if="error != ''">{{error}}</p>
     </div>
   </div>
 </body>

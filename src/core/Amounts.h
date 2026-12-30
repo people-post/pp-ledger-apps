@@ -18,14 +18,15 @@ std::string formatNumber(uint64_t value);
 
 /**
  * `value` base units of a token with `decimals` decimals, as people read it: the whole part grouped, the fraction with
- * its trailing zeros dropped, no point when whole ("1,234.5", "0.000001", "1"). Exact for every uint64_t.
+ * its trailing zeros dropped, no point when whole ("1,234.5", "0.000001", "1"). Exact for every uint64_t. Past 18
+ * decimals it writes the base units, said as such ("5 base units").
  */
 std::string formatUnits(uint64_t value, uint32_t decimals);
 
 /**
  * An amount typed in a token's units, in base units: the whole part grouped or not (",", " ", "_"), then "." and at
  * most `decimals` digits. More digits than the token has are refused, never rounded; so is a value past 2^63-1 base
- * units, a sign, or anything else.
+ * units, a sign, or anything else. A token with more than 18 decimals is refused.
  */
 pp::Roe<uint64_t> parseUnits(const std::string &text, uint32_t decimals);
 

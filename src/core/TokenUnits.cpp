@@ -14,8 +14,18 @@ std::string amountText(uint64_t value, uint64_t tokenId) {
          (tokenId != 0 ? " of token " + std::to_string(tokenId) : "");
 }
 
+std::string unitsText(uint64_t value, uint64_t tokenId) { return formatUnits(value, tokenDecimals(tokenId)); }
+
 pp::Roe<uint64_t> parseAmountOf(const std::string &text, uint64_t tokenId) {
   return parseUnits(text, tokenDecimals(tokenId));
+}
+
+pp::Roe<uint64_t> amountToSend(const std::string &text, uint64_t tokenId) {
+  auto amount = parseAmountOf(text, tokenId);
+  if (amount && amount.value() == 0) {
+    return pp::Error("Type an amount above 0");
+  }
+  return amount;
 }
 
 std::string withBaseUnitsNote(const std::string &message) {

@@ -184,6 +184,31 @@ TEST(OperationsTest, OnlyTheLinesTheSummaryMarksMayFold) {
   EXPECT_EQ(std::count(marks.begin(), marks.end(), true), 0);
 }
 
+TEST(OperationsTest, AmountsInBaseUnitsPairLineByLineOrTheOperationDoesNotOpen) {
+  op::Summary shown;
+  shown.headline = "Send 1.5 from 1 to 2";
+  shown.lines = {{"To", "2"}, {"Amount", "1.5"}, {"Fee", "0.000001"}};
+  op::Summary base = shown;
+  base.headline = "Send 1,500,000 from 1 to 2";
+  base.lines[1].second = "1,500,000";
+  base.lines[2].second = "1";
+  auto paired = pairSummaries(shown, base);
+  ASSERT_TRUE(paired) << paired.error().message;
+  EXPECT_EQ(paired.value().summary.headline, shown.headline) << "what it does reads in units";
+  EXPECT_EQ(paired.value().baseHeadline, base.headline);
+  const std::vector<std::pair<std::string, std::string>> lines = {{"Amount, in base units", "1,500,000"},
+                                                                  {"Fee, in base units", "1"}};
+  EXPECT_EQ(paired.value().baseLines, lines) << "only the lines holding an amount";
+
+  base.lines.pop_back();
+  auto fewer = pairSummaries(shown, base);
+  ASSERT_FALSE(fewer) << "a line short in base units: no pairing is shown, short or not";
+  EXPECT_NE(fewer.error().message.find("not opened"), std::string::npos) << fewer.error().message;
+  shown.lines.pop_back();
+  shown.lines.pop_back();
+  EXPECT_FALSE(pairSummaries(shown, base)) << "a line more in base units";
+}
+
 TEST(OperationsTest, AnOperationPastItsWindowHasExpired) {
   op::Summary summary;
   summary.validFrom = 100;

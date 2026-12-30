@@ -268,7 +268,7 @@ void ReviewScreen::showOpen() {
   const size_t before = view_.lines.size();
   const auto &review = open_->review;
   if (!review.baseHeadline.empty()) {
-    view_.lines.push_back({"What it does", namedIn(review.baseHeadline, known), true});
+    view_.lines.push_back({"What it does, in base units", namedIn(review.baseHeadline, known), true});
   }
   for (const auto &[label, value] : review.baseLines) {
     view_.lines.push_back({label, namedIn(value, known), true});

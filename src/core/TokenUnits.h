@@ -18,8 +18,16 @@ uint32_t tokenDecimals(uint64_t tokenId);
 /** `value` base units of token `tokenId` in its units, with the token named when it is not the native one. */
 std::string amountText(uint64_t value, uint64_t tokenId);
 
+/** `value` base units of token `tokenId` in its units, the number alone: what an amount field holds, which
+ * parseAmountOf reads back. A field is filled through this, never through amountText, so no token name lands in it. */
+std::string unitsText(uint64_t value, uint64_t tokenId);
+
 /** An amount of token `tokenId` typed in its units, in base units (parseUnits with its decimals). */
 pp::Roe<uint64_t> parseAmountOf(const std::string &text, uint64_t tokenId);
+
+/** An amount of token `tokenId` to send, typed in its units: parseAmountOf, and 0 refused ("Type an amount above
+ * 0"). */
+pp::Roe<uint64_t> amountToSend(const std::string &text, uint64_t tokenId);
 
 /** "Amounts in this message are in base units." after `message` when it holds a digit: a library's or a node's
  * words, which write amounts as the chain holds them. */

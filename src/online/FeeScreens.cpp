@@ -626,7 +626,7 @@ void RulesScreen::willShow() {
   byUptime_ = fees::formatPercent(rules.relaysByUptime);
   equal_ = fees::formatPercent(rules.everyoneEqual);
   missPenalty_ = formatNumber(rules.missPenalty);
-  minPayout_ = amountText(rules.minPayout, pp::ledger::AccountIds::ID_GENESIS);
+  minPayout_ = unitsText(rules.minPayout, pp::ledger::AccountIds::ID_GENESIS);
   registeredOnly_ = rules.registeredOnly;
   inForce_ = desk_.book().rules ? "\"" + rules.name + "\" (" + fees::rulesHash(rules).substr(0, 16) + ")"
                                 : "none kept yet: these are a starting point";

@@ -1,4 +1,5 @@
-# Unlock the fixture's vault, review its transfer, sign it (kept in the vault), export the signed copy.
+# Unlock the fixture's vault, review its transfer, sign it (kept in the vault), export the signed copy; then open
+# the review's fold: its amounts in base units.
 wait 5
 click #unlock-passphrase
 type fixture passphrase
@@ -11,4 +12,8 @@ answer @OUT@/transfer.signed.json
 click #review-export
 wait 5
 shot @OUT@/sign.png
+expect-text #review-detail In base units
+click #review-detail
+wait 1
+shot @OUT@/sign-fold.png
 quit

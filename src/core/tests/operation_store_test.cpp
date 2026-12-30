@@ -326,6 +326,22 @@ TEST(OperationStoreTest, AnEntryInANewerFormatIsNotShownAndNotCalledDamaged) {
   EXPECT_FALSE(f.store.list().unread[0].newer) << "an older or missing version is damaged";
 }
 
+TEST(OperationStoreTest, AnEntryWhoseOperationCannotBeReadListsAsDamaged) {
+  Fixture f;
+  const auto unread = f.store.keep(f.transfer(1'000'000), "admin", "a.ppop").value().meta.id;
+  const auto kept = f.store.keep(f.transfer(3'000'000), "admin", "c.ppop").value().meta.id;
+  // Its headline is computed from its operation each time the list is read: one it cannot read has none.
+  f.edit(unread, [](Object &root) { root.set("operation", "not an operation"); });
+  const auto listed = f.store.list();
+  ASSERT_EQ(listed.entries.size(), 1u) << "the readable one still lists";
+  EXPECT_EQ(listed.entries[0].meta.id, kept);
+  ASSERT_EQ(listed.unread.size(), 1u);
+  EXPECT_EQ(listed.unread[0].id, unread);
+  EXPECT_NE(listed.unread[0].problem.find("is damaged"), std::string::npos) << listed.unread[0].problem;
+  EXPECT_FALSE(listed.unread[0].newer) << "a page offers its removal";
+  EXPECT_FALSE(f.store.open(unread));
+}
+
 TEST(OperationStoreTest, ATimePastWhatASignedSecondHoldsNeverReadsNegative) {
   Fixture f;
   const auto id = f.store.keep(f.transfer(), "admin", "a.ppop").value().meta.id;

@@ -1594,8 +1594,8 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
     return;
   }
   if (tokenTyped.empty()) { // the native token: its amount is read now; another token's once it is known
-    if (auto typed = parseAmountOf(amountTyped, pp::ledger::AccountIds::ID_GENESIS); !typed) {
-      say("The amount: " + typed.error().message + ".");
+    if (auto typed = amountToSend(amountTyped, pp::ledger::AccountIds::ID_GENESIS); !typed) {
+      say(typed.error().message + ".");
       return;
     }
   }
@@ -1623,9 +1623,9 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
           token = tokenId.value();
         }
         // The amount in the token's own units, now that the token is known (AD011).
-        auto amount = parseAmountOf(amountTyped, token);
+        auto amount = amountToSend(amountTyped, token);
         if (!amount) {
-          return "The amount: " + amount.error().message;
+          return amount.error().message;
         }
         const uint64_t value = amount.value();
         auto source = verifier->account(link, fromId);

@@ -273,7 +273,7 @@ void RegistrarScreen::updateFee() {
       },
       [this, fee](const std::string &error) {
         if (error.empty()) {
-          fee_ = amountText(*fee, pp::ledger::AccountIds::ID_GENESIS);
+          fee_ = unitsText(*fee, pp::ledger::AccountIds::ID_GENESIS);
           refresh();
         }
       });

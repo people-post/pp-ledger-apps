@@ -191,7 +191,7 @@ void GenesisPlanScreen::willShow() {
   if (minerKeys_.size() != miners.size()) {
     miners_.clear();
     minerKeys_.clear();
-    const std::string stake = amountText(pp::ledger::chain_genesis::defaultMinerStake(miners.size()), pp::ledger::AccountIds::ID_GENESIS);
+    const std::string stake = unitsText(pp::ledger::chain_genesis::defaultMinerStake(miners.size()), pp::ledger::AccountIds::ID_GENESIS);
     for (const auto &[name, key] : miners) {
       miners_.push_back({name, op::fingerprint(key), true, stake});
       minerKeys_.push_back(key);

@@ -278,7 +278,7 @@ void IssueScreen::willShow() {
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = net::minimumFee(chain.value(), record)) {
-          *fee = amountText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
+          *fee = unitsText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
         }
         return "";
       },
@@ -391,7 +391,7 @@ void SendScreen::willShow() {
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = net::minimumFee(chain.value(), record)) {
-          *fee = amountText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
+          *fee = unitsText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
         }
         return "";
       },
@@ -609,7 +609,7 @@ void SignersScreen::updateFee(ui::DataModelHandle, ui::Event &, const ui::Varian
       },
       [this, fee](const std::string &error) {
         if (error.empty()) {
-          fee_ = amountText(*fee, pp::ledger::AccountIds::ID_GENESIS);
+          fee_ = unitsText(*fee, pp::ledger::AccountIds::ID_GENESIS);
         }
         say(error.empty() ? "" : error + ".");
       });
