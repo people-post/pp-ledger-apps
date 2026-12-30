@@ -7,6 +7,7 @@
 #include "online/Online.h"
 #include "online/RecoveryParts.h"
 #include "net/WalletChain.h"
+#include "net/TransferFacts.h"
 #include "net/WalletBook.h"
 #include "ui/Screen.h"
 #include "views/AccountView.h"
@@ -51,6 +52,15 @@ public:
   std::shared_ptr<net::Verifier> verifier() const { return online_.verifier(); }
   /** The account the person chose (its page, or an action's picker). */
   std::optional<uint64_t> selected;
+  /** What the last read of an account proved, for the screens that offer its tokens. */
+  struct Proven {
+    /** The read succeeded and the account exists; else `why` says what is missing. */
+    bool read{false};
+    std::string why;
+    std::map<uint64_t, int64_t> balances;
+    /** Token → its issuer's domain, for the tokens the read looked up. */
+    std::map<uint64_t, std::string> symbols;
+  };
   /** What was read from the pinned network. Replaced whole when another network is pinned: nothing read from one
    * network is shown for another. */
   struct Seen {
@@ -65,8 +75,16 @@ public:
      */
     std::map<uint64_t, AccountRead> reads;
     std::map<uint64_t, std::string> symbols;
+    /** What the last read of each account proved, for the screens that offer its tokens. */
+    std::map<uint64_t, Proven> proven;
   };
   Seen seen;
+  void remember(uint64_t id, Proven proven) { seen.proven[id] = std::move(proven); }
+  /** None when the account has not been read on this network since the wallet started. */
+  const Proven *proven(uint64_t id) const {
+    const auto it = seen.proven.find(id);
+    return it == seen.proven.end() ? nullptr : &it->second;
+  }
   /** The wallet's name for account `id`, or "" when it has none or does not list it. */
   std::string nameOf(uint64_t id) const;
   /** The wallet's entry for account `id`, or null when it does not list it. */
@@ -266,9 +284,22 @@ protected:
    * the account it is made from (choices, pick, from_pick).
    */
   void bindAction(ui::DataModelConstructor &model);
-  /** Show `operation` for the person to send or save. */
-  void present(pp::ledger::operation::Operation operation);
+  /**
+   * Show `operation` for the person to send or save. With `facts` (the balances proven around it), the page is the
+   * full confirmation: the operation's own amounts, fee and deadline, and the balances before and after.
+   */
+  void present(pp::ledger::operation::Operation operation, std::optional<net::TransferFacts> facts = std::nullopt);
+  /** An account as the wallet shows it: its label and number when it is in the wallet's list, else number and domain. */
+  std::string accountText(uint64_t id, const std::string &domain);
   void clearPending();
+  /** What a preparation captures when it starts: this screen's showing and the account chosen. */
+  struct Ticket {
+    uint64_t generation{0};
+    std::optional<uint64_t> account;
+  };
+  Ticket ticket() const { return {generation_, desk_.selected}; }
+  /** The screen was not shown again and the account not changed since `t`: its result may replace the page. */
+  bool current(const Ticket &t) const { return t.generation == generation_ && t.account == desk_.selected; }
   void say(const std::string &error, const std::string &notice = "");
   /** After it is in a block: read the account again, proven. */
   virtual void afterSent() {}
@@ -290,6 +321,7 @@ protected:
   ui_host::Session &session_;
   WalletDesk &desk_;
   std::string from_;
+  uint64_t generation_{0};
   std::vector<Line> lines_;
   std::string signers_;
   bool canSend_{false};
@@ -343,6 +375,8 @@ private:
   void sendFailed(const ui_host::Session::SubmitProgress &progress) override;
   /** Write the book to the vault; `what` says what the wallet could not keep when it fails. */
   void keepBook(const std::string &what);
+  /** The token options and their note, from what the last read of the paying account proved. */
+  void offerTokens();
 
   std::string balance_;
   std::string request_;
@@ -360,7 +394,11 @@ private:
   bool payAgain_{false};
   std::string to_;
   std::string amount_;
-  std::string token_;
+  /** The chosen token's number; "0" is the native token. */
+  std::string token_{"0"};
+  std::vector<net::TokenOption> tokenOptions_;
+  /** Why only the native token is offered; empty when the account's tokens are. */
+  std::string tokenNote_;
 };
 
 class EvacuateScreen : public WalletAction {

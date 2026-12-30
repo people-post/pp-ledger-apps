@@ -135,6 +135,7 @@ strong { font-weight: bold; }
   color: #111827;
 }
 .field:focus { border-color: #2563eb; }
+.field.changed { background-color: #fffbeb; border-color: #92400e; }
 select.field selectvalue { padding: 0; }
 select.field selectbox { background-color: #ffffff; border-width: 1dp; border-color: #d1d5db; }
 select.field selectbox option { padding: 6dp 12dp; }

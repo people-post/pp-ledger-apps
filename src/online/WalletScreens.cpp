@@ -54,10 +54,12 @@ std::string provenText(const std::string &what, const net::VerifiedAccount &acco
                                                                      ", so this may be old");
 }
 
-uint64_t native(const pp::ledger::Client::Wallet &wallet) {
-  const auto it = wallet.mBalances.find(pp::ledger::AccountIds::ID_GENESIS);
+uint64_t held(const pp::ledger::Client::Wallet &wallet, uint64_t token) {
+  const auto it = wallet.mBalances.find(token);
   return it == wallet.mBalances.end() || it->second < 0 ? 0 : static_cast<uint64_t>(it->second);
 }
+
+uint64_t native(const pp::ledger::Client::Wallet &wallet) { return held(wallet, pp::ledger::AccountIds::ID_GENESIS); }
 
 /** "1 key", "2 keys". */
 std::string counted(size_t n, const std::string &one, const std::string &many) {
@@ -447,6 +449,7 @@ std::string WalletDesk::remove(uint64_t id) {
   }
   seen.reads.erase(id);
   seen.cannotAct.erase(id);
+  seen.proven.erase(id);
   if (selected == id) {
     selected.reset();
   }
@@ -604,6 +607,13 @@ void AccountsScreen::read() {
         for (size_t i = 0; i < ids.size(); ++i) {
           AccountRead r = i < reads->size() ? (*reads)[i] : AccountRead{ids[i], std::nullopt, error, false, "", 0};
           const AccountFacts f = factsOf(r, held, desk_.seen.symbols, desk_.followed(ids[i]));
+          WalletDesk::Proven kept;
+          if (r.account && r.account->exists) {
+            kept = {true, "", r.account->wallet.mBalances, desk_.seen.symbols};
+          } else {
+            kept.why = !r.account ? r.error : "the account does not exist (proven)";
+          }
+          desk_.remember(ids[i], std::move(kept));
           if (f.proven && !f.canAct) {
             desk_.seen.cannotAct.insert(ids[i]);
           }
@@ -1356,6 +1366,7 @@ void WalletAction::pickFrom(ui::DataModelHandle, ui::Event &event, const ui::Var
 }
 
 void WalletAction::clearPending() {
+  ++generation_; // a preparation still running belongs to the page that was cleared
   pending_.reset();
   hasPending_ = false;
   canSend_ = false;
@@ -1363,17 +1374,55 @@ void WalletAction::clearPending() {
   signers_.clear();
 }
 
-void WalletAction::present(pp::ledger::operation::Operation operation) {
-  lines_.clear();
-  if (auto summary = pp::ledger::operation::summarize(operation)) {
-    lines_.push_back({"What", summary.value().title});
-    for (const auto &[label, value] : summary.value().lines) {
-      lines_.push_back({label, value});
+std::string WalletAction::accountText(uint64_t id, const std::string &domain) {
+  for (const auto &a : desk_.book().accounts) {
+    if (a.id == id && !a.label.empty()) {
+      return a.label + " (" + formatAmount(id) + ")";
     }
   }
+  return formatAmount(id) + (domain.empty() ? "" : ", " + domain);
+}
+
+void WalletAction::present(pp::ledger::operation::Operation operation, std::optional<net::TransferFacts> facts) {
+  lines_.clear();
   const auto keys = session_.vault.keys();
   const auto mine = apps::keysToSign(operation, keys ? keys.value() : std::vector<KeyInfo>{});
   const uint32_t needed = operation.signers.minSignatures;
+  if (auto summary = pp::ledger::operation::summarize(operation)) {
+    lines_.push_back({"What", summary.value().title});
+    if (facts) {
+      facts->money = net::moneyOf(operation);
+      // A batch's rows are restated only for the one its builder says moves everything; any other keeps the
+      // library's own lines.
+      if (facts->money.batch && !facts->everything) {
+        facts->money.known = false;
+      }
+    }
+    if (facts && facts->money.known) {
+      facts->payer = facts->money.from ? accountText(*facts->money.from, "") : "";
+      facts->payee = facts->money.to ? accountText(*facts->money.to, facts->payeeDomain) : "";
+      facts->needed = needed;
+      facts->keys = static_cast<uint32_t>(operation.signers.publicKeys.size());
+      facts->held = static_cast<uint32_t>(mine.size());
+      facts->deadline = summary.value().validUntil > 0
+                            ? pp::ledger::utl::formatTimestampLocal(summary.value().validUntil)
+                            : "";
+      for (const auto &[label, value] : net::confirmationLines(*facts)) {
+        lines_.push_back({label, value});
+      }
+    }
+    // The summary's own To, Amount and Fee lines are dropped by label: if the library renames them they show twice,
+    // which is safe; do not tighten this into a silent drop.
+    // The record's own From, Account and Funded by lines stay, so a payer or receiver that differs would show; a
+    // batch's lines list every transfer.
+    const bool restated = facts && facts->money.known && !facts->everything;
+    for (const auto &[label, value] : summary.value().lines) {
+      const bool same = label == "To" || label == "Amount" || label == "Fee";
+      if (!(restated && same)) {
+        lines_.push_back({label, value});
+      }
+    }
+  }
   canSend_ = mine.size() >= needed;
   signers_ = "It needs " + std::to_string(needed) + " of " + signersAre_ + " " +
              std::to_string(operation.signers.publicKeys.size()) + " keys; this wallet holds " +
@@ -1451,7 +1500,14 @@ void WalletSendScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("balance", &balance_);
   model.Bind("to", &to_);
   model.Bind("amount", &amount_);
+  if (auto option = model.RegisterStruct<net::TokenOption>()) {
+    option.RegisterMember("value", &net::TokenOption::value);
+    option.RegisterMember("label", &net::TokenOption::label);
+  }
+  model.RegisterArray<std::vector<net::TokenOption>>();
   model.Bind("token", &token_);
+  model.Bind("token_options", &tokenOptions_);
+  model.Bind("token_note", &tokenNote_);
   model.Bind("request", &request_);
   model.Bind("paid_before", &paidBefore_);
   model.Bind("pay_again", &payAgain_);
@@ -1465,8 +1521,30 @@ void WalletSendScreen::willShow() {
   paidBefore_.clear();
   payAgain_ = false;
   balance_.clear();
-  if (fromAccount()) {
+  token_ = "0";
+  const bool chosen = fromAccount().has_value(); // may pick the wallet's only account, which the options need
+  offerTokens();
+  if (chosen) {
     say("", "Who it goes to, and how much: the wallet checks both against the chain, proven, before you send.");
+  }
+}
+
+void WalletSendScreen::offerTokens() {
+  const auto from = desk_.selected;
+  const WalletDesk::Proven *proven = from ? desk_.proven(*from) : nullptr;
+  if (proven && proven->read) {
+    tokenOptions_ = net::tokenOptions(proven->balances, proven->symbols, from);
+    tokenNote_.clear();
+  } else {
+    tokenOptions_ = net::tokenOptions({}, {});
+    tokenNote_ = !from ? "Choose the account it is sent from, above." : !proven
+                         ? "Only the native token is offered: the account's balances have not been read yet (open Accounts)."
+                         : "Only the native token is offered: the account's balances could not be read (" + proven->why +
+                               ").";
+  }
+  if (std::none_of(tokenOptions_.begin(), tokenOptions_.end(),
+                   [&](const net::TokenOption &o) { return o.value == token_; })) {
+    token_ = tokenOptions_.front().value;
   }
 }
 
@@ -1480,7 +1558,8 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
     return;
   }
   const std::string toTyped = trimmed(to_);
-  const std::string tokenTyped = trimmed(token_);
+  // "0" is the dropdown's native token; a number or symbol typed elsewhere is resolved below.
+  const std::string tokenTyped = trimmed(token_) == "0" ? "" : trimmed(token_);
   auto amount = parseAmount(amount_);
   if (toTyped.empty() || !amount || amount.value() == 0) {
     say("Type the account it goes to (its number or its domain) and an amount above 0.");
@@ -1490,12 +1569,12 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
   say("", "Proving both accounts, and making the transfer…");
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto balance = std::make_shared<std::string>();
-  // What a domain typed resolved to, proven: shown with the transfer.
-  auto resolved = std::make_shared<std::vector<Line>>();
+  auto facts = std::make_shared<net::TransferFacts>();
+  const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
   const uint64_t value = amount.value();
   online_.withChain(
-      [verifier, made, balance, resolved, fromId, toTyped, tokenTyped, value](net::ChainLink &link) -> std::string {
+      [verifier, made, balance, facts, fromId, toTyped, tokenTyped, value](net::ChainLink &link) -> std::string {
         auto toId = verifier->accountOf(link, toTyped);
         if (!toId) {
           return "The account it goes to: " + toId.error().message;
@@ -1518,6 +1597,9 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
           return "Your account does not exist (proven)";
         }
         *balance = formatAmount(native(source.value().wallet));
+        facts->payerNative = native(source.value().wallet);
+        facts->payerToken = held(source.value().wallet, token);
+        facts->issues = token != pp::ledger::AccountIds::ID_GENESIS && net::issuesToken(fromId, token);
         auto target = verifier->account(link, toId.value());
         if (!target) {
           return "The account it goes to could not be proven: " + target.error().message;
@@ -1528,14 +1610,11 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         if (!target.value().exists) {
           return "Account " + formatAmount(toId.value()) + " does not exist (proven): check the number";
         }
-        if (!target.value().wallet.domain.empty()) {
-          resolved->push_back({"It goes to (proven)", "account " + formatAmount(toId.value()) + ", " +
-                                                          target.value().wallet.domain});
-        }
+        facts->payeeDomain = target.value().wallet.domain;
+        facts->payeeToken = held(target.value().wallet, token);
         if (auto issuer = verifier->account(link, token);
-            issuer && !issuer.value().wallet.domain.empty() &&
-            net::requireFresh(issuer.value().tip, std::time(nullptr))) {
-          resolved->push_back({"The token (proven)", issuer.value().wallet.domain + " (token " + formatAmount(token) + ")"});
+            issuer && net::requireFresh(issuer.value().tip, std::time(nullptr))) {
+          facts->symbol = issuer.value().wallet.domain;
         }
         auto state = net::provenState(link, source.value());
         auto chain = verifier->chain(link);
@@ -1559,17 +1638,17 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         *made = std::move(op.value());
         return "";
       },
-      [this, made, balance, resolved](const std::string &error) {
+      [this, made, balance, facts, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return; // the screen was shown again or another account chosen meanwhile
+        }
         balance_ = *balance;
         if (!error.empty()) {
           say(error + ".");
           return;
         }
-        present(*made);
-        // The domains typed, proven: right after the transfer's "To".
-        auto to = std::find_if(lines_.begin(), lines_.end(), [](const Line &l) { return l.label == "To"; });
-        lines_.insert(to == lines_.end() ? lines_.end() : to + 1, resolved->begin(), resolved->end());
+        present(*made, *facts);
         say("", "Check it. It is valid for an hour.");
       });
 }
@@ -1599,11 +1678,12 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
   say("", "Proving your account and the one it pays, and making the payment…");
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto balance = std::make_shared<std::string>();
-  auto payee = std::make_shared<std::string>();
+  auto facts = std::make_shared<net::TransferFacts>();
   auto fee = std::make_shared<uint64_t>(0);
+  const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
   online_.withChain(
-      [verifier, made, balance, payee, fee, fromId, request](net::ChainLink &link) -> std::string {
+      [verifier, made, balance, facts, fee, fromId, request](net::ChainLink &link) -> std::string {
         auto source = verifier->account(link, fromId);
         if (!source) {
           return "Your account could not be proven: " + source.error().message;
@@ -1612,6 +1692,7 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
           return "Your account does not exist (proven)";
         }
         *balance = formatAmount(native(source.value().wallet));
+        facts->payerNative = facts->payerToken = native(source.value().wallet);
         auto target = verifier->account(link, request.pay_to);
         if (!target) {
           return "The account it pays could not be proven: " + target.error().message;
@@ -1622,8 +1703,8 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         if (!target.value().exists) {
           return "Account " + formatAmount(request.pay_to) + ", which the request pays, does not exist (proven)";
         }
-        *payee = "account " + formatAmount(request.pay_to) +
-                 (target.value().wallet.domain.empty() ? "" : ", " + target.value().wallet.domain) + " (proven)";
+        facts->payeeDomain = target.value().wallet.domain;
+        facts->payeeToken = native(target.value().wallet);
         auto state = net::provenState(link, source.value());
         auto chain = verifier->chain(link);
         if (!state || !chain) {
@@ -1650,8 +1731,11 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
         *made = std::move(op.value());
         return "";
       },
-      [this, made, balance, payee, fee, request, fromId, network](const std::string &error) {
+      [this, made, balance, facts, fee, request, fromId, network, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return;
+        }
         balance_ = *balance;
         if (!error.empty()) {
           say(error + ".");
@@ -1676,16 +1760,13 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
           paidBefore_ = wallet::paidBeforeNote(*earlier, now());
           payAgain_ = earlier->counts();
         }
-        present(*made);
+        present(*made, *facts);
         // The request as it reads (PAYMENT.md: the five fields, the fee on top), after the transfer's network (the summary's
         // line, which makePayment checked is the request's).
         const std::vector<Line> asked = {
-            {"Pays", *payee},
             {"Amount asked", formatAmount(request.amount)},
             {"Reference", request.reference},
             {"Request ends", pp::ledger::utl::formatTimestampLocal(request.expires_at / 1000)},
-            {"You pay", formatAmount(request.amount) + " + the fee " + formatAmount(*fee) + " = " +
-                            formatAmount(request.amount + *fee)},
         };
         auto network = std::find_if(lines_.begin(), lines_.end(), [](const Line &l) { return l.label == "Network"; });
         lines_.insert(network != lines_.end() ? network + 1 : lines_.begin() + (lines_.empty() ? 0 : 1), asked.begin(),
@@ -1767,12 +1848,19 @@ void WalletSendScreen::afterSent() {
         *proven = account.value();
         return "";
       },
-      [this, proven](const std::string &error) {
+      [this, proven, id](const std::string &error) {
         if (!error.empty() || !*proven) {
           say("", "Sent and in a block. Reading it back, proven, failed for now: " + error + ".");
           return;
         }
         balance_ = formatAmount(native((*proven)->wallet));
+        if (const auto *earlier = desk_.proven(id)) {
+          WalletDesk::Proven kept = *earlier;
+          kept.read = (*proven)->exists;
+          kept.balances = (*proven)->wallet.mBalances;
+          desk_.remember(id, std::move(kept));
+          offerTokens();
+        }
         to_.clear();
         amount_.clear();
         say("", "Sent. Proven at block " + formatAmount((*proven)->provenAtBlock) + ": the account holds " + balance_ +
@@ -1814,10 +1902,12 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
   busy_ = true;
   say("", "Proving the account, and making the key replacement…");
   auto made = std::make_shared<pp::ledger::operation::Operation>();
+  auto facts = std::make_shared<net::TransferFacts>();
+  const Ticket ticket = this->ticket();
   const uint64_t id = *from;
   const std::string newKey = key.value().publicKey;
   online_.withChain(
-      [verifier, made, id, newKey](net::ChainLink &link) -> std::string {
+      [verifier, made, facts, id, newKey](net::ChainLink &link) -> std::string {
         auto account = verifier->account(link, id);
         if (!account || !account.value().exists) {
           return account ? "The account does not exist (proven)" : account.error().message;
@@ -1827,6 +1917,7 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
         if (!state || !chain) {
           return state ? chain.error().message : state.error().message;
         }
+        facts->payerNative = native(account.value().wallet);
         const auto signers = net::signersOf(account.value());
         auto fee = net::keyReplacementFee(chain.value(), signers, state.value(), {newKey}, 1);
         if (!fee) {
@@ -1840,13 +1931,16 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
         *made = std::move(op.value());
         return "";
       },
-      [this, made, newKey](const std::string &error) {
+      [this, made, facts, newKey, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return;
+        }
         if (!error.empty()) {
           say(error + ". The new key stays in the vault, unused.");
           return;
         }
-        present(*made);
+        present(*made, *facts);
         say("", "From now on only the new key (" + pp::ledger::operation::fingerprint(newKey) +
                     ", in this wallet) signs for the account. Back the vault up once it is done.");
       });
@@ -1866,9 +1960,11 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
   busy_ = true;
   say("", "Proving both accounts, and making the transfers…");
   auto made = std::make_shared<pp::ledger::operation::Operation>();
+  auto facts = std::make_shared<net::TransferFacts>();
+  const Ticket ticket = this->ticket();
   const uint64_t id = *from;
   online_.withChain(
-      [verifier, made, id, toTyped](net::ChainLink &link) -> std::string {
+      [verifier, made, facts, id, toTyped](net::ChainLink &link) -> std::string {
         auto resolved = verifier->accountOf(link, toTyped);
         if (!resolved) {
           return "The account it goes to: " + resolved.error().message;
@@ -1891,6 +1987,10 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
         if (!target.value().exists) {
           return "Account " + formatAmount(toId) + " does not exist (proven)";
         }
+        facts->everything = true; // makeMoveAll below: one transfer per token, all to toId
+        facts->payerNative = facts->payerToken = native(account.value().wallet);
+        facts->payeeDomain = target.value().wallet.domain;
+        facts->payeeToken = native(target.value().wallet);
         auto state = net::provenState(link, account.value());
         auto chain = verifier->chain(link);
         if (!state || !chain) {
@@ -1904,13 +2004,16 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
         *made = std::move(op.value());
         return "";
       },
-      [this, made](const std::string &error) {
+      [this, made, facts, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return;
+        }
         if (!error.empty()) {
           say(error + ".");
           return;
         }
-        present(*made);
+        present(*made, *facts);
         say("", "Everything it holds goes, the native token last less the fees. With nothing left for its "
                 "renewal, the account ends at its next one.");
       });
@@ -2058,12 +2161,14 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
   say("", "Proving your account, checking the number is free, and making the account…");
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto fee = std::make_shared<uint64_t>(0);
+  auto facts = std::make_shared<net::TransferFacts>();
+  const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
   const uint64_t idValue = id.value();
   const uint64_t value = amount.value();
   const std::string key = key_;
   online_.withChain(
-      [verifier, made, fee, fromId, idValue, value, key](net::ChainLink &link) -> std::string {
+      [verifier, made, fee, facts, fromId, idValue, value, key](net::ChainLink &link) -> std::string {
         auto source = verifier->account(link, fromId);
         if (!source) {
           return "Your account could not be proven: " + source.error().message;
@@ -2071,6 +2176,7 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
         if (!source.value().exists) {
           return "Your account does not exist (proven)";
         }
+        facts->payerNative = facts->payerToken = native(source.value().wallet);
         auto target = verifier->account(link, idValue);
         if (!target) {
           return "Whether account " + formatAmount(idValue) + " is free could not be proven: " + target.error().message;
@@ -2099,18 +2205,20 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
         *made = std::move(op.value());
         return "";
       },
-      [this, made, fee, idValue, value](const std::string &error) {
+      [this, made, fee, facts, idValue, value, ticket](const std::string &error) {
         busy_ = false;
+        if (!current(ticket)) {
+          return;
+        }
         if (!error.empty()) {
           say(error + ".");
           return;
         }
         sending_ = idValue;
         total_ = formatAmount(value + *fee);
-        present(*made);
+        present(*made, *facts);
         lines_.push_back({"It belongs to", (ownKey_ ? "your key " + owner_ + ", in this wallet," : owner_ + "'s key") +
                                                " alone (" + ownerFingerprint_ + ")"});
-        lines_.push_back({"You pay", formatAmount(value) + " + the fee " + formatAmount(*fee) + " = " + total_});
         say("", "");
       });
 }

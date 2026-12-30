@@ -7,6 +7,7 @@
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
 
+#include <set>
 #include <gtest/gtest.h>
 
 using namespace apps::net;
@@ -108,6 +109,15 @@ TEST(AdminOperationsTest, AConfigUpdateChangesSettingsTheChainAllows) {
   EXPECT_FALSE(makeConfigUpdate(pending, next, std::nullopt, making())); // one at a time
 }
 
+TEST(AdminOperationsTest, EverySettingAnUpdateMayChangeSaysWhatItIsFor) {
+  std::set<std::string> names;
+  for (const auto &field : configFields()) {
+    EXPECT_FALSE(field.purpose.empty()) << field.name;
+    EXPECT_TRUE(names.insert(field.name).second) << field.name << " is listed twice";
+  }
+  EXPECT_FALSE(names.empty());
+}
+
 TEST(AdminOperationsTest, RotatingTheAdminSetKeepsItsShape) {
   const ChainInfo info = chain();
   pp::ledger::Wallet two;
@@ -126,6 +136,15 @@ TEST(AdminOperationsTest, RotatingTheAdminSetKeepsItsShape) {
   ASSERT_TRUE(carried.ltsFromString(tx.meta));
   EXPECT_EQ(carried.genesis.wallet.publicKeys, fresh.publicKeys);
   EXPECT_EQ(carried.genesis.wallet.minSignatures, 3u);
+}
+
+TEST(AdminOperationsTest, ABeaconKeyMayNotBeTheBeaconAnAdminOrARecoveryKey) {
+  const auto info = chain();
+  const auto &authority = info.meta.authority;
+  EXPECT_TRUE(checkBeaconKey(info, key()));
+  EXPECT_FALSE(checkBeaconKey(info, authority.beacon.publicKey));
+  EXPECT_FALSE(checkBeaconKey(info, info.meta.genesis.wallet.publicKeys[1]));
+  EXPECT_FALSE(checkBeaconKey(info, authority.recovery.publicKeys[2]));
 }
 
 TEST(AdminOperationsTest, TheNextBeaconCertificateIsTheNextGeneration) {
