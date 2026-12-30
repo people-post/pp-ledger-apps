@@ -205,6 +205,23 @@ pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::ledger
   return op::wrap(common, record);
 }
 
+std::string beaconKeyRefusal(const pp::ledger::ChainAuthority &authority, const pp::ledger::Wallet &admins,
+                             const std::string &publicKey) {
+  auto holds = [&publicKey](const std::vector<std::string> &keys) {
+    return std::find(keys.begin(), keys.end(), publicKey) != keys.end();
+  };
+  if (publicKey == authority.beacon.publicKey) {
+    return "This is the key the beacon signs with now. The new beacon needs a key of its own.";
+  }
+  if (holds(admins.publicKeys)) {
+    return "This is an admin key. The beacon's key must not be one that can sign for the admins.";
+  }
+  if (holds(authority.recovery.publicKeys)) {
+    return "This is a recovery key. The beacon's key must not be one that can sign for recovery.";
+  }
+  return "";
+}
+
 pp::Roe<op::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::string &publicKey,
                                              const std::vector<std::string> &dialHints, const Making &making) {
   if (auto ok = checkValidity(chain, making); !ok) {

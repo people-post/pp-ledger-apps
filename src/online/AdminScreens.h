@@ -102,6 +102,9 @@ private:
   std::string chosen_;
   std::string chosenKey_;
   std::string hints_;
+  // Read in willShow; empty until then, so a card is not checked before the chain is known.
+  pp::ledger::ChainAuthority authority_;
+  pp::ledger::Wallet admins_;
 };
 
 } // namespace apps::online
