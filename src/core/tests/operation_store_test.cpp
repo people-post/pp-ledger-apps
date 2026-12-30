@@ -282,7 +282,9 @@ TEST(OperationStoreTest, AnEntryEditedOnDiskIsRefusedAtOpen) {
                                [&](const EntryMeta &m) { return m.id == third; });
   ASSERT_NE(it, listed.entries.end());
   EXPECT_EQ(it->title, "Something else");
-  EXPECT_NE(f.store.open(third).value().meta.title, "Something else");
+  const auto reopened = f.store.open(third).value();
+  ASSERT_FALSE(reopened.review.summary.headline.empty());
+  EXPECT_EQ(reopened.meta.title, reopened.review.summary.headline) << "open reads the operation, not the list's copy";
   EXPECT_EQ(f.store.open(third).value().meta.needed, 2u);
 
   // More copies than the operation has signers.

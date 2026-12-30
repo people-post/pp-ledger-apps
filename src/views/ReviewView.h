@@ -16,11 +16,12 @@ inline constexpr const char *kReviewViewFile = "review.rml";
 
 /**
  * Where a kept operation stands: collecting signatures; signed by all it needs, not yet sent; past its deadline before
- * it was sent; or sent to the chain (which is not final).
+ * it was sent; or sent to the chain (which is not final). Unreadable: damaged, so this app can only remove it. Newer:
+ * written by a newer version of the app, which can still read it, so this app neither opens nor removes it.
  */
-enum class KeptStatus { Open, Ready, Expired, Submitted };
+enum class KeptStatus { Open, Ready, Expired, Submitted, Unreadable, Newer };
 
-/** The class word a kept row's status takes: "open", "ready", "expired", "submitted". */
+/** The class word a kept row's status takes: "open", "ready", "expired", "submitted", "unreadable", "newer". */
 std::string keptStatusName(KeptStatus status);
 
 /** An operation kept in the vault. Two can share a title (the same records with another program or config), so rows
@@ -34,7 +35,9 @@ struct KeptRow {
   std::string created;  ///< "today 14:02"
   std::string progress; ///< "2 of 3 signed"
   KeptStatus status{KeptStatus::Open};
-  std::string statusText; ///< "Open", "Ready to submit", "Expired", "Submitted in block 48213" (plain digits)
+  std::string statusText; ///< "Open", "Ready to submit", "Expired", "Submitted in block 48213" (plain digits),
+                          ///< "Can't be read", "Newer version"
+  std::string problem;    ///< why an unreadable or newer row is not shown, in the store's words; else ""
   /** Not const: the engine takes a getter that is not. */
   std::string statusName() { return keptStatusName(status); }
 };

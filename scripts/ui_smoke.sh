@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # UI smoke (development builds, PP_APPS_DEV_HOOKS=ON): drive pp-ledger-signer under a virtual X
 # display — create a vault and a key; unlock a fixture vault, sign its transfer, merge a copy signed
-# apart, sign its genesis plan, lock when left alone — and check the results. Usage: ui_smoke.sh <build dir> [<output dir>]
+# apart, sign its genesis plan, list kept operations it cannot read, lock when left alone — and check
+# the results. Usage: ui_smoke.sh <build dir> [<output dir>]
 set -euo pipefail
 build=$(cd "$1" && pwd)
 out=${2:-$(mktemp -d)}
@@ -38,18 +39,23 @@ run "$out/fixture" "$here/tests/ui/merge.script" "$out/fixture/transfer.json"
 run "$out/fixture" "$here/tests/ui/genesis.script" "$out/fixture/genesis.json"
 "$fixture" verify "$out/genesis.signed.json" 2 || { echo "FAIL: the signed genesis is not 2 of 2"; exit 1; }
 
-# 5. Left alone, the app locks the vault (the idle timeout shortened for the run).
+# 5. Kept operations the app cannot read: a damaged one is listed with Remove, a newer app's one with no button.
+"$fixture" kept-unreadable "$out/fixture" "fixture passphrase"
+run "$out/fixture" "$here/tests/ui/unreadable.script" ||
+  { echo "FAIL: the unreadable kept operations were not listed as they should be"; exit 1; }
+
+# 6. Left alone, the app locks the vault (the idle timeout shortened for the run).
 PP_APPS_DEV_IDLE_SECONDS=2 run "$out/fixture" "$here/tests/ui/lock.script" ||
   { echo "FAIL: the app did not lock itself"; exit 1; }
 
-# 6. A key card: previewed (signed by its key, its fingerprint), then added to the people; its fingerprint copied.
+# 7. A key card: previewed (signed by its key, its fingerprint), then added to the people; its fingerprint copied.
 rm -f "$out/kim.key" "$out/kim.pub" "$out/kim.ppcard"
 "$fixture" keygen "$out/kim"
 "$fixture" card-file owner "Kim" "$out/kim.key" "$out/kim.ppcard"
 kimFingerprint=$("$fixture" fingerprint "$out/kim.pub")
 run "$out/fixture" "$here/tests/ui/key-card.script" ||
   { echo "FAIL: the key card was not previewed and added"; exit 1; }
-# 7. A key card dropped on the window is previewed like a chosen one; other drops are refused with a reason.
+# 8. A key card dropped on the window is previewed like a chosen one; other drops are refused with a reason.
 run "$out/fixture" "$here/tests/ui/drop.script" ||
   { echo "FAIL: the dropped files were not handled"; exit 1; }
 echo "UI smoke passed (screenshots in $out)"

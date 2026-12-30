@@ -182,7 +182,9 @@ void ReviewScreen::showList() {
     row.network = meta.networkId;
     row.origin = originText(meta.origin);
     row.created = shortTime(meta.createdAt);
-    row.progress = std::to_string(meta.signedBy.size()) + " of " + std::to_string(meta.needed) + " signed";
+    // Past what it needs, the count says it is met; the signatures fold still names every signer.
+    row.progress = std::to_string(std::min<size_t>(meta.signedBy.size(), meta.needed)) + " of " +
+                   std::to_string(meta.needed) + " signed";
     if (meta.status == OperationStatus::Submitted) {
       row.status = views::KeptStatus::Submitted;
       row.statusText = meta.block != 0 ? "Submitted in block " + std::to_string(meta.block) : "Submitted";
@@ -198,13 +200,23 @@ void ReviewScreen::showList() {
     }
     view_.kept.push_back(std::move(row));
   }
+  // An entry this app cannot read gets a row that says why: a damaged one can be removed; one a newer app wrote stays
+  // for that app.
+  for (const auto &entry : listed.unread) {
+    views::KeptRow row;
+    row.id = entry.id;
+    const std::string shortId = entry.id.substr(0, 8);
+    row.title = "An operation this app can't read (" + shortId + ")";
+    row.problem = entry.problem;
+    if (const auto at = row.problem.find(entry.id); at != std::string::npos) {
+      row.problem.replace(at, entry.id.size(), shortId);
+    }
+    row.status = entry.newer ? views::KeptStatus::Newer : views::KeptStatus::Unreadable;
+    row.statusText = entry.newer ? "Newer version" : "Can't be read";
+    view_.kept.push_back(std::move(row));
+  }
   if (!listed.problem.empty()) {
     view_.error = listed.problem;
-  } else if (!listed.unread.empty()) {
-    view_.error = listed.unread.size() == 1
-                      ? listed.unread.front().problem
-                      : std::to_string(listed.unread.size()) + " kept operations cannot be read here. " +
-                            listed.unread.front().problem;
   }
   refresh();
 }
@@ -263,7 +275,8 @@ void ReviewScreen::showOpen() {
     const bool done = std::find(check.signedBy.begin(), check.signedBy.end(), key) != check.signedBy.end();
     view_.signers.push_back({signerName(key, names, keys), done});
   }
-  view_.progress = std::to_string(check.signedBy.size()) + " of " + std::to_string(check.needed);
+  view_.progress = std::to_string(std::min<size_t>(check.signedBy.size(), check.needed)) + " of " +
+                   std::to_string(check.needed);
   view_.complete = check.complete();
   view_.notes = operation.notes;
   if (!view_.readOnly) {
@@ -338,6 +351,11 @@ void ReviewScreen::close() {
 }
 
 void ReviewScreen::askRemove(const std::string &id) {
+  const auto row = std::find_if(view_.kept.begin(), view_.kept.end(),
+                                [&id](const views::KeptRow &kept) { return kept.id == id; });
+  if (row == view_.kept.end() || row->status == views::KeptStatus::Newer) {
+    return; // a newer app's entry is that app's to remove
+  }
   view_.pendingRemove = id;
   say("");
 }
@@ -520,6 +538,16 @@ void ReviewScreen::submit() {
     if (progress.done) {
       if (auto marked = store_.markSubmitted(id, progress.block); !marked) {
         view_.error = marked.error().message;
+      }
+      // Sent: the page shows it as it was sent from here on, as it does when opened again from the list.
+      if (open_ && open_->meta.id == id) {
+        open_->meta.status = OperationStatus::Submitted;
+        open_->meta.block = progress.block;
+        view_.readOnly = true;
+        view_.readOnlyLine = progress.block != 0
+                                 ? "Submitted in block " + std::to_string(progress.block) + ". Shown as it was sent."
+                                 : "Submitted. Shown as it was sent.";
+        view_.signable.clear();
       }
     }
     refresh();

@@ -12,6 +12,10 @@ std::string keptStatusName(const KeptStatus status) {
     return "expired";
   case KeptStatus::Submitted:
     return "submitted";
+  case KeptStatus::Unreadable:
+    return "unreadable";
+  case KeptStatus::Newer:
+    return "newer";
   case KeptStatus::Open:
     break;
   }
@@ -29,6 +33,7 @@ void bindReviewView(ui::DataModelConstructor &model, ReviewView &view, ReviewAct
     row.RegisterMember("progress", &KeptRow::progress);
     row.RegisterMember("status", &KeptRow::statusName);
     row.RegisterMember("status_text", &KeptRow::statusText);
+    row.RegisterMember("problem", &KeptRow::problem);
   }
   if (auto copy = model.RegisterStruct<CopyRow>()) {
     copy.RegisterMember("source", &CopyRow::source);

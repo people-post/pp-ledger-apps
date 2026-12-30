@@ -1,0 +1,25 @@
+# Kept operations this app cannot read: each has a row that says why. A damaged one (its id all d) has Remove only, which
+# asks in its row; one written by a newer version of the app (all e) has no button: it stays for that app.
+wait 5
+click #unlock-passphrase
+type fixture passphrase
+click #unlock
+idle
+wait 5
+expect #kept-row-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+expect #kept-row-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+expect #kept-remove-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+expect-not #kept-open-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+expect-not #kept-export-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+expect-not #kept-open-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+expect-not #kept-export-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+expect-not #kept-remove-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+shot @OUT@/kept-unreadable.png
+click #kept-remove-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+wait 3
+expect #kept-confirm-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+click #kept-remove-confirm-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+wait 3
+expect-not #kept-row-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+expect #kept-row-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+quit
