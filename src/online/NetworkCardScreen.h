@@ -45,6 +45,8 @@ private:
   views::NetworkView view_;
 };
 
+/** A rough length of time: "40 s", "5 min", "2 h", "3 days". */
+std::string durationText(uint64_t seconds);
 /** "12 s ago", "5 min ago", … on this computer's clock. */
 std::string ago(int64_t timestamp);
 /** A verified tip for people: its block, the beacon generation, its age, and whether it is fresh. */
