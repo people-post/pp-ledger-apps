@@ -20,13 +20,14 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-ConfigField field(std::string name, std::string title, uint64_t pp::ledger::BlockChainConfig::*member) {
-  return {std::move(name), std::move(title), [member](const pp::ledger::BlockChainConfig &c) { return c.*member; },
+ConfigField field(std::string name, std::string title, std::string purpose,
+                  uint64_t pp::ledger::BlockChainConfig::*member) {
+  return {std::move(name), std::move(title), std::move(purpose), [member](const pp::ledger::BlockChainConfig &c) { return c.*member; },
           [member](pp::ledger::BlockChainConfig &c, uint64_t v) { c.*member = v; }};
 }
 
-ConfigField feeCoefficient(size_t index, std::string title) {
-  return {"minFeeCoefficients." + std::to_string(index), std::move(title),
+ConfigField feeCoefficient(size_t index, std::string title, std::string purpose) {
+  return {"minFeeCoefficients." + std::to_string(index), std::move(title), std::move(purpose),
           [index](const pp::ledger::BlockChainConfig &c) -> uint64_t {
             return index < c.minFeeCoefficients.size() ? c.minFeeCoefficients[index] : 0;
           },
@@ -88,30 +89,48 @@ std::string heartbeatWarning(const pp::ledger::BlockChainConfig &config) {
 
 const std::vector<ConfigField> &configFields() {
   using C = pp::ledger::BlockChainConfig;
+  // Each purpose says what the ledger does with the setting (pp-ledger's BlockChainConfig).
   static const std::vector<ConfigField> fields = {
-      field("maxTransactionsPerBlock", "Transactions per block, most", &C::maxTransactionsPerBlock),
-      field("maxBlockBytes", "Block bytes, most", &C::maxBlockBytes),
+      field("maxTransactionsPerBlock", "Transactions per block, most",
+            "Records one block may hold, renewals included. 0: no limit.", &C::maxTransactionsPerBlock),
+      field("maxBlockBytes", "Block bytes, most", "Bytes one block may take, as stored and sent. 0: no limit.",
+            &C::maxBlockBytes),
       field("maxValidationTimespanSeconds", "Transaction validity, longest (seconds)",
-            &C::maxValidationTimespanSeconds),
-      field("maxIssuancePerEpoch", "Mint per epoch, most", &C::maxIssuancePerEpoch),
-      field("newAccountFee", "New account fee", &C::newAccountFee),
-      feeCoefficient(0, "Fee: base"),
-      feeCoefficient(1, "Fee: per KiB of metadata"),
-      feeCoefficient(2, "Fee: per KiB² of metadata"),
-      {"freeCustomMetaSize", "Free metadata bytes",
+            "Widest validity window a transaction may ask for.", &C::maxValidationTimespanSeconds),
+      field("maxIssuancePerEpoch", "Mint per epoch, most",
+            "Most native tokens the admins may mint to the reserve per epoch, fee included, net of what is sent "
+            "back. 0: none.",
+            &C::maxIssuancePerEpoch),
+      field("newAccountFee", "New account fee", "One-time fee for creating an account, on top of the metadata fee.",
+            &C::newAccountFee),
+      feeCoefficient(0, "Fee: base",
+                     "The metadata fee is base + per KiB × x + per KiB² × x², x = KiB of metadata beyond the free "
+                     "bytes, rounded up."),
+      feeCoefficient(1, "Fee: per KiB of metadata", "The per-KiB part of the metadata fee."),
+      feeCoefficient(2, "Fee: per KiB² of metadata", "The per-KiB² part of the metadata fee."),
+      {"freeCustomMetaSize", "Free metadata bytes", "Billable bytes the size fee does not count (the base still applies).",
        [](const C &c) -> uint64_t { return c.freeCustomMetaSize; },
        [](C &c, uint64_t v) { c.freeCustomMetaSize = static_cast<uint32_t>(v); }},
-      field("maxCustomMetaSize", "Metadata bytes, most", &C::maxCustomMetaSize),
-      field("heartbeatSlots", "Heartbeat slots", &C::heartbeatSlots),
-      field("minerMinStake", "Miner stake, least", &C::minerMinStake),
-      field("minerRegistrationFee", "Miner registration fee", &C::minerRegistrationFee),
-      field("minerDueAfterSlots", "Miner due after (slots)", &C::minerDueAfterSlots),
-      field("minerMaxMissedSlots", "Miner missed slots, most", &C::minerMaxMissedSlots),
-      field("minerReregisterCooldownEpochs", "Miner re-registration wait (epochs)", &C::minerReregisterCooldownEpochs),
-      {"checkpoint.minBlocks", "Checkpoint, least blocks",
+      field("maxCustomMetaSize", "Metadata bytes, most", "Most billable bytes one record or account may have; more is refused.",
+            &C::maxCustomMetaSize),
+      field("heartbeatSlots", "Heartbeat slots",
+            "Slots an idle chain waits before a leader seals an empty block. 0: never.", &C::heartbeatSlots),
+      field("minerMinStake", "Miner stake, least", "Native balance a miner needs to register and to be elected.",
+            &C::minerMinStake),
+      field("minerRegistrationFee", "Miner registration fee",
+            "Fee a miner pays to register, on top of the metadata fee.", &C::minerRegistrationFee),
+      field("minerDueAfterSlots", "Miner due after (slots)",
+            "Slots after its last block a miner is due to produce one. 0: never due.", &C::minerDueAfterSlots),
+      field("minerMaxMissedSlots", "Miner missed slots, most",
+            "Slots a due miner may lead in a row without a block before it is deregistered. 0: never.",
+            &C::minerMaxMissedSlots),
+      field("minerReregisterCooldownEpochs", "Miner re-registration wait (epochs)",
+            "Epochs a deregistered miner waits before it may register again.", &C::minerReregisterCooldownEpochs),
+      {"checkpoint.minBlocks", "Checkpoint, least blocks", "Least blocks between two checkpoints.",
        [](const C &c) -> uint64_t { return c.checkpoint.minBlocks; },
        [](C &c, uint64_t v) { c.checkpoint.minBlocks = v; }},
       {"checkpoint.minAgeSeconds", "Checkpoint, least age (seconds)",
+       "Age a checkpoint's block must have; accounts last written before it must renew.",
        [](const C &c) -> uint64_t { return c.checkpoint.minAgeSeconds; },
        [](C &c, uint64_t v) { c.checkpoint.minAgeSeconds = v; }},
   };
@@ -205,11 +224,11 @@ pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::ledger
   return op::wrap(common, record);
 }
 
-pp::Roe<op::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::string &publicKey,
-                                             const std::vector<std::string> &dialHints, const Making &making) {
-  if (auto ok = checkValidity(chain, making); !ok) {
-    return ok.error();
-  }
+namespace {
+
+/** The next generation's certificate for `publicKey`, no cutover, as the ledger checks one (validateNextBeaconCertificate). */
+pp::Roe<pp::ledger::BeaconCertificate> nextBeaconCertificate(const ChainInfo &chain, const std::string &publicKey,
+                                                            const std::vector<std::string> &dialHints) {
   const auto &authority = chain.meta.authority;
   if (auto frozen = pp::ledger::chain_tx::requireAdminSetNotFrozen(authority, "A beacon certificate"); !frozen) {
     return pp::Error(frozen.error().message);
@@ -228,10 +247,32 @@ pp::Roe<op::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::
       !valid) {
     return pp::Error(valid.error().message);
   }
+  return cert;
+}
+
+} // namespace
+
+pp::Roe<void> checkBeaconKey(const ChainInfo &chain, const std::string &publicKey) {
+  auto cert = nextBeaconCertificate(chain, publicKey, {});
+  if (!cert) {
+    return cert.error();
+  }
+  return {};
+}
+
+pp::Roe<op::Operation> makeBeaconCertificate(const ChainInfo &chain, const std::string &publicKey,
+                                             const std::vector<std::string> &dialHints, const Making &making) {
+  if (auto ok = checkValidity(chain, making); !ok) {
+    return ok.error();
+  }
+  auto cert = nextBeaconCertificate(chain, publicKey, dialHints);
+  if (!cert) {
+    return cert.error();
+  }
   const op::Common common = adminCommon(chain, making);
   pp::ledger::Ledger::TxBeaconCert tx;
   tx.fee = 0;
-  tx.meta = cert.ltsToString();
+  tx.meta = cert.value().ltsToString();
   stamp(tx, common);
   pp::ledger::Ledger::Record record;
   record.type = pp::ledger::Ledger::T_BEACON_CERT;
@@ -395,8 +436,10 @@ pp::Roe<op::Operation> makeRecovery(const ChainInfo &chain, const std::vector<st
 const std::vector<ConfigField> &genesisFields() {
   using C = pp::ledger::BlockChainConfig;
   static const std::vector<ConfigField> fields = [] {
-    std::vector<ConfigField> all = {field("slotDuration", "Slot (seconds)", &C::slotDuration),
-                                    field("slotsPerEpoch", "Slots per epoch", &C::slotsPerEpoch)};
+    std::vector<ConfigField> all = {
+        field("slotDuration", "Slot (seconds)", "Seconds per slot, fixed for the chain's life.", &C::slotDuration),
+        field("slotsPerEpoch", "Slots per epoch", "Slots in an epoch, fixed for the chain's life.",
+              &C::slotsPerEpoch)};
     for (const auto &f : configFields()) {
       all.push_back(f);
     }

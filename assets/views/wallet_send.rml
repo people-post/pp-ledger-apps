@@ -28,10 +28,13 @@
             <input id="send-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
           </div>
           <div class="grow">
-            <label>Token (its number or symbol; empty: the native token)</label>
-            <input id="send-token" class="field" type="text" data-value="token" data-attrif-disabled="busy"/>
+            <label>Token</label>
+            <select id="send-token" class="field" data-value="token" data-attrif-disabled="busy">
+              <option data-for="opt : token_options" data-attr-value="opt.value">{{opt.label}}</option>
+            </select>
           </div>
         </div>
+        <p class="muted" id="send-token-note" data-if="token_note != ''">{{token_note}}</p>
         <button id="send-prepare" class="primary" data-event-click="send_prepare()" data-attrif-disabled="busy">Check and prepare</button>
       </div>
       <div data-if="has_pending">
