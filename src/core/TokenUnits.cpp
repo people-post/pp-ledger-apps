@@ -9,9 +9,17 @@ namespace apps {
 
 uint32_t tokenDecimals(uint64_t /*tokenId*/) { return kTokenDecimals; }
 
+std::string nativeUnitFor(uint64_t value) {
+  uint64_t one = 1;
+  for (uint32_t i = 0; i < tokenDecimals(0); ++i) {
+    one *= 10;
+  }
+  return unitNamed(kNativeUnit, value == one);
+}
+
 std::string amountText(uint64_t value, uint64_t tokenId) {
   return formatUnits(value, tokenDecimals(tokenId)) +
-         (tokenId != 0 ? " of token " + std::to_string(tokenId) : "");
+         (tokenId == 0 ? " " + nativeUnitFor(value) : " of token " + std::to_string(tokenId));
 }
 
 std::string unitsText(uint64_t value, uint64_t tokenId) { return formatUnits(value, tokenDecimals(tokenId)); }
@@ -35,7 +43,7 @@ std::string withBaseUnitsNote(const std::string &message) {
     return message;
   }
   const bool ends = !message.empty() && (message.back() == '.' || message.back() == '!' || message.back() == '?');
-  return message + (ends ? " " : ". ") + "Amounts in this message are in base units.";
+  return message + (ends ? " " : ". ") + baseUnitsNote();
 }
 
 } // namespace apps

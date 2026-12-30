@@ -1081,7 +1081,7 @@ pp::Roe<pp::ledger::operation::Operation> makeMoveAll(const ChainInfo &chain, co
   const uint64_t held = native == state.wallet.mBalances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second);
   const uint64_t fees = fee * (payments.size() + 1);
   if (held <= fees) {
-    return pp::Error("The account holds " + amountText(held, 0) + " of the native token: not enough for " +
+    return pp::Error("The account holds " + amountText(held, 0) + ": not enough for " +
                      std::to_string(payments.size() + 1) + " transfers' fees (" + amountText(fees, 0) + ")");
   }
   payments.push_back({to, held - fees, 0});

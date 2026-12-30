@@ -303,7 +303,7 @@ TEST_F(VerifierTest, ABatchPartlyInABlockSaysWhichLanded) {
   EXPECT_TRUE(watch.value().missed(watch.value().items.at(1)));
   EXPECT_TRUE(watch.value().complete());
   EXPECT_EQ(recordWhat(watch.value().items.at(1).record),
-            "0.000022 to account " + std::to_string(chain->accounts().at(1).id));
+            "0.000022 PP tokens to account " + std::to_string(chain->accounts().at(1).id));
 }
 
 TEST_F(VerifierTest, ABatchTheNodePartlyRefusesIsSentRecordByRecordAndTheRestWatched) {

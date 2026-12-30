@@ -34,7 +34,8 @@ std::vector<TokenOption> tokenOptions(const std::map<uint64_t, int64_t> &balance
                                       const std::map<uint64_t, std::string> &symbols,
                                       std::optional<uint64_t> account = std::nullopt);
 
-/** A token as people read it: its symbol, else "token N" ("native" for the native token). */
+/** A token as people read it: its symbol, else "token N" ("native" for the native token). Never a unit beside an
+ * amount: the native token's amounts are named by their unit (amountText). */
 std::string tokenName(uint64_t token, const std::string &symbol);
 
 /** What an operation moves, as its record says. */

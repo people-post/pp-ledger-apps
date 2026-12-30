@@ -220,13 +220,19 @@ std::vector<std::string> heldKeys(ui_host::Session &session) {
   return held;
 }
 
-/** A token's unit as people read it: its symbol, else "token N" (plain digits: a number, not an amount). */
-std::string unitOf(uint64_t token, const std::map<uint64_t, std::string> &symbols) {
+/**
+ * A token's unit beside `value` base units of it in its units: the native token's name (nativeUnitFor), never its
+ * chain symbol, which names base units; another token's symbol, else "token N" (plain digits: a number).
+ */
+std::string unitOf(uint64_t token, uint64_t value, const std::map<uint64_t, std::string> &symbols) {
+  if (token == pp::ledger::AccountIds::ID_GENESIS) {
+    return nativeUnitFor(value);
+  }
   const auto it = symbols.find(token);
   if (it != symbols.end() && !it->second.empty()) {
     return it->second;
   }
-  return token == pp::ledger::AccountIds::ID_GENESIS ? "" : "token " + std::to_string(token);
+  return "token " + std::to_string(token);
 }
 
 /** a + b, stopped at the type's most or least instead of wrapping; `capped` set when it stops. */
@@ -307,7 +313,6 @@ bool waitsForAnswer(const net::RuleCheck &check, const pp::ledger::Wallet &walle
 AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
                      const std::map<uint64_t, std::string> &symbols, const wallet::FollowedAccount *followed) {
   AccountFacts f;
-  const std::string nativeUnit = unitOf(pp::ledger::AccountIds::ID_GENESIS, symbols);
   f.howProven = {"Each read starts from block 0's hash, pinned with the network: the beacon's signed tip, the "
                  "blocks under it, then the account in the tip block's state, by its Merkle path.",
                  "A node can refuse to answer, or answer with an older tip; it cannot make the wallet show what "
@@ -338,7 +343,7 @@ AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
   const auto &w = a.wallet;
   const auto check = net::checkAccountRule(w, held);
   f.native = native(w);
-  f.balance = {inUnits(f.native, pp::ledger::AccountIds::ID_GENESIS), nativeUnit, ""};
+  f.balance = {inUnits(f.native, pp::ledger::AccountIds::ID_GENESIS), nativeUnitFor(f.native), ""};
   f.domain = w.domain;
   for (const auto &[token, amount] : w.mBalances) {
     if (token == pp::ledger::AccountIds::ID_GENESIS || amount == 0) {
@@ -347,7 +352,8 @@ AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
     f.others.emplace_back(token, amount);
     // An issuer's own token: its balance is minus what it has issued (WIRE_SCHEMA § Custom tokens), shown as issued.
     const bool issues = token == r.id && amount < 0;
-    f.tokens.push_back({issues ? inUnits(magnitude(amount), token) : signedAmount(amount, token), unitOf(token, symbols),
+    f.tokens.push_back({issues ? inUnits(magnitude(amount), token) : signedAmount(amount, token),
+                        unitOf(token, magnitude(amount), symbols),
                         issues ? "issued by this account" : ""});
   }
   for (size_t i = 0; i < f.tokens.size() && i < 2; ++i) {
@@ -540,7 +546,6 @@ void AccountsScreen::show() {
     view_.canSend = view_.canSend || f.canAct;
     view_.yours.push_back(std::move(row));
   }
-  const std::string unit = unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.seen.symbols);
   if (unknown > 0) {
     view_.total = {};
     view_.totalLine = std::string(unknown == 1 ? "An account is" : std::to_string(unknown) + " accounts are") +
@@ -549,7 +554,7 @@ void AccountsScreen::show() {
     view_.total = {};
     view_.totalLine = desk_.book().accounts.empty() ? "Add your account below to see what it holds." : "";
   } else {
-    view_.total = {inUnits(total, pp::ledger::AccountIds::ID_GENESIS), unit, ""};
+    view_.total = {inUnits(total, pp::ledger::AccountIds::ID_GENESIS), nativeUnitFor(total), ""};
     std::string line = (totalCapped ? "At least this, in " : "in ") + counted(proven, "account", "accounts");
     size_t shown = 0;
     for (const auto &[token, amount] : tokens) {
@@ -558,7 +563,7 @@ void AccountsScreen::show() {
       }
       if (++shown == 1) {
         line += std::string(", and ") + (tokensCapped.count(token) ? "at least " : "") + signedAmount(amount, token) + " " +
-                unitOf(token, desk_.seen.symbols);
+                unitOf(token, magnitude(amount), desk_.seen.symbols);
       }
     }
     if (shown > 1) {
@@ -1037,7 +1042,6 @@ void AccountScreen::showActivity() {
       const std::string name = desk_.nameOf(id);
       return name.empty() ? std::to_string(id) : name + " (" + std::to_string(id) + ")";
     };
-    const std::string nativeUnit = unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.seen.symbols);
     for (const auto &row : r->rows) {
       views::ActivityRow v;
       v.key = std::to_string(row.height) + "-" + std::to_string(row.index);
@@ -1046,12 +1050,12 @@ void AccountScreen::showActivity() {
       const bool opened = row.type == pp::ledger::Ledger::T_NEW_USER;
       v.counterpart = row.incoming ? (opened ? "opened by " : "from ") + named(row.counterpart)
                                    : (opened ? "opened " : "to ") + named(row.counterpart);
-      v.amount = {inUnits(row.amount, row.tokenId), unitOf(row.tokenId, desk_.seen.symbols), ""};
+      v.amount = {inUnits(row.amount, row.tokenId), unitOf(row.tokenId, row.amount, desk_.seen.symbols), ""};
       const std::string words = transferNote(row.meta);
       if (row.incoming) {
         v.note = words;
       } else {
-        const std::string fee = "fee " + inUnits(row.fee, pp::ledger::AccountIds::ID_GENESIS) + (nativeUnit.empty() ? "" : " " + nativeUnit);
+        const std::string fee = "fee " + amountText(row.fee, pp::ledger::AccountIds::ID_GENESIS);
         v.note = words.empty() ? fee : words + " \xC2\xB7 " + fee;
       }
       v.blockLine = "in block " + formatNumber(row.height) + ", proven";
@@ -1283,8 +1287,7 @@ void ReceiveScreen::read() {
         if (!from_) { // the first proven read: what arrives is counted from here
           from_ = balances;
           fromHeight_ = a.provenAtBlock;
-          view_.proofLine = "Watching from " + inUnits(native(a.wallet), pp::ledger::AccountIds::ID_GENESIS) + " " +
-                            unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.seen.symbols) + ", " +
+          view_.proofLine = "Watching from " + amountText(native(a.wallet), pp::ledger::AccountIds::ID_GENESIS) + ", " +
                             provenText("proven", a) + ".";
         } else {
           std::vector<std::string> grew;
@@ -1292,10 +1295,9 @@ void ReceiveScreen::read() {
             const auto was = from_->find(token);
             const int64_t before = was == from_->end() ? 0 : was->second;
             if (amount > before) {
-              const std::string unit = unitOf(token, desk_.seen.symbols);
               // amount > before, so the difference fits a uint64 even where amount - before would not fit an int64.
               const uint64_t more = static_cast<uint64_t>(amount) - static_cast<uint64_t>(before);
-              grew.push_back("+" + inUnits(more, token) + (unit.empty() ? "" : " " + unit));
+              grew.push_back("+" + inUnits(more, token) + " " + unitOf(token, more, desk_.seen.symbols));
             }
           }
           if (!grew.empty()) {
@@ -2085,7 +2087,7 @@ void EvacuateScreen::afterSent() {
           return;
         }
         const auto &w = (*proven)->wallet;
-        holds_ = inUnits(native(w), pp::ledger::AccountIds::ID_GENESIS) + " native; " + std::to_string(w.minSignatures) + " of " +
+        holds_ = amountText(native(w), pp::ledger::AccountIds::ID_GENESIS) + "; " + std::to_string(w.minSignatures) + " of " +
                  std::to_string(w.publicKeys.size()) + " keys";
         moveTo_.clear();
         say("", "Done. Proven at block " + formatNumber((*proven)->provenAtBlock) + ": the account holds " + holds_ +

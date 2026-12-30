@@ -17,11 +17,11 @@ namespace {
 using pp::ledger::AccountIds;
 using pp::ledger::Ledger;
 
-constexpr const char *kNative = "native";
-
-/** `amount` base units of `token` in its units, then the token's name. */
+/** `amount` base units of `token` in its units, then its unit: the native one's name (never its symbol), else the
+ * token's name `unit`. */
 std::string money(uint64_t amount, uint64_t token, const std::string &unit) {
-  return formatUnits(amount, tokenDecimals(token)) + " " + unit;
+  return token == AccountIds::ID_GENESIS ? amountText(amount, token)
+                                         : formatUnits(amount, tokenDecimals(token)) + " " + unit;
 }
 
 /** The most a balance can be on the chain (balances are signed 64-bit). */
@@ -43,7 +43,7 @@ std::string tokenName(uint64_t token, const std::string &symbol) {
   if (!symbol.empty()) {
     return symbol;
   }
-  return token == AccountIds::ID_GENESIS ? kNative : "token " + formatNumber(token);
+  return token == AccountIds::ID_GENESIS ? "native" : "token " + formatNumber(token);
 }
 
 bool issuesToken(uint64_t account, uint64_t token) { return pp::ledger::AccountBuffer::issuesToken(account, token); }
@@ -143,7 +143,6 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
   const Money &m = f.money;
   const bool native = m.token == AccountIds::ID_GENESIS;
   const std::string unit = tokenName(m.token, f.symbol);
-  const std::string nativeUnit = native ? unit : kNative;
   const bool sends = m.amount.has_value();
   Lines rows;
   rows.emplace_back("Paying account", f.payer);
@@ -154,16 +153,16 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     rows.emplace_back("Token", everything ? "every token the account holds" : unit);
     rows.emplace_back("Amount", everything ? "everything the account holds" : money(*m.amount, m.token, unit));
   }
-  rows.emplace_back("Fee (the chain's minimum, not selectable)", money(m.fee, AccountIds::ID_GENESIS, nativeUnit));
+  rows.emplace_back("Fee (the chain's minimum, not selectable)", amountText(m.fee, AccountIds::ID_GENESIS));
   if (everything) {
     rows.emplace_back("Total taken from the paying account", "everything the account holds, the fees included");
   } else if (sends && native) {
     const auto total = plus(*m.amount, m.fee);
     rows.emplace_back("Total taken from the paying account", total ? money(*total, m.token, unit) : kTooMuch);
   } else if (sends) {
-    rows.emplace_back("Total taken from the paying account", money(*m.amount, m.token, unit) + "; " + money(m.fee, AccountIds::ID_GENESIS, nativeUnit));
+    rows.emplace_back("Total taken from the paying account", money(*m.amount, m.token, unit) + "; " + amountText(m.fee, AccountIds::ID_GENESIS));
   } else {
-    rows.emplace_back("Total taken from the paying account", money(m.fee, AccountIds::ID_GENESIS, nativeUnit));
+    rows.emplace_back("Total taken from the paying account", amountText(m.fee, AccountIds::ID_GENESIS));
   }
 
   // The paying account: the token it sends (when not the native one), then the native balance the fee comes from.
@@ -188,7 +187,7 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     } else if (tokenSeparate) {
       text = unit + ": issued by this account; ";
     }
-    return text + money(*f.payerNative - *spent, AccountIds::ID_GENESIS, nativeUnit);
+    return text + amountText(*f.payerNative - *spent, AccountIds::ID_GENESIS);
   };
   rows.emplace_back("Paying account balance before", payerSide(false));
   rows.emplace_back("Paying account balance after", payerSide(true));
@@ -198,7 +197,7 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     std::string after = "unknown";
     if (m.newAccount) {
       before = "none: the account does not exist yet";
-      after = money(*m.amount, AccountIds::ID_GENESIS, nativeUnit);
+      after = amountText(*m.amount, AccountIds::ID_GENESIS);
     } else if (f.payeeToken) {
       before = money(*f.payeeToken, m.token, unit);
       if (sends) {

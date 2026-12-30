@@ -19,7 +19,7 @@ std::string formatNumber(uint64_t value);
 /**
  * `value` base units of a token with `decimals` decimals, as people read it: the whole part grouped, the fraction with
  * its trailing zeros dropped, no point when whole ("1,234.5", "0.000001", "1"). Exact for every uint64_t. Past 18
- * decimals it writes the base units, said as such ("5 base units").
+ * decimals it writes the base units, named as such (kBaseUnit).
  */
 std::string formatUnits(uint64_t value, uint32_t decimals);
 

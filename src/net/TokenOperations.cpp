@@ -100,7 +100,7 @@ pp::Roe<void> checkNative(const pp::ledger::UserAccount &state, uint64_t needed,
   const int64_t held = balanceOf(state, pp::ledger::AccountIds::ID_GENESIS);
   if (held < 0 || static_cast<uint64_t>(held) < needed) {
     return pp::Error("The account holds " + native(held < 0 ? 0 : static_cast<uint64_t>(held)) +
-                     " of the native token: not enough for " + what + " (" + native(needed) + ")");
+                     ": not enough for " + what + " (" + native(needed) + ")");
   }
   return {};
 }

@@ -112,7 +112,9 @@ TEST(TokenUnitsTest, AFieldHoldsTheNumberAlone) {
 }
 
 TEST(TokenUnitsTest, AnAmountIsNamedWithItsToken) {
-  EXPECT_EQ(amountText(1'500'000, 0), "1.5");
+  EXPECT_EQ(amountText(1'500'000, 0), "1.5 PP tokens") << "the native token's unit, by its name";
+  EXPECT_EQ(amountText(1'000'000, 0), "1 PP token");
+  EXPECT_EQ(amountText(1, 0), "0.000001 PP tokens");
   EXPECT_EQ(amountText(2'000'000, 5), "2 of token 5");
   EXPECT_EQ(parseAmountOf("2.5", 5).value(), 2'500'000u);
   EXPECT_EQ(withBaseUnitsNote("The account cannot pay the fee (1,000)"),

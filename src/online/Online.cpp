@@ -304,7 +304,7 @@ std::string notAllLanded(const net::InclusionWatch *watch, const std::string &un
     }
     out += " Refused by the node (" + whys + "): " + listItems(*watch, refused) + "; " + kRefusalIsAWord + ".";
     if (withBaseUnitsNote(whys) != whys) { // the node's words: any amount in them is in base units
-      out += " Amounts in this message are in base units.";
+      out += " " + baseUnitsNote();
     }
   }
   if (any(unknown)) {

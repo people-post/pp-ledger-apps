@@ -143,6 +143,11 @@ token's own units, from its decimals (AD011):
 - **Input refuses extra digits.** An amount is typed with or without grouping (",", " ", "_") and at
   most the token's decimals after one "."; more is refused, never rounded ("This token has 6
   decimals"), and so is anything past the most a balance holds.
+- **Two names, held once.** An amount of the native token in its units is followed by its unit's
+  name, "PP token" ("1 PP token", "1.5 PP tokens"); another token's by its symbol, else "of token N".
+  The smallest unit of any token is a "base unit". The chain's symbol for the native token names the
+  token (a token list, an account's domain), never the unit beside an amount. Both names live in
+  `src/core/UnitNames.h`, and `scripts/check_unit_names.py` fails on either spelled anywhere else.
 - **Numbers are not amounts.** Account numbers, token ids, blocks, epochs, counts and sizes are
   whole numbers, never in units.
 - **Sign screens show base units too.** What an operation does reads in units; the same amounts in

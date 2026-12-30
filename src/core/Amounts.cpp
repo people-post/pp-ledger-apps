@@ -1,4 +1,7 @@
 #include "core/Amounts.h"
+
+#include "core/UnitNames.h"
+
 #include <ctime>
 #include <sstream>
 #include <iomanip>
@@ -96,7 +99,7 @@ std::string formatUnits(uint64_t value, uint32_t decimals) {
     return formatNumber(value);
   }
   if (decimals > kMaxDecimals) { // past what parseUnits takes: the base units, said as such
-    return formatNumber(value) + " base units";
+    return formatNumber(value) + " " + unitNamed(kBaseUnit, value == 1);
   }
   const uint64_t one = pow10(decimals);
   std::string fraction = std::to_string(value % one);

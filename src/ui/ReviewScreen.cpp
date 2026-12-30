@@ -3,6 +3,7 @@
 #include "ui/UiApp.h"
 
 #include "core/SharedFiles.h"
+#include "core/UnitNames.h"
 #include "ledger/common/Utilities.h"
 
 #include <algorithm>
@@ -268,15 +269,15 @@ void ReviewScreen::showOpen() {
   const size_t before = view_.lines.size();
   const auto &review = open_->review;
   if (!review.baseHeadline.empty()) {
-    view_.lines.push_back({"What it does, in base units", namedIn(review.baseHeadline, known), true});
+    view_.lines.push_back({"What it does, in " + baseUnits(), namedIn(review.baseHeadline, known), true});
   }
   for (const auto &[label, value] : review.baseLines) {
     view_.lines.push_back({label, namedIn(value, known), true});
   }
   const bool base = view_.lines.size() > before;
   view_.detailCount = sets + static_cast<int>(view_.lines.size() - before);
-  view_.detailLabel = sets == 0 ? "In base units"
-                      : base    ? std::to_string(sets) + " more it sets, and base units"
+  view_.detailLabel = sets == 0 ? "In " + baseUnits()
+                      : base    ? std::to_string(sets) + " more it sets, and " + baseUnits()
                                 : std::to_string(sets) + " more it sets";
   std::string starts;
   if (operation.kind == op::Kind::Genesis) {

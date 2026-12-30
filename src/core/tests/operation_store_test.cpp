@@ -155,7 +155,7 @@ TEST(OperationStoreTest, AnOperationIsKeptOnceWithEverySignatureThatCameBack) {
   EXPECT_EQ(listed.entries[0].meta.copies.size(), 2u);
   EXPECT_EQ(listed.entries[0].headline, op::summarize(original, std::nullopt, amountText).value().headline)
       << "what it does, in one line, from the operation";
-  EXPECT_EQ(listed.entries[0].headline.rfind("Send 1 from ", 0), 0u) << "in the token's units: " << listed.entries[0].headline;
+  EXPECT_EQ(listed.entries[0].headline.rfind("Send 1 PP token from ", 0), 0u) << "in the token's units: " << listed.entries[0].headline;
   const auto opened = f.store.open(meta.id);
   ASSERT_TRUE(opened) << opened.error().message;
   const auto &review = opened.value().review;

@@ -110,9 +110,13 @@ adding them later.
 lookup that answers 6 for every token today. A token's decimals never change; input with more digits
 than the token has is refused, never rounded. Account numbers, token ids, blocks and counts stay whole
 numbers. Review and sign screens also show each amount in base units; a library's or a node's words
-are said to be in base units. Supersedes AD009.
+are said to be in base units. The native token's unit is named "PP token" beside an amount in its
+units; the smallest unit of any token is a "base unit". The chain's symbol for the native token says
+which token, never which unit. Both names are held in one place (`src/core/UnitNames.h`) that every
+screen takes them from. Supersedes AD009.
 **Rationale:** Six decimals is the convention for the native token, so whole base units read a
 millionfold too large. Asking per token, from the start, keeps every screen right when a token with
-other decimals comes; the one place that answers is then the only change.
+other decimals comes; the one place that answers is then the only change. The names are working
+names: held once, a new name is one change.
 **Alternatives:** One decimals constant for every amount (each screen would need finding again when a
 token differs). Rounding typed input (an amount signed is never one nobody typed).
