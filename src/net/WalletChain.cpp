@@ -675,55 +675,75 @@ bool newerFirst(const ActivityRow &a, const ActivityRow &b) {
 /**
  * List `read`'s account down from `read.listedFrom` (excluded), a stretch of blocks at a time, until one holds
  * transfers or kActivityScanPages are listed; `read.listedFrom` moves down to the lowest block listed. What is listed
- * waits in `read.pendingTo` and `read.pendingFrom` for its blocks (Verifier::walk). Only what is listed below where
- * the read stood is kept: the rows above it were taken already.
+ * waits in `read.pendingTo` and `read.pendingFrom` for its blocks (Verifier::walk). A reply's rows are kept only from
+ * the block it was asked from to the one it says it read up to, and below where the read stood (the rows above were
+ * taken already). A stretch that lists more than kActivityMaxRows is listed again at half the size, and the smaller
+ * size is kept: what the wallet holds is bounded here, not by what a node sends.
  */
 pp::Roe<void> listDown(ChainLink &link, ActivityRead &read) {
-  const uint64_t page = std::clamp<uint64_t>(read.pageBlocks, 1, kActivityPageBlocks);
+  uint64_t page = std::clamp<uint64_t>(read.pageBlocks, 1, kActivityPageBlocks);
   for (uint64_t pages = 0; read.listedFrom > 0 && pages < kActivityScanPages && !read.waiting(); ++pages) {
     const uint64_t top = read.listedFrom;
-    const uint64_t start = top > page ? top - page : 0;
+    uint64_t start = 0;
     std::vector<Client::TransferTo> to;
     std::vector<Client::TransferFrom> from;
-    for (uint64_t cursor = start; cursor < top;) {
-      Client::TransfersToRequest request;
-      request.accountId = read.accountId;
-      request.fromHeight = cursor;
-      request.throughTip = true; // the blocks above the final height too: each row says whether its block is final
-      request.alsoFrom = read.both;
-      auto listed = link.transfersTo(request);
-      const bool firstAsk = read.rows.empty() && top == read.tipHeight + 1 && cursor == start;
-      if (!listed && firstAsk && read.both && listed.error().code == Client::E_SERVER_ERROR) {
-        // A node built before transfers from an account were listed refuses version 3; one that refuses version 2
-        // too refused for another reason, and says which.
-        request.alsoFrom = false;
-        auto toOnly = link.transfersTo(request);
-        if (toOnly) {
-          read.both = false;
+    for (;;) {
+      start = top > page ? top - page : 0;
+      to.clear();
+      from.clear();
+      bool over = false;
+      for (uint64_t cursor = start; cursor < top && !over;) {
+        Client::TransfersToRequest request;
+        request.accountId = read.accountId;
+        request.fromHeight = cursor;
+        request.throughTip = true; // the blocks above the final height too: each row says whether its block is final
+        request.alsoFrom = read.both;
+        auto listed = link.transfersTo(request);
+        const bool firstAsk = read.rows.empty() && top == read.tipHeight + 1 && cursor == start;
+        if (!listed && firstAsk && read.both && listed.error().code == Client::E_SERVER_ERROR) {
+          // A node built before transfers from an account were listed refuses version 3; one that refuses version 2
+          // too refused for another reason, and says which.
+          request.alsoFrom = false;
+          auto toOnly = link.transfersTo(request);
+          if (toOnly) {
+            read.both = false;
+          }
+          listed = std::move(toOnly);
         }
-        listed = std::move(toOnly);
-      }
-      if (!listed) {
-        return listed.error();
-      }
-      const Client::TransfersToResponse &reply = listed.value();
-      if (reply.nextHeight <= cursor) {
-        return pp::Error("The node lists no block from " + std::to_string(cursor) + ", under its signed tip at block " +
-                         std::to_string(read.tipHeight));
-      }
-      for (const auto &t : reply.transfers) {
-        if (t.height >= cursor && t.height < top) {
-          to.push_back(t);
+        if (!listed) {
+          return listed.error();
         }
-      }
-      for (const auto &t : reply.transfersFrom) {
-        if (t.height >= cursor && t.height < top) {
-          from.push_back(t);
+        const Client::TransfersToResponse &reply = listed.value();
+        if (reply.nextHeight <= cursor) {
+          return pp::Error("The node lists no block from " + std::to_string(cursor) +
+                           ", under its signed tip at block " + std::to_string(read.tipHeight));
         }
+        const uint64_t end = std::min(top, reply.nextHeight); // the blocks this reply says it read, below the read
+        for (const auto &t : reply.transfers) {
+          if (t.height >= cursor && t.height < end) {
+            to.push_back(t);
+          }
+        }
+        for (const auto &t : reply.transfersFrom) {
+          if (t.height >= cursor && t.height < end) {
+            from.push_back(t);
+          }
+        }
+        over = to.size() + from.size() > kActivityMaxRows;
+        cursor = end;
       }
-      cursor = reply.nextHeight;
+      if (!over) {
+        break;
+      }
+      if (top - start == 1) {
+        return pp::Error("The node lists more than " + std::to_string(kActivityMaxRows) + " transfers of account " +
+                         std::to_string(read.accountId) + " in block " + std::to_string(start) +
+                         ": more than one read holds");
+      }
+      page = std::max<uint64_t>((top - start) / 2, 1);
     }
     // Taken only once the whole stretch is listed: a stretch listed in part is listed again.
+    read.pageBlocks = page;
     read.listedFrom = start;
     read.pendingTo = std::move(to);
     read.pendingFrom = std::move(from);

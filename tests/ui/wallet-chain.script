@@ -195,8 +195,9 @@ wait 3
 idle
 wait 3
 expect #account-activity
-expect-text #activity-line Transfers to and from this account
+expect-text #activity-line Transfers in blocks
 expect-text #activity-line Payments to or from programs are not listed
+expect-text #activity-caveat a node can leave one out
 expect-text #account-activity fee
 expect-text-not #activity-note Could not read
 expect-not #activity-busy

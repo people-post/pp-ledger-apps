@@ -256,6 +256,11 @@ inline constexpr uint64_t kActivityPageBlocks = pp::ledger::Client::kMaxTransfer
  * long is shown a stretch at a time.
  */
 inline constexpr uint64_t kActivityScanPages = 10;
+/**
+ * Transfers one stretch lists at most: past it the stretch is listed again at half the size, down to a block
+ * (Verifier::activity, older). What the wallet holds of a listing is bounded by this, not by what a node sends.
+ */
+inline constexpr size_t kActivityMaxRows = 500;
 
 /**
  * Whether the recovery `operation` announces is on the chain `chain` proves (Verifier::chain): pending, or applied

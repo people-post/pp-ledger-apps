@@ -1007,9 +1007,10 @@ void AccountScreen::showActivity() {
       v.isFinal = row.final;
       view_.activity.push_back(std::move(v));
     }
-    view_.activityLine = std::string(r->both ? "Transfers to and from this account" : "Transfers to this account") +
-                         " in blocks " + formatAmount(r->listedFrom) + " to " + formatAmount(r->tipHeight) +
-                         ", each proven in its block. Payments to or from programs are not listed.";
+    // What each row's proof does not say (a node can leave a transfer out) is the card's caveat, under this line.
+    view_.activityLine = std::string(r->both ? "Transfers" : "Transfers to this account") + " in blocks " +
+                         formatAmount(r->listedFrom) + " to " + formatAmount(r->tipHeight) +
+                         ", as the node listed them. Payments to or from programs are not listed.";
     if (!r->both) {
       notes.push_back("This node lists only what came in: payments from this account are not shown.");
     }

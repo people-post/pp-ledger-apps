@@ -7,6 +7,7 @@
 #include "ledger/test_chain/TestChain.h"
 
 #include <gtest/gtest.h>
+#include <functional>
 #include <limits>
 #include <memory>
 
@@ -514,6 +515,39 @@ private:
   std::unique_ptr<pp::ledger::ILedgerTransport> inner_;
 };
 
+/** A node whose TX_TO_ACCOUNT replies `rewrite` changes before they reach the wallet: what a node may send, tried. */
+class RewritesListing : public pp::ledger::ILedgerTransport {
+public:
+  using Rewrite = std::function<void(const pp::ledger::Client::TransfersToRequest &,
+                                     pp::ledger::Client::TransfersToResponse &)>;
+  RewritesListing(std::unique_ptr<pp::ledger::ILedgerTransport> inner, Rewrite rewrite)
+      : inner_(std::move(inner)), rewrite_(std::move(rewrite)) {}
+  Roe<std::string> roundTrip(const std::string &body, std::chrono::milliseconds timeout) override {
+    using pp::ledger::Client;
+    auto answer = inner_->roundTrip(body, timeout);
+    auto request = pp::ledger::utl::binaryUnpack<Client::Request>(body);
+    if (!answer || !request || request.value().type != Client::T_REQ_TX_TO_ACCOUNT) {
+      return answer;
+    }
+    auto asked = pp::ledger::utl::binaryUnpack<Client::TransfersToRequest>(request.value().payload);
+    auto response = pp::ledger::utl::binaryUnpack<Client::Response>(answer.value());
+    if (!asked || !response || response.value().errorCode != 0) {
+      return answer;
+    }
+    auto listing = pp::ledger::utl::binaryUnpack<Client::TransfersToResponse>(response.value().payload);
+    if (!listing) {
+      return answer;
+    }
+    rewrite_(asked.value(), listing.value());
+    response.value().payload = pp::ledger::utl::binaryPack(listing.value());
+    return pp::ledger::utl::binaryPack(response.value());
+  }
+
+private:
+  std::unique_ptr<pp::ledger::ILedgerTransport> inner_;
+  Rewrite rewrite_;
+};
+
 } // namespace
 
 TEST_F(VerifierTest, ActivityListsTransfersBothWaysEachCheckedInItsBlockNewestFirst) {
@@ -670,4 +704,72 @@ TEST_F(VerifierTest, ANodeThatRefusesVersion3IsReadForTransfersToTheAccountOnly)
   const ActivityRead paid = activityOf(verifier, older, payer);
   EXPECT_FALSE(paid.both);
   EXPECT_TRUE(rowsAt(paid, sealed.block.index).empty()) << "what it paid is not listed by such a node";
+}
+
+TEST_F(VerifierTest, ActivityKeepsOnlyRowsInTheBlocksAReplySaysItRead) {
+  Verifier verifier(card());
+  const uint64_t payee = chain->accounts().at(1).id;
+  for (uint64_t i = 1; i <= 3; ++i) {
+    sealOne(*chain, link, i);
+  }
+  const ActivityRead honest = activityOf(verifier, link, payee);
+  // One block a reply, each with a made-up row just past it: dropped, and its block is listed by the next reply.
+  ChainLink slow;
+  slow.connect(std::make_unique<RewritesListing>(
+                   chain->transport(),
+                   [](const auto &asked, auto &reply) {
+                     reply.nextHeight = asked.fromHeight + 1;
+                     pp::ledger::Client::TransferTo made;
+                     made.height = asked.fromHeight + 1;
+                     made.amount = 999'999;
+                     made.finalAt = 1;
+                     reply.transfers.push_back(made);
+                   }),
+               "a node a block at a time");
+  const ActivityRead read = activityOf(verifier, slow, payee);
+  ASSERT_EQ(read.rows.size(), honest.rows.size());
+  for (size_t i = 0; i < read.rows.size(); ++i) {
+    EXPECT_EQ(read.rows[i].height, honest.rows[i].height);
+    EXPECT_EQ(read.rows[i].amount, honest.rows[i].amount);
+  }
+}
+
+TEST_F(VerifierTest, ActivityTakesAReplyThatSaysItReadToTheEndAsTheStretchListed) {
+  Verifier verifier(card());
+  const uint64_t payee = chain->accounts().at(1).id;
+  sealOne(*chain, link, 1);
+  const ActivityRead honest = activityOf(verifier, link, payee);
+  ChainLink far;
+  far.connect(std::make_unique<RewritesListing>(chain->transport(),
+                                                [](const auto &, auto &reply) {
+                                                  reply.nextHeight = std::numeric_limits<uint64_t>::max();
+                                                }),
+              "a node that says it read every block");
+  const ActivityRead read = activityOf(verifier, far, payee);
+  EXPECT_TRUE(read.done());
+  EXPECT_EQ(read.rows.size(), honest.rows.size()) << "what it listed is checked; what it left out is its choice";
+}
+
+TEST_F(VerifierTest, AListingFullerThanAReadHoldsIsListedAgainSmallerThenRefused) {
+  Verifier verifier(card());
+  const uint64_t payee = chain->accounts().at(1).id;
+  sealOne(*chain, link, 1);
+  size_t asks = 0;
+  ChainLink full;
+  full.connect(std::make_unique<RewritesListing>(
+                   chain->transport(),
+                   [&asks](const auto &asked, auto &reply) {
+                     ++asks;
+                     pp::ledger::Client::TransferTo made;
+                     made.height = asked.fromHeight;
+                     made.finalAt = 1;
+                     reply.transfers.assign(kActivityMaxRows + 1, made);
+                   }),
+               "a node that fills every reply");
+  auto read = verifier.activity(full, payee);
+  ASSERT_FALSE(read);
+  EXPECT_NE(read.error().message.find("more than " + std::to_string(kActivityMaxRows)), std::string::npos)
+      << read.error().message;
+  EXPECT_GT(asks, 1u) << "listed again at half the size first";
+  EXPECT_LE(asks, 12u) << "halved down to one block: about log2 of a stretch";
 }
