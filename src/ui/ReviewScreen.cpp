@@ -63,25 +63,23 @@ std::string originText(const std::string &origin) {
 bool isExpired(const EntryMeta &meta, int64_t at) { return meta.validUntil != 0 && at > meta.validUntil; }
 
 /** Names people know keys by, by fingerprint: the book's cards, then this vault's keys. */
-std::vector<std::pair<std::string, std::string>> knownNames(const AddressBook &book, const std::vector<KeyInfo> &keys) {
-  std::vector<std::pair<std::string, std::string>> known;
-  for (const auto &card : book.cards()) {
-    known.emplace_back(op::fingerprint(card.publicKey), card.name);
+/**
+ * Why `copy` (read from `name`) is not a copy of `open`: when only the fields a signature does not cover differ, which
+ * and what to do; else that it is another operation.
+ */
+std::string otherOperationWords(const op::Operation &open, const op::Operation &copy, const std::string &name) {
+  const auto fields = unsignedDifferences(open, copy);
+  if (fields.empty()) {
+    return name + " is another operation. Close this operation to open another.";
   }
-  for (const auto &key : keys) {
-    known.emplace_back(op::fingerprint(key.publicKey), key.label + ", your key");
-  }
-  return known;
-}
-
-/** `text` with each known key named: "a1b2-…" becomes "Alice Chen (a1b2-…)". */
-std::string namedIn(std::string text, const std::vector<std::pair<std::string, std::string>> &known) {
-  for (const auto &[fingerprint, name] : known) {
-    if (const auto at = text.find(fingerprint); at != std::string::npos) {
-      text.replace(at, fingerprint.size(), name + " (" + fingerprint + ")");
-    }
-  }
-  return text;
+  const bool program = std::find(fields.begin(), fields.end(), "program") != fields.end();
+  const bool config = std::find(fields.begin(), fields.end(), "configBefore") != fields.end();
+  const std::string what = program && config ? "its program and the config it compares against"
+                           : program         ? "its program"
+                                             : "the config it compares against";
+  const std::string leaves = program && config ? "does not save them leaves them" : "does not save it leaves it";
+  return name + " differs from this operation only in " + what + ". A tool that " + leaves +
+         " out: sign the original with a current tool.";
 }
 
 } // namespace
@@ -172,7 +170,7 @@ void ReviewScreen::showList() {
   const int64_t at = now();
   const auto vaultKeys = session_.vault.keys();
   const auto book = AddressBook::load(session_.vault);
-  const auto known = knownNames(book ? book.value() : AddressBook{},
+  const auto known = keyNames(book ? book.value() : AddressBook{},
                                 vaultKeys ? vaultKeys.value() : std::vector<KeyInfo>{});
   for (const auto &meta : listed.entries) {
     views::KeptRow row;
@@ -249,7 +247,7 @@ void ReviewScreen::showOpen() {
   const std::vector<KeyInfo> keys = vaultKeys ? vaultKeys.value() : std::vector<KeyInfo>{};
   const auto book = AddressBook::load(session_.vault);
   const AddressBook names = book ? book.value() : AddressBook{};
-  const auto known = knownNames(names, keys);
+  const auto known = keyNames(names, keys);
   view_.headline = namedIn(summary.headline, known);
   // Each line keeps its own mark, so the genesis order below moves it with the line.
   const std::vector<bool> detail = detailLines(summary);
@@ -394,7 +392,10 @@ void ReviewScreen::sign(const std::string &keyId) {
   if (!asked) {
     return;
   }
-  if (view_.expired) {
+  // At the click, not as shown: the page may have stood open past the operation's deadline.
+  if (expired(open_->review.summary, now())) {
+    view_.expired = true;
+    refresh();
     say("This operation has expired: ask for a new one.");
     return;
   }
@@ -441,7 +442,7 @@ void ReviewScreen::addCopyFiles(const std::vector<std::string> &paths) {
       return;
     }
     if (OperationStore::idOf(read.value().operation) != id) {
-      say(fileName(path) + " is another operation. Close this operation to open another.");
+      say(otherOperationWords(open_->review.operation, read.value().operation, fileName(path)));
       return;
     }
     copies.emplace_back(path, std::move(read.value().operation));
@@ -475,7 +476,7 @@ std::string ReviewScreen::acceptDroppedFiles(const std::vector<std::string> &pat
     if (paths.size() == 1) {
       auto other = openOperation(paths.front());
       if (other && OperationStore::idOf(other.value().operation) != open_->meta.id) {
-        return "That is another operation. Close this operation to open another.";
+        return otherOperationWords(open_->review.operation, other.value().operation, "That file");
       }
     }
     addCopyFiles(paths);

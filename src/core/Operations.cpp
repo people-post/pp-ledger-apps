@@ -89,6 +89,68 @@ std::string signerName(const std::string &publicKey, const AddressBook &book, co
   return fingerprint;
 }
 
+KeyNames keyNames(const AddressBook &book, const std::vector<KeyInfo> &vaultKeys) {
+  KeyNames names;
+  const auto add = [&names](std::string fingerprint, std::string name) {
+    const bool known = std::any_of(names.begin(), names.end(),
+                                   [&fingerprint](const auto &entry) { return entry.first == fingerprint; });
+    if (!known && !fingerprint.empty()) {
+      names.emplace_back(std::move(fingerprint), std::move(name));
+    }
+  };
+  for (const auto &card : book.cards()) {
+    add(op::fingerprint(card.publicKey), card.name);
+  }
+  for (const auto &key : vaultKeys) {
+    add(op::fingerprint(key.publicKey), key.label + ", your key");
+  }
+  return names;
+}
+
+std::string namedIn(const std::string &text, const KeyNames &names) {
+  std::string out;
+  size_t from = 0;
+  for (;;) {
+    // The earliest mention of any key from here.
+    size_t at = std::string::npos;
+    const std::pair<std::string, std::string> *match = nullptr;
+    for (const auto &entry : names) {
+      if (const size_t found = text.find(entry.first, from); found < at) {
+        at = found;
+        match = &entry;
+      }
+    }
+    if (!match) {
+      break;
+    }
+    out.append(text, from, at - from);
+    out += match->second + " (" + match->first + ")";
+    from = at + match->first.size();
+  }
+  out.append(text, from, std::string::npos);
+  return out;
+}
+
+std::vector<std::string> unsignedDifferences(const op::Operation &operation, const op::Operation &copy) {
+  std::vector<std::string> fields;
+  if (copy.program != operation.program) {
+    fields.emplace_back("program");
+  }
+  if (copy.configBefore != operation.configBefore) {
+    fields.emplace_back("configBefore");
+  }
+  if (fields.empty()) {
+    return fields;
+  }
+  op::Operation aligned = copy;
+  aligned.program = operation.program;
+  aligned.configBefore = operation.configBefore;
+  if (operationDigest(aligned) != operationDigest(operation)) {
+    fields.clear(); // it differs in more: another operation
+  }
+  return fields;
+}
+
 std::vector<bool> detailLines(const op::Summary &summary) {
   std::vector<bool> detail(summary.lines.size(), false);
   for (size_t i : summary.detail) {
