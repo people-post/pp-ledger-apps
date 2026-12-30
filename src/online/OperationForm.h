@@ -8,6 +8,7 @@
 #include "ui/Screen.h"
 
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace apps::online {
@@ -26,13 +27,16 @@ protected:
    * Build an operation against the chain (`build`, off the UI thread) with the form's hours and
    * notes, then ask where to save it (`suggested` name) and hand it on for review. The chain is the
    * Verifier's (net::Verifier::chain): proven from the network card at a fresh tip, never the node's
-   * word; with no card, nothing is built.
+   * word; with no card, nothing is built. With `confirm`, the operation is handed to it instead (a screen that shows
+   * what it does first) and saved later through `save`.
    */
   void make(std::function<pp::Roe<pp::ledger::operation::Operation>(net::ChainLink &, net::Verifier &,
                                                                     const net::ChainInfo &, int64_t validFor,
                                                                     const std::string &notes)>
                 build,
-            std::string suggested);
+            std::string suggested, std::function<void(const pp::ledger::operation::Operation &)> confirm = nullptr);
+  /** Ask where to save `operation` (`suggested` name), write it and hand it on for review. */
+  void save(std::shared_ptr<pp::ledger::operation::Operation> operation, std::string suggested);
   /** After the file is saved: clear the form's own fields. */
   virtual void clearForm() {}
 
@@ -47,8 +51,6 @@ private:
   std::string notes_;
 };
 
-/** "Reserve", "Registrar", …, or "account 1,048,576". */
-std::string accountTitle(uint64_t id);
 int64_t nowSeconds();
 
 } // namespace apps::online

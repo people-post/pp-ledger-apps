@@ -3,6 +3,7 @@
 #include "ui/UiApp.h"
 
 #include "core/SharedFiles.h"
+#include "core/TransferFacts.h"
 #include "ledger/common/Utilities.h"
 
 #include <algorithm>
@@ -136,8 +137,29 @@ void ReviewScreen::show() {
   headline_ = namedIn(summary.headline);
   // Each line keeps its own mark, so the genesis order below moves it with the line.
   const std::vector<bool> detail = detailLines(summary);
+  // A transfer lists what the wallet's confirmation does, minus the balances: the Signer reads no chain. Its To, Amount
+  // and Fee lines are restated by those rows.
+  TransferFacts facts;
+  facts.balances = false;
+  if (operation.kind == op::Kind::Transfer || operation.kind == op::Kind::NewAccount) {
+    facts.money = moneyOf(operation);
+  }
+  if (facts.money.known) {
+    facts.payer = facts.money.from ? accountLabel(*facts.money.from) : "";
+    facts.payee = facts.money.to ? accountLabel(*facts.money.to) : "";
+    facts.needed = operation.signers.minSignatures;
+    facts.keys = static_cast<uint32_t>(operation.signers.publicKeys.size());
+    facts.held = static_cast<uint32_t>(keysToSign(operation, keys).size());
+    facts.deadline = summary.validUntil > 0 ? pp::ledger::utl::formatTimestampLocal(summary.validUntil) : "";
+    for (const auto &[label, value] : confirmationLines(facts)) {
+      lines_.push_back({label, value, false});
+    }
+  }
   for (size_t i = 0; i < summary.lines.size(); ++i) {
     const auto &[label, value] = summary.lines[i];
+    if (facts.money.known && (label == "To" || label == "Amount" || label == "Fee")) {
+      continue;
+    }
     lines_.push_back({label, namedIn(value), detail[i]});
     detailCount_ += detail[i] ? 1 : 0;
   }

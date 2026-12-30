@@ -1,7 +1,6 @@
 #include "online/OperationForm.h"
 
 #include "core/Amounts.h"
-#include "ledger/ledger/AccountIds.h"
 
 #include <chrono>
 #include <filesystem>
@@ -16,23 +15,6 @@ namespace {
 
 int64_t nowSeconds() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-}
-
-std::string accountTitle(uint64_t id) {
-  switch (id) {
-  case pp::ledger::AccountIds::ID_GENESIS:
-    return "Genesis (admin)";
-  case pp::ledger::AccountIds::ID_RESERVE:
-    return "Reserve";
-  case pp::ledger::AccountIds::ID_REGISTRAR:
-    return "Registrar";
-  case pp::ledger::AccountIds::ID_FEE:
-    return "Fee";
-  case pp::ledger::AccountIds::ID_RECYCLE:
-    return "Recycle";
-  default:
-    return "account " + formatAmount(id);
-  }
 }
 
 void OperationForm::bindForm(ui::DataModelConstructor &model) {
@@ -52,7 +34,7 @@ void OperationForm::say(const std::string &error, const std::string &notice) {
 void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, net::Verifier &,
                                                              const net::ChainInfo &, int64_t, const std::string &)>
                              build,
-                         std::string suggested) {
+                         std::string suggested, std::function<void(const op::Operation &)> confirm) {
   if (busy_) {
     return;
   }
@@ -85,27 +67,36 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
         *made = std::move(operation.value());
         return "";
       },
-      [this, made, suggested = std::move(suggested)](const std::string &error) {
+      [this, made, suggested = std::move(suggested), confirm = std::move(confirm)](const std::string &error) {
         busy_ = false;
         if (!error.empty()) {
           say(error + ".");
           return;
         }
-        app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, made](std::optional<std::string> path) {
-          if (!path) {
-            say("", "Not saved.");
-            return;
-          }
-          if (auto saved = op::save(*made, *path); !saved) {
-            say(saved.error().message);
-            return;
-          }
-          notes_.clear();
-          clearForm();
-          say("", "Saved " + std::filesystem::path(*path).filename().string() + ": hand a copy to each signer.");
-          made_(*path);
-        });
+        if (confirm) {
+          say("");
+          confirm(*made);
+          return;
+        }
+        save(made, suggested);
       });
+}
+
+void OperationForm::save(std::shared_ptr<op::Operation> operation, std::string suggested) {
+  app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, operation](std::optional<std::string> path) {
+    if (!path) {
+      say("", "Not saved.");
+      return;
+    }
+    if (auto saved = op::save(*operation, *path); !saved) {
+      say(saved.error().message);
+      return;
+    }
+    notes_.clear();
+    clearForm();
+    say("", "Saved " + std::filesystem::path(*path).filename().string() + ": hand a copy to each signer.");
+    made_(*path);
+  });
 }
 
 } // namespace apps::online
