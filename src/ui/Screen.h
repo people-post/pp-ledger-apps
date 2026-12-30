@@ -2,7 +2,9 @@
 // A screen: one RML view and the data model it binds. Shown by UiApp, one at a time.
 
 #include <ui/data/DataModelHandle.h>
+#include <ui/data/DataVariable.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,11 +28,14 @@ public:
 
   /**
    * Files dropped on the window while this screen is shown: an empty string when taken, else why not, said on the
-   * page (dropRefused). The extension alone is not proof of the content. A page that takes no files ignores them.
+   * page (dropRefused). The extension alone is not proof of the content.
    */
-  virtual std::string acceptDroppedFiles(const std::vector<std::string> &) { return ""; }
-  /** Say why a drop was refused, in the page's own error line, until the next action. */
-  virtual void dropRefused(const std::string &) {}
+  virtual std::string acceptDroppedFiles(const std::vector<std::string> &) { return "This page does not take files."; }
+  /**
+   * Say why a drop was refused in the page's own error line (its model's "error"), until the next action clears it,
+   * and scroll the page to that line.
+   */
+  void dropRefused(const std::string &reason);
 
   ui::ElementDocument *document() const { return document_; }
 
@@ -49,6 +54,8 @@ protected:
 private:
   ui::ElementDocument *document_{nullptr};
   ui::DataModelHandle model_;
+  /** The model's "error", the page's error line; none when the model has none. */
+  std::optional<ui::DataVariable> error_;
 };
 
 } // namespace apps::ui_host

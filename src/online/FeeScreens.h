@@ -45,7 +45,6 @@ public:
       : online_(online), session_(session), desk_(desk) {}
   void willShow() override;
   std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
-  void dropRefused(const std::string &reason) override { say(reason); }
 
   struct Row {
     std::string number;
@@ -125,7 +124,6 @@ public:
   explicit RelaysScreen(FeeDesk &desk) : desk_(desk) {}
   void willShow() override;
   std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
-  void dropRefused(const std::string &reason) override { say(reason); }
 
   struct RelayRow {
     std::string name;
