@@ -305,7 +305,8 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .centred .actions { justify-content: center; }
 /* A proof badge (views::ProofBadge): proven is green only at a fresh tip; a false answer is red; no answer and
    absent say nothing against the account. */
-.badge-proven { background-color: #ecfdf5; color: #15803d; }
+/* final (an Activity row): the ledger's rule makes the row final; the same green as proven. */
+.badge-proven, .badge-final { background-color: #ecfdf5; color: #15803d; }
 .badge-stale { background-color: #fffbeb; color: #92400e; }
 .badge-no-answer, .badge-absent { background-color: #f3f4f6; color: #4b5563; }
 .badge-does-not-check { background-color: #fef2f2; color: #b91c1c; }
@@ -323,3 +324,16 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .drop .chev { font-size: 18dp; transform: rotate(90deg); }
 .choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8dp; justify-content: center; margin-top: 14dp; }
 button.chosen { background-color: #eff6ff; color: #1d4ed8; }
+/* An Activity row: like a list row, but it opens nothing. */
+.activity-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
+  border-bottom-width: 1dp; border-bottom-color: #f3f4f6; }
+.activity-row p { margin: 0; }
+.activity-row .name { font-size: 16dp; color: #111827; }
+.activity-row .sub { margin-top: 2dp; }
+.activity-row .sub .badge { font-size: 12dp; padding: 1dp 8dp; margin-right: 4dp; }
+.activity-row .sums { text-align: right; flex-shrink: 0; }
+.activity-row .amount { font-size: 18dp; color: #111827; }
+.activity-row .unit { font-size: 0.7em; }
+.activity-row .extra { font-size: 14dp; color: #6b7280; }
+#activity-line { margin-top: 10dp; }
+#activity-note { padding: 0; margin: 8dp 0 0 0; }
