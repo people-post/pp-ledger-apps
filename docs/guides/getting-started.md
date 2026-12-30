@@ -45,6 +45,8 @@ Under **Keys and people**:
 
 1. **Make a key** for your role (name it: whose key, what for; a token issuer's: *Account owner*). Or **import** one made with
    `pp-client keygen` (its `.key` and `.pub` files, side by side).
+   On Keys and people, Review, the fee rounds and relays, and the beacon page, you can also drop a file on the window
+   instead of choosing it; it is checked the same way as a chosen one.
 2. **Back up the vault at once:** *Write a backup…* to a USB stick, under a backup passphrase of its
    own. Keep the stick and that passphrase apart, away from this computer. A lost key cannot be made
    again. To restore on a new computer, create a vault there and *Restore from a backup…*.

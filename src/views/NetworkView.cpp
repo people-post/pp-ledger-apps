@@ -33,6 +33,9 @@ void bindNetworkView(ui::DataModelConstructor &model, NetworkView &view, Network
   model.Bind("network", &view.network);
   model.Bind("genesis", &view.genesis);
   model.Bind("nodes", &view.nodes);
+  model.Bind("slot_duration", &view.slotDuration);
+  model.Bind("slots_per_epoch", &view.slotsPerEpoch);
+  model.Bind("epoch_length", &view.epochLength);
   model.Bind("typed_network", &view.typedNetwork);
   model.Bind("typed_genesis", &view.typedGenesis);
   model.Bind("typed_nodes", &view.typedNodes);

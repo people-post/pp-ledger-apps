@@ -13,6 +13,7 @@
 #include <cctype>
 #include <ctime>
 #include <limits>
+#include <utility>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -37,6 +38,50 @@ int64_t freshBoundSeconds(const pp::ledger::BlockChainConfig &config) {
     return 0;
   }
   return static_cast<int64_t>(2 * config.heartbeatSlots * config.slotDuration) + kClockSkewSeconds;
+}
+
+namespace {
+
+/** The unit spanText counts a span in, and its name: s below 2 min, min below 2 h, h below 2 days, then days. */
+std::pair<int64_t, const char *> spanUnit(int64_t seconds) {
+  if (seconds < 120) {
+    return {1, " s"};
+  }
+  if (seconds < 7200) {
+    return {60, " min"};
+  }
+  if (seconds < 172800) {
+    return {3600, " h"};
+  }
+  return {86400, " days"};
+}
+
+} // namespace
+
+std::string spanText(int64_t seconds) {
+  seconds = std::max<int64_t>(0, seconds);
+  const auto [unit, name] = spanUnit(seconds);
+  return std::to_string(seconds / unit) + name;
+}
+
+std::optional<int64_t> slotsSeconds(uint64_t slots, uint64_t slotSeconds) {
+  if (slotSeconds != 0 && slots > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / slotSeconds) {
+    return std::nullopt;
+  }
+  return static_cast<int64_t>(slots * slotSeconds);
+}
+
+std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
+  const auto length = slotsSeconds(slotsPerEpoch, slotDuration);
+  if (slotDuration == 0 || slotsPerEpoch == 0 || !length) {
+    return "";
+  }
+  const int64_t seconds = *length;
+  const int64_t unit = spanUnit(seconds).first;
+  if (unit == 1) {
+    return spanText(seconds);
+  }
+  return std::to_string(seconds) + " s (" + (seconds % unit == 0 ? "" : "about ") + spanText(seconds) + ")";
 }
 
 bool clockBehind(int64_t timestamp, int64_t now) { return timestamp - now > kClockSkewSeconds; }
@@ -65,6 +110,30 @@ pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now) {
                    std::to_string(std::max<int64_t>(1, (tip.freshForSeconds - kClockSkewSeconds) / 2)) +
                    " s: this node is behind, or this computer's clock is wrong. Nothing is made from a balance that "
                    "may be old: choose another node (Network), or set the clock");
+}
+
+WatchTake watchTake(const VerifiedTip &tip, uint64_t provenAtBlock, std::optional<uint64_t> baselineHeight,
+                    int64_t now) {
+  if (auto fresh = requireFresh(tip, now); !fresh) {
+    if (!tip.fresh && tipFresh(tip.timestamp, now, tip.freshForSeconds)) {
+      // The clock was set since the read: the next read is judged on it.
+      return {WatchTake::Kind::NotFresh, "The node's latest block did not look fresh on this computer's clock when "
+                                         "this was read"};
+    }
+    return {WatchTake::Kind::NotFresh, fresh.error().message};
+  }
+  if (!baselineHeight) {
+    return {WatchTake::Kind::Baseline, ""};
+  }
+  return {provenAtBlock > *baselineHeight ? WatchTake::Kind::Compare : WatchTake::Kind::NotNewer, ""};
+}
+
+bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
+                 const std::optional<pp::ledger::NetworkCard> &next) {
+  if (!previous || !next) {
+    return !previous && !next;
+  }
+  return previous->genesisHash == next->genesisHash;
 }
 
 std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
@@ -171,6 +240,8 @@ pp::Roe<Verifier::TipCheck> Verifier::checkUnder(ChainLink &link, const pp::ledg
   // computer's clock.
   verified.freshForSeconds = freshBoundSeconds(trail.value().config());
   verified.fresh = tipFresh(verified.timestamp, std::time(nullptr), verified.freshForSeconds);
+  verified.slotDuration = trail.value().config().slotDuration;
+  verified.slotsPerEpoch = trail.value().config().slotsPerEpoch;
   return TipCheck{verified, std::move(blocks), std::move(trail.value())};
 }
 

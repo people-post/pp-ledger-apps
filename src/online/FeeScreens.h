@@ -44,6 +44,8 @@ public:
   RoundsScreen(Online &online, ui_host::Session &session, FeeDesk &desk)
       : online_(online), session_(session), desk_(desk) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
+  void dropRefused(const std::string &reason) override { say(reason); }
 
   struct Row {
     std::string number;
@@ -60,6 +62,7 @@ protected:
 private:
   void startNext(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void importRound(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void importRoundFile(const std::string &path);
   void exportRound(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void say(const std::string &error, const std::string &notice = "");
 
@@ -76,6 +79,12 @@ class PeriodScreen : public ui_host::Screen {
 public:
   PeriodScreen(Online &online, FeeDesk &desk) : online_(online), desk_(desk) {}
   void willShow() override;
+
+  struct PeriodFact {
+    std::string label;
+    std::string value;
+    std::string note;
+  };
 
   struct MinerRow {
     std::string account;
@@ -100,10 +109,14 @@ private:
   std::string number_;
   std::string from_;
   std::string endsAt_;
-  std::vector<FeeFact> facts_;
+  std::vector<PeriodFact> facts_;
   std::vector<MinerRow> miners_;
   std::string error_;
   std::string notice_;
+  /** Seconds per slot, from the chain's config at the last read; 0 until then (the days are left out). */
+  uint64_t slotSeconds_{0};
+  /** The idle chain's heartbeat, in slots, from the same read (0: no empty blocks). */
+  uint64_t heartbeatSlots_{0};
   bool busy_{false};
 };
 
@@ -111,6 +124,8 @@ class RelaysScreen : public ui_host::Screen {
 public:
   explicit RelaysScreen(FeeDesk &desk) : desk_(desk) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
+  void dropRefused(const std::string &reason) override { say(reason); }
 
   struct RelayRow {
     std::string name;
@@ -128,6 +143,7 @@ private:
   void add(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void remove(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void importCsv(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void importCsvFile(const std::string &path);
   void keep(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   /** The rows into the relay list and the draft's measures; false (said) when a row is wrong. */
   bool apply();

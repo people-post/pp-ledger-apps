@@ -12,7 +12,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -95,6 +97,7 @@ bool UiApp::start() {
     return false;
   }
   engineStarted_ = true;
+  host_.setDropHandler([this](std::vector<std::string> paths) { dropFiles(paths); });
   // Lato for the words; Noto Sans Mono for what a person compares character by character (hashes, fingerprints).
   for (const char *font : {"fonts/LatoLatin-Regular.ttf", "fonts/NotoSansMono-Regular.ttf"}) {
     if (!ui::LoadFontFace(assetPath(font))) {
@@ -273,14 +276,11 @@ void UiApp::runInBackground(std::function<void()> work, std::function<void()> do
   }).detach();
 }
 
-/** A development script's answer to the next dialog, if it gave one ("a|b" for several files). */
-std::optional<std::vector<std::string>> UiApp::takeAnswer() {
-  if (dialogAnswers_.empty()) {
-    return std::nullopt;
-  }
+namespace {
+
+/** A development script's "a|b" as its files. */
+std::vector<std::string> splitPaths(const std::string &answer) {
   std::vector<std::string> files;
-  std::string answer = dialogAnswers_.front();
-  dialogAnswers_.erase(dialogAnswers_.begin());
   for (size_t start = 0;;) {
     const size_t bar = answer.find('|', start);
     files.push_back(answer.substr(start, bar - start));
@@ -290,6 +290,58 @@ std::optional<std::vector<std::string>> UiApp::takeAnswer() {
     start = bar + 1;
   }
   return files;
+}
+
+} // namespace
+
+/** A development script's answer to the next dialog, if it gave one. */
+std::optional<std::vector<std::string>> UiApp::takeAnswer() {
+  if (dialogAnswers_.empty()) {
+    return std::nullopt;
+  }
+  const std::string answer = dialogAnswers_.front();
+  dialogAnswers_.erase(dialogAnswers_.begin());
+  return splitPaths(answer);
+}
+
+std::string fileExtension(const std::string &path) {
+  std::string extension = std::filesystem::path(path).extension().string();
+  if (!extension.empty()) {
+    extension.erase(0, 1);
+  }
+  std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return std::tolower(c); });
+  return extension;
+}
+
+bool matchesFilters(const std::string &path, const std::vector<FileFilter> &filters) {
+  const std::string extension = fileExtension(path);
+  for (const auto &filter : filters) {
+    for (size_t start = 0; start <= filter.pattern.size();) {
+      const size_t end = std::min(filter.pattern.find(';', start), filter.pattern.size());
+      if (filter.pattern.substr(start, end - start) == extension) {
+        return true;
+      }
+      start = end + 1;
+    }
+  }
+  return false;
+}
+
+void UiApp::dropFiles(const std::vector<std::string> &paths) {
+  if (!shown_ || paths.empty()) {
+    return;
+  }
+  for (const auto &path : paths) {
+    std::error_code ec;
+    // symlink_status: a link is refused, not followed.
+    if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, ec)) || ec) {
+      shown_->dropRefused(std::filesystem::path(path).filename().string() + " is not a file this page can take.");
+      return;
+    }
+  }
+  if (const std::string reason = shown_->acceptDroppedFiles(paths); !reason.empty()) {
+    shown_->dropRefused(reason);
+  }
 }
 
 void UiApp::chooseFilesToOpen(const std::vector<FileFilter> &filters,
@@ -483,6 +535,21 @@ bool UiApp::stepScript() {
       context_->ProcessTextInput(rest);
     } else if (verb == "answer") {
       dialogAnswers_.push_back(rest);
+    } else if (verb == "drop") {
+      // As the window gets them: a batch of SDL drop events, taken by WindowHost on the next frame.
+      scriptDrops_ = splitPaths(rest);
+      SDL_Event event{};
+      event.type = SDL_EVENT_DROP_BEGIN;
+      SDL_PushEvent(&event);
+      for (const auto &path : scriptDrops_) {
+        event = SDL_Event{};
+        event.type = SDL_EVENT_DROP_FILE;
+        event.drop.data = path.c_str(); // kept in scriptDrops_ until the next drop
+        SDL_PushEvent(&event);
+      }
+      event = SDL_Event{};
+      event.type = SDL_EVENT_DROP_COMPLETE;
+      SDL_PushEvent(&event);
     } else if (verb == "shot") {
       context_->Update();
       host_.beginFrame();

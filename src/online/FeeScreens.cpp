@@ -3,6 +3,7 @@
 #include "net/FeeOperations.h"
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
+#include "net/WalletChain.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
@@ -10,6 +11,7 @@
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -155,23 +157,37 @@ void RoundsScreen::startNext(ui::DataModelHandle, ui::Event &, const ui::Variant
 
 void RoundsScreen::importRound(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(kRoundFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      importRoundFile(*path);
     }
-    auto text = readFile(*path);
-    auto round = text ? fees::roundFromJson(text.value()) : pp::Roe<fees::Round>(text.error());
-    if (!round) {
-      say(round.error().message + ".");
-      return;
-    }
-    desk_.book().put(round.value());
-    if (auto saved = desk_.save(); !saved) {
-      say(saved.error().message);
-      return;
-    }
-    willShow();
-    say("", "Round " + std::to_string(round.value().number) + " kept: its digest matches its contents.");
   });
+}
+
+void RoundsScreen::importRoundFile(const std::string &path) {
+  auto text = readFile(path);
+  auto round = text ? fees::roundFromJson(text.value()) : pp::Roe<fees::Round>(text.error());
+  if (!round) {
+    say(round.error().message + ".");
+    return;
+  }
+  desk_.book().put(round.value());
+  if (auto saved = desk_.save(); !saved) {
+    say(saved.error().message);
+    return;
+  }
+  willShow();
+  say("", "Round " + std::to_string(round.value().number) + " kept: its digest matches its contents.");
+}
+
+std::string RoundsScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return "Drop one round file.";
+  }
+  if (!ui_host::matchesFilters(paths.front(), kRoundFiles)) {
+    return "Drop a fee round file (.json).";
+  }
+  importRoundFile(paths.front());
+  return "";
 }
 
 void RoundsScreen::exportRound(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
@@ -197,9 +213,10 @@ void RoundsScreen::exportRound(ui::DataModelHandle, ui::Event &, const ui::Varia
 // ---- Period ----
 
 void PeriodScreen::bind(ui::DataModelConstructor &model) {
-  if (auto fact = model.RegisterStruct<FeeFact>()) {
-    fact.RegisterMember("label", &FeeFact::label);
-    fact.RegisterMember("value", &FeeFact::value);
+  if (auto fact = model.RegisterStruct<PeriodFact>()) {
+    fact.RegisterMember("label", &PeriodFact::label);
+    fact.RegisterMember("value", &PeriodFact::value);
+    fact.RegisterMember("note", &PeriodFact::note);
   }
   if (auto row = model.RegisterStruct<MinerRow>()) {
     row.RegisterMember("account", &MinerRow::account);
@@ -208,7 +225,7 @@ void PeriodScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("misses", &MinerRow::misses);
     row.RegisterMember("registered", &MinerRow::registered);
   }
-  model.RegisterArray<std::vector<FeeFact>>();
+  model.RegisterArray<std::vector<PeriodFact>>();
   model.RegisterArray<std::vector<MinerRow>>();
   model.Bind("number", &number_);
   model.Bind("from", &from_);
@@ -243,10 +260,36 @@ void PeriodScreen::willShow() {
 }
 
 void PeriodScreen::show(const fees::Report &report) {
-  facts_ = {{"Blocks", blocksText(report.period) + " (" + formatAmount(report.blocks) + " blocks)"},
-            {"Slots", formatAmount(report.period.firstSlot) + " to " + formatAmount(report.period.lastSlot)},
-            {"Fees in them", formatAmount(report.fees)},
-            {"Fee account balance", formatAmount(report.feeBalance)}};
+  std::string slots = formatAmount(report.period.firstSlot) + " to " + formatAmount(report.period.lastSlot);
+  if (slotSeconds_ > 0 && report.period.lastSlot >= report.period.firstSlot && report.period.lastSlot > 0) {
+    const uint64_t gap = report.period.lastSlot - report.period.firstSlot;
+    const auto length = gap < std::numeric_limits<uint64_t>::max() ? net::slotsSeconds(gap + 1, slotSeconds_)
+                                                                   : std::nullopt;
+    if (length) { // a length past any span is left out, never shown wrapped
+      slots += " (about " + net::spanText(*length) + ")";
+    }
+  }
+  // A block is made when there is something to record, or empty: as an idle chain's heartbeat (heartbeatSlots, 0 for
+  // none) or by a miner that is due (minerDueAfterSlots). The config is the one in force when the chain was read in
+  // this run; the range may lie under an older one.
+  std::string quiet = "A block is made when there is something to record";
+  if (slotSeconds_ == 0) {
+    quiet += ", as an idle chain's heartbeat, or empty by a miner that is due";
+  } else if (heartbeatSlots_ == 0) {
+    quiet += ", or empty by a miner that is due; this chain makes no heartbeat blocks (its config now)";
+  } else if (const auto every = net::slotsSeconds(heartbeatSlots_, slotSeconds_)) {
+    quiet += ", as an empty heartbeat about every " + net::spanText(*every) +
+             " when the chain is idle (its config now), or empty by a miner that is due";
+  } else {
+    quiet += ", as an empty heartbeat when the chain is idle (its config now), or empty by a miner that is due";
+  }
+  quiet += ", so a range can hold far fewer blocks than slots.";
+  facts_ = {{"Blocks", blocksText(report.period) + " (" + formatAmount(report.blocks) + " blocks)", ""},
+            {"Slots", slots, quiet},
+            {"Fees in them", formatAmount(report.fees), "The fees paid in the blocks of this range only."},
+            {"Fee account balance", formatAmount(report.feeBalance),
+             "What the fee account holds now: all that reached it, inside this range or not, less what earlier "
+             "rounds paid out, so it need not match the fees above."}};
   miners_.clear();
   for (const auto &m : report.miners) {
     miners_.push_back({formatAmount(m.account), formatAmount(m.blocks), formatAmount(m.fees), formatAmount(m.misses),
@@ -283,12 +326,14 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
   say("", "Reading the chain…");
   auto report = std::make_shared<fees::Report>();
   const uint64_t start = from.value();
+  auto timing = std::make_shared<std::pair<uint64_t, uint64_t>>(0, 0); // slot seconds, heartbeat slots
   online_.withChain(
-      [this, report, start, endsAt, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+      [this, report, timing, start, endsAt, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
         auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
+        *timing = {chain.value().meta.config.slotDuration, chain.value().meta.config.heartbeatSlots};
         uint64_t to = chain.value().nextBlockId;
         if (endsAt) {
           auto at = net::blockAt(link, chain.value(), *endsAt);
@@ -309,12 +354,14 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
         *report = std::move(read.value());
         return "";
       },
-      [this, report, warning](const std::string &error) {
+      [this, report, timing, warning](const std::string &error) {
         busy_ = false;
         if (!error.empty()) {
           say(error + ".");
           return;
         }
+        slotSeconds_ = timing->first;
+        heartbeatSlots_ = timing->second;
         // The relays from the list, with the measures already entered for them.
         auto &book = desk_.book();
         std::map<std::string, uint32_t> entered;
@@ -454,52 +501,69 @@ void RelaysScreen::remove(ui::DataModelHandle, ui::Event &, const ui::VariantLis
 
 void RelaysScreen::importCsv(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(kCsvFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      importCsvFile(*path);
     }
-    auto text = readFile(*path);
-    if (!text) {
-      say(text.error().message);
-      return;
-    }
-    // Lines "relay (name or peer id),uptime%": the relays not listed keep what they have.
-    size_t matched = 0;
-    std::vector<std::string> unknown;
-    std::istringstream lines(text.value());
-    for (std::string line; std::getline(lines, line);) {
-      line = trimmed(line.substr(0, line.find('#')));
-      const auto comma = line.find(',');
-      if (line.empty() || comma == std::string::npos) {
-        continue;
-      }
-      const std::string who = trimmed(line.substr(0, comma));
-      const std::string uptime = trimmed(line.substr(comma + 1));
-      if (!fees::parsePercent(uptime)) {
-        continue; // a header line
-      }
-      bool found = false;
-      for (auto &row : rows_) {
-        if (row.name == who || (!row.peerId.empty() && row.peerId == who)) {
-          row.uptime = uptime;
-          found = true;
-        }
-      }
-      if (found) {
-        ++matched;
-      } else {
-        unknown.push_back(who);
-      }
-    }
-    std::string notice = std::to_string(matched) + " relays' uptime read from " +
-                         std::filesystem::path(*path).filename().string() + ".";
-    if (!unknown.empty()) {
-      notice += " Not in the list: " + unknown.front() + (unknown.size() > 1 ? " and others" : "") + ".";
-    }
-    if (source_.empty()) {
-      source_ = std::filesystem::path(*path).filename().string();
-    }
-    say("", notice + " Check them, then keep them.");
   });
+}
+
+void RelaysScreen::importCsvFile(const std::string &path) {
+  auto text = readFile(path);
+  if (!text) {
+    say(text.error().message);
+    return;
+  }
+  // Lines "relay (name or peer id),uptime%": the relays not listed keep what they have.
+  size_t matched = 0;
+  std::vector<std::string> unknown;
+  std::istringstream lines(text.value());
+  for (std::string line; std::getline(lines, line);) {
+    line = trimmed(line.substr(0, line.find('#')));
+    const auto comma = line.find(',');
+    if (line.empty() || comma == std::string::npos) {
+      continue;
+    }
+    const std::string who = trimmed(line.substr(0, comma));
+    const std::string uptime = trimmed(line.substr(comma + 1));
+    if (!fees::parsePercent(uptime)) {
+      continue; // a header line
+    }
+    bool found = false;
+    for (auto &row : rows_) {
+      if (row.name == who || (!row.peerId.empty() && row.peerId == who)) {
+        row.uptime = uptime;
+        found = true;
+      }
+    }
+    if (found) {
+      ++matched;
+    } else {
+      unknown.push_back(who);
+    }
+  }
+  std::string notice = std::to_string(matched) + " relays' uptime read from " +
+                       std::filesystem::path(path).filename().string() + ".";
+  if (!unknown.empty()) {
+    notice += " Not in the list: " + unknown.front() + (unknown.size() > 1 ? " and others" : "") + ".";
+  }
+  if (source_.empty()) {
+    source_ = std::filesystem::path(path).filename().string();
+  }
+  say("", notice + " Check them, then keep them.");
+}
+
+std::string RelaysScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (!hasDraft_) {
+    return "Uptimes are for a round: read its period first (Period), then drop the CSV.";
+  }
+  if (paths.size() != 1) {
+    return "Drop one CSV file.";
+  }
+  if (!ui_host::matchesFilters(paths.front(), kCsvFiles)) {
+    return "Drop an uptime file (.csv).";
+  }
+  importCsvFile(paths.front());
+  return "";
 }
 
 void RelaysScreen::keep(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {

@@ -2,9 +2,11 @@
 
 #include "net/AdminOperations.h"
 #include "ledger/chain/Domains.h"
+#include "core/AddressBook.h"
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
 #include "core/KeyCard.h"
+#include "core/Roles.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/Utilities.h"
 
@@ -73,6 +75,8 @@ void RegistrarScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("signers", &signers_);
   model.Bind("id", &id_);
   model.Bind("keys", &keys_);
+  model.Bind("vault_keys", &vaultKeys_);
+  model.Bind("choosing", &choosing_);
   model.Bind("min_signatures", &minSignatures_);
   model.Bind("amount", &amount_);
   model.Bind("fee", &fee_);
@@ -82,6 +86,8 @@ void RegistrarScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("registrar_pick_id", &RegistrarScreen::pickId, this);
   model.BindEventCallback("registrar_add_card", &RegistrarScreen::addCard, this);
   model.BindEventCallback("registrar_add_pub", &RegistrarScreen::addPub, this);
+  model.BindEventCallback("registrar_vault_keys", &RegistrarScreen::toggleVaultKeys, this);
+  model.BindEventCallback("registrar_add_vault_key", &RegistrarScreen::addVaultKey, this);
   model.BindEventCallback("registrar_remove_key", &RegistrarScreen::removeKey, this);
   model.BindEventCallback("registrar_make", &RegistrarScreen::makeAccount, this);
   model.BindEventCallback("registrar_assign", &RegistrarScreen::makeAssignment, this);
@@ -91,6 +97,9 @@ void RegistrarScreen::clearForm() {
   id_.clear();
   keys_.clear();
   keyBytes_.clear();
+  vaultKeys_.clear();
+  knownKeys_.clear();
+  choosing_ = false;
   minSignatures_ = "1";
   amount_.clear();
   fee_.clear();
@@ -191,6 +200,54 @@ void RegistrarScreen::addPub(ui::DataModelHandle, ui::Event &, const ui::Variant
     }
     addKey(key, std::filesystem::path(*path).stem().string());
   });
+}
+
+void RegistrarScreen::toggleVaultKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  choosing_ = !choosing_;
+  vaultKeys_.clear();
+  knownKeys_.clear();
+  if (!choosing_) {
+    return;
+  }
+  // The owner keys this person knows, as the token's signer page offers them: the vault's own, then people's cards.
+  auto keys = session_.vault.keys();
+  if (!keys) {
+    choosing_ = false;
+    say(keys.error().message);
+    return;
+  }
+  const auto offer = [this](const std::string &name, const std::string &publicKey, const std::string &shown) {
+    const auto known = [&](const KnownKey &k) { return k.publicKey == publicKey; };
+    if (std::none_of(knownKeys_.begin(), knownKeys_.end(), known)) {
+      vaultKeys_.push_back({shown, op::fingerprint(publicKey)});
+      knownKeys_.push_back({name, publicKey});
+    }
+  };
+  for (const auto &key : keys.value()) {
+    if (key.role == Role::Owner) {
+      offer(key.label, key.publicKey, key.label + " (yours)");
+    }
+  }
+  if (auto book = AddressBook::load(session_.vault)) {
+    for (const auto &card : book.value().cards()) {
+      if (card.role == Role::Owner) {
+        offer(card.name, card.publicKey, card.name);
+      }
+    }
+  }
+  say("");
+}
+
+void RegistrarScreen::addVaultKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  const int index = indexArg(args);
+  if (index < 0 || index >= static_cast<int>(vaultKeys_.size())) {
+    return;
+  }
+  const KnownKey chosen = knownKeys_[index];
+  choosing_ = false;
+  vaultKeys_.clear();
+  knownKeys_.clear();
+  addKey(chosen.publicKey, chosen.name);
 }
 
 void RegistrarScreen::removeKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {

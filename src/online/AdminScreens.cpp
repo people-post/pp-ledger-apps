@@ -112,11 +112,15 @@ void ConfigScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("title", &Row::title);
     row.RegisterMember("current", &Row::current);
     row.RegisterMember("next", &Row::next);
+    row.RegisterMember("purpose", &Row::purpose);
+    row.RegisterMember("changed", &Row::changed);
   }
   model.RegisterArray<std::vector<Row>>();
   model.Bind("rows", &rows_);
   model.Bind("pending", &pending_);
+  model.Bind("any_changed", &anyChanged_);
   model.BindEventCallback("config_make", &ConfigScreen::makeUpdate, this);
+  model.BindEventCallback("config_edited", &ConfigScreen::edited, this);
 }
 
 void ConfigScreen::willShow() {
@@ -133,7 +137,7 @@ void ConfigScreen::willShow() {
         const auto &config = chain.value().meta.config;
         for (const auto &field : net::configFields()) {
           const std::string value = formatAmount(field.get(config));
-          rows->push_back({field.name, field.title, value, value});
+          rows->push_back({field.name, field.title, value, value, field.purpose, field.get(config), false});
         }
         if (chain.value().meta.hasPending) {
           *pending = "An update is pending: it applies from epoch " +
@@ -145,8 +149,24 @@ void ConfigScreen::willShow() {
       [this, rows, pending](const std::string &error) {
         rows_ = *rows;
         pending_ = *pending;
+        anyChanged_ = false;
         say(error.empty() ? "" : error + ".");
       });
+}
+
+bool ConfigScreen::Row::differs() const {
+  // A value that does not read as a number differs too: Make says what is wrong with it.
+  auto typed = parseAmount(next);
+  return !typed || typed.value() != value;
+}
+
+void ConfigScreen::edited(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  anyChanged_ = false;
+  for (auto &row : rows_) {
+    row.changed = row.differs();
+    anyChanged_ = anyChanged_ || row.changed;
+  }
+  refresh();
 }
 
 void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -161,7 +181,7 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
       return;
     }
     shown.emplace_back(row.name, value.value());
-    if (row.next != row.current) {
+    if (value.value() != row.value) {
       values.emplace_back(row.name, value.value());
     }
   }
@@ -307,22 +327,25 @@ void BeaconScreen::clearForm() {
 
 void BeaconScreen::willShow() {
   say("");
-  auto authority = std::make_shared<pp::ledger::ChainAuthority>();
+  chain_.reset();
+  auto read = std::make_shared<net::ChainInfo>();
   online_.withChain(
-      [authority, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+      [read, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
         auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
-        *authority = chain.value().meta.authority;
+        *read = std::move(chain.value());
         return "";
       },
-      [this, authority](const std::string &error) {
+      [this, read](const std::string &error) {
         if (!error.empty()) {
           current_ = "unknown";
           say(error + ".");
           return;
         }
+        chain_ = *read;
+        const auto *authority = &chain_->meta.authority;
         current_ = "generation " + std::to_string(authority->beacon.generation) + ", key " +
                    nameOf(authority->beacon.publicKey, session_);
         next_ = std::to_string(authority->beacon.generation + 1);
@@ -332,18 +355,41 @@ void BeaconScreen::willShow() {
 
 void BeaconScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      chooseCardFile(*path);
     }
-    auto card = loadKeyCard(*path, Role::Beacon);
-    if (!card) {
-      say(card.error().message);
-      return;
-    }
-    chosenKey_ = card.value().publicKey;
-    chosen_ = card.value().name + " (" + op::fingerprint(chosenKey_) + ")";
-    say("", "Check the fingerprint with the beacon's operator.");
   });
+}
+
+void BeaconScreen::chooseCardFile(const std::string &path) {
+  auto card = loadKeyCard(path, Role::Beacon);
+  if (!card) {
+    say(card.error().message);
+    return;
+  }
+  if (auto ok = chain_ ? net::checkBeaconKey(*chain_, card.value().publicKey) : pp::Roe<void>{}; !ok) {
+    chosenKey_.clear();
+    chosen_.clear();
+    say(ok.error().message + ". Choose another card.");
+    return;
+  }
+  chosenKey_ = card.value().publicKey;
+  chosen_ = card.value().name + " (" + op::fingerprint(chosenKey_) + ")";
+  say("", "Check the fingerprint with the beacon's operator.");
+}
+
+std::string BeaconScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (busy_) {
+    return "Wait for the certificate being made: the card can be changed after.";
+  }
+  if (paths.size() != 1) {
+    return "Drop one key card.";
+  }
+  if (!ui_host::matchesFilters(paths.front(), ui_host::kKeyCardFiles)) {
+    return "Drop the beacon's key card (.ppcard).";
+  }
+  chooseCardFile(paths.front());
+  return "";
 }
 
 void BeaconScreen::makeCertificate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
