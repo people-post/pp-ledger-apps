@@ -64,6 +64,8 @@ public:
   std::map<uint64_t, std::string> symbols;
   /** The wallet's name for account `id`, or "" when it has none or does not list it. */
   std::string nameOf(uint64_t id) const;
+  /** The wallet's entry for account `id`, or null when it does not list it. */
+  const wallet::FollowedAccount *followed(uint64_t id) const;
   /** Take account `id` off the wallet's list (the ledger is unchanged); "" or what is wrong. */
   std::string remove(uint64_t id);
 

@@ -230,8 +230,14 @@ struct AccountFacts {
   bool exists{false};
   /** It exists and the vault holds none of its keys. */
   bool watched{false};
+  /** Nobody can sign for it. */
+  bool stuck{false};
+  /** WL015: asked about on Accounts and not answered (waitsForAnswer). */
+  bool waits{false};
   bool canAct{false};
   bool canRecover{false};
+  /** Worth giving its number to a payer: it exists, is the vault's, is not asked about, and someone can spend from it. */
+  bool canReceive{false};
   uint64_t native{0};
   views::Amount balance;
   /** Each other token it holds (non-zero), by number. */
@@ -248,8 +254,18 @@ struct AccountFacts {
   std::vector<views::Note> notes;
 };
 
+/**
+ * WL015: an account proven with a key of the wallet's that breaks the wallet's rule, and not kept as it is (its shape
+ * differs from the one the person kept, or it is not listed). It is asked about on Accounts; until then no page acts
+ * for it.
+ */
+bool waitsForAnswer(const net::RuleCheck &check, const pp::ledger::Wallet &wallet,
+                    const wallet::FollowedAccount *followed) {
+  return !check.watched() && !check.keepsRule() && (!followed || net::accountShape(wallet) != followed->accepted);
+}
+
 AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
-                     const std::map<uint64_t, std::string> &symbols) {
+                     const std::map<uint64_t, std::string> &symbols, const wallet::FollowedAccount *followed) {
   AccountFacts f;
   const std::string nativeUnit = unitOf(pp::ledger::AccountIds::ID_GENESIS, symbols);
   f.howProven = {"Each read starts from block 0's hash, pinned with the network: the beacon's signed tip, the "
@@ -311,9 +327,19 @@ AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
   f.alert = announcedText(w.recovery, a.tip.epoch, r.epochSeconds,
                           "If you did not ask for it, ask its recovery keys' holders to withdraw it.");
   f.watched = check.watched();
-  // WL016: what the vault can sign for decides what the pages offer; the chain still decides what lands.
-  f.canAct = !check.watched() && !check.nobodyCanSign();
-  f.canRecover = f.canAct || check.recoveryMine > 0;
+  f.stuck = check.nobodyCanSign();
+  f.waits = waitsForAnswer(check, w, followed);
+  // WL016: what the vault can sign for decides what the pages offer; the chain still decides what lands. WL015: not
+  // for an account asked about and not answered yet.
+  f.canAct = !check.watched() && !check.nobodyCanSign() && !f.waits;
+  f.canRecover = f.canAct || (check.watched() && check.recoveryMine > 0);
+  f.canReceive = !check.watched() && !f.stuck && !f.waits;
+  if (f.waits) {
+    f.notes.push_back({"Asked about on Accounts: this account is not as this wallet makes accounts, and keys this "
+                       "wallet does not hold may act for it. Keep it or remove it there; until then nothing is "
+                       "made for it here.",
+                       true});
+  }
   if (check.watched()) {
     f.notes.push_back({"Someone else's: it belongs to other keys, and this wallet holds none of them. You can watch "
                        "it, not send from it. If it was opened for you, check the number, and that the card you "
@@ -358,6 +384,13 @@ std::optional<uint64_t> numberOf(const std::string &typed) {
 }
 
 } // namespace
+
+const wallet::FollowedAccount *WalletDesk::followed(uint64_t id) const {
+  const auto &accounts = book_.accounts;
+  const auto it =
+      std::find_if(accounts.begin(), accounts.end(), [&](const wallet::FollowedAccount &a) { return a.id == id; });
+  return it == accounts.end() ? nullptr : &*it;
+}
 
 std::string WalletDesk::nameOf(uint64_t id) const {
   for (const auto &a : book_.accounts) {
@@ -429,7 +462,7 @@ void AccountsScreen::show() {
       view_.yours.push_back(std::move(row));
       continue;
     }
-    const AccountFacts f = factsOf(it->second, held, desk_.symbols);
+    const AccountFacts f = factsOf(it->second, held, desk_.symbols, &a);
     row.domain = f.domain;
     row.keysLine = f.keysRow;
     row.balance = f.exists ? f.balance : views::Amount{};
@@ -443,12 +476,16 @@ void AccountsScreen::show() {
     }
     if (!f.proven) {
       ++unknown;
-    } else if (f.exists) {
+    } else if (f.exists && !f.stuck) { // what nobody can sign for is not money anyone can move; its page says so
       total += f.native;
       ++proven;
       for (const auto &[token, amount] : f.others) {
-        tokens[token] += amount;
+        if (token != a.id || amount >= 0) { // an issuer's own token: what it has issued, not what it holds
+          tokens[token] += amount;
+        }
       }
+    }
+    if (f.canReceive) {
       view_.canReceive = true;
     }
     view_.canSend = view_.canSend || f.canAct;
@@ -468,7 +505,7 @@ void AccountsScreen::show() {
     size_t shown = 0;
     for (const auto &[token, amount] : tokens) {
       if (amount <= 0) {
-        continue; // an issuer's own token is what it owes, not what it has
+        continue;
       }
       if (++shown == 1) {
         line += ", and " + signedAmount(amount) + " " + unitOf(token, desk_.symbols);
@@ -521,7 +558,7 @@ void AccountsScreen::read() {
         desk_.cannotAct.clear();
         for (size_t i = 0; i < ids.size(); ++i) {
           AccountRead r = i < reads->size() ? (*reads)[i] : AccountRead{ids[i], std::nullopt, error, false, "", 0};
-          const AccountFacts f = factsOf(r, held, desk_.symbols);
+          const AccountFacts f = factsOf(r, held, desk_.symbols, desk_.followed(ids[i]));
           if (f.proven && !f.canAct) {
             desk_.cannotAct.insert(ids[i]);
           }
@@ -538,13 +575,10 @@ void AccountsScreen::read() {
             continue;
           }
           const auto check = net::checkAccountRule(r.account->wallet, held);
-          if (check.watched() || check.keepsRule()) {
-            continue; // someone else's (its page says so), or as the wallet opens accounts
+          if (!waitsForAnswer(check, r.account->wallet, &*it)) {
+            continue; // someone else's (its page says so), as the wallet opens accounts, or kept as it is
           }
           const std::string shape = net::accountShape(r.account->wallet);
-          if (shape == it->accepted) {
-            continue;
-          }
           const std::string named = it->label.empty() ? "" : " (" + it->label + ")";
           waiting_.push_back({r.id, "Account " + std::to_string(r.id) + named, shape, checkLines(check)});
         }
@@ -577,7 +611,15 @@ void AccountsScreen::keepChecked() {
     return;
   }
   waiting_.erase(waiting_.begin());
+  if (const auto it = desk_.reads.find(id); it != desk_.reads.end()) {
+    // Kept: what the vault can sign for decides again what the pages offer (WL016).
+    const AccountFacts f = factsOf(it->second, heldKeys(session_), desk_.symbols, desk_.followed(id));
+    if (f.canAct) {
+      desk_.cannotAct.erase(id);
+    }
+  }
   showCheck();
+  show();
   say("", "Kept account " + std::to_string(id) +
               " as it is. This wallet asks again only if its keys or recovery set change.");
 }
@@ -698,7 +740,7 @@ void AccountScreen::show() {
   view_.number = std::to_string(id_);
   view_.name = name.empty() ? "Account" : name;
   const auto it = desk_.reads.find(id_);
-  const AccountFacts f = it == desk_.reads.end() ? AccountFacts{} : factsOf(it->second, heldKeys(session_), desk_.symbols);
+  const AccountFacts f = it == desk_.reads.end() ? AccountFacts{} : factsOf(it->second, heldKeys(session_), desk_.symbols, desk_.followed(id_));
   view_.domain = f.domain;
   view_.balance = f.exists ? f.balance : views::Amount{};
   view_.tokens = f.tokens;
@@ -715,7 +757,7 @@ void AccountScreen::show() {
   view_.canOpenFor = f.canAct;
   view_.canEvacuate = f.canAct;
   view_.canRecover = f.canRecover;
-  view_.canReceive = f.exists && !f.watched;
+  view_.canReceive = f.canReceive;
   refresh();
 }
 
@@ -743,7 +785,7 @@ void AccountScreen::read() {
         for (const auto &[token, symbol] : *symbols) {
           desk_.symbols[token] = symbol;
         }
-        const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.symbols);
+        const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.symbols, desk_.followed(id));
         if (f.proven && !f.canAct) {
           desk_.cannotAct.insert(id);
         } else if (f.proven) {
@@ -811,8 +853,8 @@ void ReceiveScreen::willShow() {
   for (const auto &a : desk_.book().accounts) {
     const auto it = desk_.reads.find(a.id);
     if (it != desk_.reads.end()) {
-      const AccountFacts f = factsOf(it->second, held, desk_.symbols);
-      if (f.proven && (!f.exists || f.watched)) {
+      const AccountFacts f = factsOf(it->second, held, desk_.symbols, &a);
+      if (f.proven && !f.canReceive) {
         continue;
       }
     }
@@ -955,6 +997,14 @@ void ReceiveScreen::read() {
           return;
         }
         const auto &a = *r->account;
+        if (factsOf(*r, heldKeys(session_), desk_.symbols, desk_.followed(id)).waits) {
+          view_.watching = false;
+          view_.proofLine.clear();
+          view_.error = "This account is asked about on Accounts: answer there before receiving into it.";
+          desk_.reads[id] = *r;
+          refresh();
+          return;
+        }
         const auto &balances = a.wallet.mBalances;
         if (!from_) { // the first proven read: what arrives is counted from here
           from_ = balances;
@@ -968,7 +1018,9 @@ void ReceiveScreen::read() {
             const int64_t before = was == from_->end() ? 0 : was->second;
             if (amount > before) {
               const std::string unit = unitOf(token, desk_.symbols);
-              grew.push_back("+" + formatAmount(static_cast<uint64_t>(amount - before)) + (unit.empty() ? "" : " " + unit));
+              // amount > before, so the difference fits a uint64 even where amount - before would not fit an int64.
+              const uint64_t more = static_cast<uint64_t>(amount) - static_cast<uint64_t>(before);
+              grew.push_back("+" + formatAmount(more) + (unit.empty() ? "" : " " + unit));
             }
           }
           if (!grew.empty()) {
