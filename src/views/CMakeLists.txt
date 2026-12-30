@@ -12,6 +12,8 @@ add_library(apps_views STATIC
     NetworkView.h
     ReceiveView.cpp
     ReceiveView.h
+    ReviewView.cpp
+    ReviewView.h
 )
 target_include_directories(apps_views PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(apps_views PUBLIC pp_ui)

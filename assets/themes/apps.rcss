@@ -325,12 +325,12 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .drop .chev { font-size: 18dp; transform: rotate(90deg); }
 .choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8dp; justify-content: center; margin-top: 14dp; }
 button.chosen { background-color: #eff6ff; color: #1d4ed8; }
-/* An Activity row: like a list row, but it opens nothing. */
-.activity-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
+/* An Activity row, and a kept operation on Review: like a list row, but the row itself opens nothing. */
+.activity-row, .kept-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
   border-bottom-width: 1dp; border-bottom-color: #f3f4f6; }
-.activity-row p { margin: 0; }
+.activity-row p, .kept-row p { margin: 0; }
 .activity-row .name { font-size: 16dp; color: #111827; }
-.activity-row .sub { margin-top: 2dp; }
+.activity-row .sub, .kept-row .sub { margin-top: 2dp; }
 .activity-row .sub .badge { font-size: 12dp; padding: 1dp 8dp; margin-right: 4dp; }
 .activity-row .sums { text-align: right; flex-shrink: 0; }
 .activity-row .amount { font-size: 18dp; color: #111827; }
@@ -339,3 +339,8 @@ button.chosen { background-color: #eff6ff; color: #1d4ed8; }
 #activity-line { margin-top: 10dp; }
 #activity-caveat { margin-top: 2dp; }
 #activity-note { padding: 0; margin: 8dp 0 0 0; }
+/* Review's kept operations: the row's name, its buttons at the end, and Remove's question under it. */
+.kept-row .name { font-size: 16dp; color: #111827; }
+.kept-row .badge { font-size: 12dp; padding: 1dp 8dp; margin-left: 6dp; }
+.kept-actions { display: flex; flex-direction: row; gap: 6dp; flex-shrink: 0; }
+.kept-confirm { display: flex; flex-direction: row; align-items: center; gap: 8dp; }
