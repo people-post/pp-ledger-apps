@@ -51,17 +51,22 @@ public:
   std::shared_ptr<net::Verifier> verifier() const { return online_.verifier(); }
   /** The account the person chose (its page, or an action's picker). */
   std::optional<uint64_t> selected;
-  /**
-   * Accounts the last read proved the vault cannot act for: absent, someone else's, or nobody can sign for them. A
-   * hint for which accounts an action offers to act from; each action proves its account again before it signs.
-   */
-  std::set<uint64_t> cannotAct;
-  /**
-   * The last read of each account, for a page to show at once before it reads again; and each token's symbol (the
-   * domain of the account that issues it, proven). Shown, never acted on: every action proves its account afresh.
-   */
-  std::map<uint64_t, AccountRead> reads;
-  std::map<uint64_t, std::string> symbols;
+  /** What was read from the pinned network. Replaced whole when another network is pinned: nothing read from one
+   * network is shown for another. */
+  struct Seen {
+    /**
+     * Accounts the last read proved the vault cannot act for: absent, someone else's, or nobody can sign for them.
+     * A hint for which accounts an action offers to act from; each action proves its account again before it signs.
+     */
+    std::set<uint64_t> cannotAct;
+    /**
+     * The last read of each account, for a page to show at once before it reads again; and each token's symbol (the
+     * domain of the account that issues it, proven). Shown, never acted on: every action proves its account afresh.
+     */
+    std::map<uint64_t, AccountRead> reads;
+    std::map<uint64_t, std::string> symbols;
+  };
+  Seen seen;
   /** The wallet's name for account `id`, or "" when it has none or does not list it. */
   std::string nameOf(uint64_t id) const;
   /** The wallet's entry for account `id`, or null when it does not list it. */
@@ -70,7 +75,7 @@ public:
   std::string remove(uint64_t id);
 
 private:
-  /** Forget everything read from the network now pinned when `next` is on another network (another genesis hash). */
+  /** Forget what was read (and the chosen account) when `next` is another network (another genesis hash). */
   void forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &previous,
                                    const std::optional<pp::ledger::NetworkCard> &next);
 
