@@ -141,7 +141,7 @@ protected:
 
 private:
   void back() override;
-  void readAgain() override { read(); }
+  void readAgain() override;
   void send() override { go("send", view_.canSend); }
   void receive() override { go("receive", view_.canReceive); }
   void openFor() override { go("open", view_.canOpenFor); }
@@ -149,18 +149,42 @@ private:
   void recovery() override { go("recovery", view_.canRecover); }
   void remove() override;
   void copyNumber() override;
+  void showOlder() override;
 
   /** To `screen`, for this account, when the vault's keys allow it; a click that reaches here otherwise does nothing. */
   void go(const std::string &screen, bool allowed);
   void read();
   /** The page from the desk's last read of the account. */
   void show();
+  /** The account's transfers in the newest blocks, each proven in its block (Verifier::activity), from a new tip. */
+  void readActivity();
+  /** The next page of blocks toward what is listed (Verifier::walk), while this page is shown and `round` current. */
+  void walkActivity(uint64_t round);
+  /** What a step ended with: shown, and `activity_` taken in as what the page shows. */
+  void takeActivity(const std::string &error);
+  /** The activity shown last, if it is this account's. */
+  void showActivity();
 
   Online &online_;
   ui_host::Session &session_;
   WalletDesk &desk_;
   views::AccountView view_;
   uint64_t id_{0};
+  /** The read in progress: a step in the background works on it, so it is read here only between steps. */
+  std::shared_ptr<net::ActivityRead> activity_;
+  /** What the page shows, taken from activity_ between steps. */
+  struct ShownActivity {
+    uint64_t accountId{0};
+    std::vector<net::ActivityRow> rows;
+    bool both{true};
+    uint64_t listedFrom{0};
+    uint64_t tipHeight{0};
+    bool more{false};
+  };
+  std::optional<ShownActivity> shownActivity_;
+  /** Bumped by each new read and by a change of account: a step of an older one is dropped when it ends. */
+  uint64_t activityRound_{0};
+  std::string activityError_;
 };
 
 /**

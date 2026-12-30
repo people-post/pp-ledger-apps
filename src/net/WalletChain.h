@@ -189,6 +189,88 @@ struct InclusionWatch {
 inline constexpr uint64_t kInclusionPageBlocks = 1024;
 
 /**
+ * One transfer to or from an account, listed by a node (TX_TO_ACCOUNT) and checked in its block under a signed tip
+ * (verify::checkTransfer, checkTransferFrom): a T_DEFAULT, or the T_NEW_USER that opened an account.
+ */
+struct ActivityRow {
+  /** Its block, and its record's place in the block: together they name it. */
+  uint64_t height{0};
+  uint64_t index{0};
+  /** To the account; else from it. */
+  bool incoming{false};
+  /** Ledger::T_DEFAULT or Ledger::T_NEW_USER. */
+  uint16_t type{0};
+  uint64_t tokenId{0};
+  /** The payer of a transfer to the account; the account paid, or opened, by one from it. */
+  uint64_t counterpart{0};
+  uint64_t amount{0};
+  /** Paid by the payer, in the native token. */
+  uint64_t fee{0};
+  /** The transfer's `meta`, as signed. */
+  std::string meta;
+  /** Unix seconds from which its block is final (its header's `finalAt`). */
+  int64_t finalAt{0};
+  /** Its block's time (Unix seconds), from the header checked. */
+  int64_t time{0};
+  /** Final under the tip it was checked under: its block's finalAt at or before the tip block's slot start. */
+  bool final{false};
+};
+
+/**
+ * An account's transfers, read down from one signed tip (Verifier::activity, then older). Every row is checked in
+ * its block, the blocks linked from the tip down. What the listing leaves out is the node's choice: no read of a
+ * listing proves a transfer is missing from it, short of reading every block. Programs' moves are not listed.
+ */
+struct ActivityRead {
+  uint64_t accountId{0};
+  /** The node lists transfers from the account too (TX_TO_ACCOUNT version 3); false: only those to it. */
+  bool both{true};
+  /** Newest first: by block, then by place in the block. */
+  std::vector<ActivityRow> rows;
+  /** The signed tip read under. */
+  uint64_t tipHeight{0};
+  /** The lowest block listed: the listing covers it up to the tip. 0 once block 0 is. */
+  uint64_t listedFrom{0};
+  /** Listed down to block 0: nothing older to list. */
+  bool done() const { return listedFrom == 0; }
+  /** Listed and not checked yet: the blocks down to them are still to read (Verifier::walk). */
+  std::vector<pp::ledger::Client::TransferTo> pendingTo;
+  std::vector<pp::ledger::Client::TransferFrom> pendingFrom;
+  bool waiting() const { return !pendingTo.empty() || !pendingFrom.empty(); }
+  /** Blocks one listing stretch covers (kActivityPageBlocks; fewer in tests). */
+  uint64_t pageBlocks{0};
+  /** The size of the next stretch: smaller after one that listed more than kActivityMaxRows; 0 = pageBlocks. */
+  uint64_t stretchBlocks{0};
+
+  /**
+   * The run checked: the signed tip, its trail, and its blocks from the tip's down. Records are kept only where rows
+   * are; what a block's hash does not cover (its committee, its producer's signatures) is dropped.
+   */
+  pp::ledger::Client::SignedTip tip;
+  std::optional<pp::ledger::AuthorityTrail> trail;
+  std::vector<pp::ledger::Ledger::ChainNode> blocks;
+};
+
+/** Blocks one listing reply covers at most (TX_TO_ACCOUNT pages). */
+inline constexpr uint64_t kActivityPageBlocks = pp::ledger::Client::kMaxTransfersToBlocks;
+/**
+ * Stretches one read lists down at most when it finds no transfer (Verifier::activity, older): an account quiet for
+ * long is shown a stretch at a time.
+ */
+inline constexpr uint64_t kActivityScanPages = 10;
+/**
+ * Transfers a stretch of more than one block lists at most: past it the stretch is listed again at half the size, down
+ * to a block, which is listed in one reply and bounded by the wire (Verifier::activity, older). What the wallet holds
+ * of a listing is bounded by this, not by what a node sends.
+ */
+inline constexpr size_t kActivityMaxRows = 500;
+/**
+ * Listed transfers one walk step checks at most (Verifier::walk): each check reads its whole block (its records
+ * hashed and read), so a busy block is checked over several steps and other reads go between them.
+ */
+inline constexpr size_t kActivityChecksPerStep = 32;
+
+/**
  * Whether the recovery `operation` announces is on the chain `chain` proves (Verifier::chain): pending, or applied
  * (the admin set its keys). Refused for another kind of operation.
  */
@@ -257,6 +339,22 @@ public:
    * record is found.
    */
   pp::Roe<bool> advance(ChainLink &link, InclusionWatch &watch, uint64_t pageBlocks = kInclusionPageBlocks);
+  /**
+   * Start reading account `id`'s transfers: the node's signed tip checked, then its listing read down from the tip a
+   * stretch of `pageBlocks` at a time until one holds some, or kActivityScanPages are listed. What is listed waits for
+   * walk to check it. A node built before transfers from an account were listed (it refuses version 3) is read for
+   * those to it only: ActivityRead::both says which.
+   */
+  pp::Roe<ActivityRead> activity(ChainLink &link, uint64_t id, uint64_t pageBlocks = kActivityPageBlocks);
+  /** List the next stretches down from `read.listedFrom` as activity does, under the same tip. Nothing once done. */
+  pp::Roe<void> older(ChainLink &link, ActivityRead &read);
+  /**
+   * Up to `pageBlocks` more blocks read down toward the transfers waiting, linked by hash to the run read before;
+   * once the run reaches the lowest, up to kActivityChecksPerStep of them are checked in their blocks
+   * (verify::checkTransfer, checkTransferFrom) and join `read.rows`. Whether none waits. One page or one batch of
+   * checks a call, so a caller lets other reads go between them.
+   */
+  pp::Roe<bool> walk(ChainLink &link, ActivityRead &read, uint64_t pageBlocks = kInclusionPageBlocks);
 
   const pp::ledger::NetworkCard &card() const { return card_; }
 

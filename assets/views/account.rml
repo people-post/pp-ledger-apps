@@ -41,6 +41,31 @@
       <p class="notice" data-if="notice != ''">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
+    <!-- Activity: transfers to and from the account, newest first, each proven in its block. A row the ledger's rule makes
+         final says so in green; no other row says it. An amount shows its direction by its sign alone. -->
+    <div class="card" id="account-activity">
+      <h2>Activity</h2>
+      <div data-for="a : activity">
+        <div class="activity-row" data-attr-id="'activity-row-' + a.key">
+          <div class="grow">
+            <p class="name">{{a.counterpart}}</p>
+            <p class="sub">{{a.when}}<span data-if="a.note != ''"> · {{a.note}}</span></p>
+            <p class="sub"><span class="badge badge-final" data-if="a.final">final</span> {{a.block_line}}</p>
+          </div>
+          <div class="sums">
+            <p class="amount"><span data-if="a.incoming">+</span><span data-if="!a.incoming">&#x2212;</span>{{a.amount.amount}} <span class="unit">{{a.amount.unit}}</span></p>
+            <p class="extra" data-if="a.amount.note != ''">{{a.amount.note}}</p>
+          </div>
+        </div>
+      </div>
+      <p class="muted" id="activity-line" data-if="activity_line != ''">{{activity_line}}</p>
+      <!-- Each row is proven; the list is not: a node can leave a transfer out. Said whenever a list was read, even an
+           empty one, since "was I paid?" is the question this card meets. -->
+      <p class="muted" id="activity-caveat" data-if="activity_line != ''">Each transfer here is proven in its block, but a node can leave one out. The balance above is proven on its own.</p>
+      <p class="note" id="activity-note" data-if="activity_note != ''">{{activity_note}}</p>
+      <p class="muted" id="activity-busy" data-if="activity_busy">Reading the ledger&#x2026;</p>
+      <button id="activity-older" class="small" data-if="can_show_older" data-attrif-disabled="activity_busy" data-event-click="account_show_older()">Show older</button>
+    </div>
     <div class="card">
       <div class="fold-group">
         <input type="checkbox" id="fold-account-keys" class="fold-toggle"/>

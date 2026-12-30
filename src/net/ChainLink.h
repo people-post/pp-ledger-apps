@@ -56,6 +56,12 @@ public:
   pp::Roe<pp::ledger::Client::DomainProof> domainProof(const std::string &domain);
   /** One page of PRODUCER_STATS for blocks [from, to) (the node caps a page). */
   pp::Roe<pp::ledger::Client::ProducerStatsResponse> producerStats(uint64_t from, uint64_t to);
+  /**
+   * One page of TX_TO_ACCOUNT (the node caps a page): the transfers to an account it lists, and from it when asked
+   * (`alsoFrom`). The node's word until checked (Verifier::activity). A node that refuses the request keeps its code
+   * (Client::E_SERVER_ERROR), so a caller tells a refusal from a link that failed.
+   */
+  pp::Roe<pp::ledger::Client::TransfersToResponse> transfersTo(const pp::ledger::Client::TransfersToRequest &request);
   /** Account `id`'s latest transactions (latest first; as many as the node returns in one page). */
   pp::Roe<std::vector<pp::ledger::Ledger::Record>> transactions(uint64_t id);
 

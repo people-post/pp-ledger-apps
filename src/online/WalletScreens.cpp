@@ -8,6 +8,7 @@
 #include "core/AtomicFile.h"
 #include "core/KeyCard.h"
 #include "core/Amounts.h"
+#include "core/NoteText.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/Utilities.h"
 #include "core/payment/codec/PayRequest.h"
@@ -211,7 +212,6 @@ std::string unitOf(uint64_t token, const std::map<uint64_t, std::string> &symbol
   return token == pp::ledger::AccountIds::ID_GENESIS ? "" : "token " + std::to_string(token);
 }
 
-/** A balance, grouped, with its sign (an issuer's own token is negative). */
 /** a + b, stopped at the type's most or least instead of wrapping; `capped` set when it stops. */
 uint64_t addCapped(uint64_t a, uint64_t b, bool &capped) {
   if (b > std::numeric_limits<uint64_t>::max() - a) {
@@ -238,6 +238,7 @@ uint64_t magnitude(int64_t amount) {
   return amount < 0 ? static_cast<uint64_t>(-(amount + 1)) + 1 : static_cast<uint64_t>(amount);
 }
 
+/** A balance, grouped, with its sign (an issuer's own token is negative). */
 std::string signedAmount(int64_t amount) { return (amount < 0 ? "-" : "") + formatAmount(magnitude(amount)); }
 
 /** What one read says of an account, for both of its pages. */
@@ -754,11 +755,24 @@ void AccountScreen::willShow() {
     session_.navigate("accounts");
     return;
   }
+  if (id_ != *desk_.selected) {
+    ++activityRound_; // another account's steps end with their round
+    activity_.reset();
+    shownActivity_.reset();
+    activityError_.clear();
+  }
   id_ = *desk_.selected;
   view_.error.clear();
   view_.notice.clear();
   show();
+  showActivity();
   read();
+  readActivity();
+}
+
+void AccountScreen::readAgain() {
+  read();
+  readActivity();
 }
 
 void AccountScreen::show() {
@@ -856,6 +870,167 @@ void AccountScreen::copyNumber() {
   refresh();
 }
 
+void AccountScreen::readActivity() {
+  auto verifier = desk_.verifier();
+  if (!verifier) {
+    return;
+  }
+  const uint64_t round = ++activityRound_; // a read in progress is dropped when its step ends
+  activity_.reset();                       // a step of it may still run: it keeps its own
+  view_.activityBusy = true;
+  activityError_.clear();
+  showActivity();
+  auto read = std::make_shared<net::ActivityRead>();
+  const uint64_t id = id_;
+  online_.withChain(
+      [verifier, read, id](net::ChainLink &link) -> std::string {
+        auto got = verifier->activity(link, id);
+        if (!got) {
+          return got.error().message;
+        }
+        *read = std::move(got.value());
+        return "";
+      },
+      [this, read, round](const std::string &error) {
+        if (round != activityRound_) {
+          return;
+        }
+        if (!error.empty()) {
+          takeActivity(error);
+          return;
+        }
+        activity_ = read;
+        walkActivity(round);
+      });
+}
+
+void AccountScreen::walkActivity(uint64_t round) {
+  auto verifier = desk_.verifier();
+  if (round != activityRound_ || !activity_) {
+    return;
+  }
+  if (!verifier || !activity_->waiting() || app_->shown() != this) {
+    // Done, or the person left the page: the walk stops with it, and opening the page reads again.
+    takeActivity("");
+    return;
+  }
+  // One page of blocks a step: the other reads (the account, Send, Receive's watch) go between steps.
+  auto read = activity_;
+  online_.withChain(
+      [verifier, read](net::ChainLink &link) -> std::string {
+        auto walked = verifier->walk(link, *read);
+        return walked ? "" : walked.error().message;
+      },
+      [this, round](const std::string &error) {
+        if (round != activityRound_) {
+          return;
+        }
+        if (!error.empty()) {
+          takeActivity(error);
+          return;
+        }
+        walkActivity(round);
+      });
+}
+
+void AccountScreen::takeActivity(const std::string &error) {
+  view_.activityBusy = false;
+  activityError_ = error;
+  if (activity_ && activity_->accountId == id_ && !activity_->waiting()) {
+    shownActivity_ = ShownActivity{activity_->accountId, activity_->rows,        activity_->both,
+                                   activity_->listedFrom, activity_->tipHeight, !activity_->done()};
+  }
+  showActivity();
+}
+
+void AccountScreen::showOlder() {
+  auto verifier = desk_.verifier();
+  if (!verifier || !view_.canShowOlder || view_.activityBusy || !activity_ || activity_->accountId != id_ ||
+      activity_->waiting() || activity_->done()) {
+    return;
+  }
+  const uint64_t round = activityRound_;
+  view_.activityBusy = true;
+  activityError_.clear();
+  showActivity();
+  auto read = activity_;
+  online_.withChain(
+      [verifier, read](net::ChainLink &link) -> std::string {
+        auto down = verifier->older(link, *read);
+        return down ? "" : down.error().message;
+      },
+      [this, round](const std::string &error) {
+        if (round != activityRound_) {
+          return;
+        }
+        if (!error.empty()) {
+          takeActivity(error);
+          return;
+        }
+        walkActivity(round);
+      });
+}
+
+void AccountScreen::showActivity() {
+  view_.activity.clear();
+  view_.activityLine.clear();
+  view_.activityNote.clear();
+  view_.canShowOlder = false;
+  const ShownActivity *r = shownActivity_ && shownActivity_->accountId == id_ ? &*shownActivity_ : nullptr;
+  std::vector<std::string> notes;
+  if (r) {
+    auto named = [this, r](uint64_t id) {
+      if (id == r->accountId) {
+        return std::string("this account");
+      }
+      const std::string name = desk_.nameOf(id);
+      return name.empty() ? std::to_string(id) : name + " (" + std::to_string(id) + ")";
+    };
+    const std::string nativeUnit = unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.symbols);
+    for (const auto &row : r->rows) {
+      views::ActivityRow v;
+      v.key = std::to_string(row.height) + "-" + std::to_string(row.index);
+      v.when = ago(row.time);
+      v.incoming = row.incoming;
+      const bool opened = row.type == pp::ledger::Ledger::T_NEW_USER;
+      v.counterpart = row.incoming ? (opened ? "opened by " : "from ") + named(row.counterpart)
+                                   : (opened ? "opened " : "to ") + named(row.counterpart);
+      v.amount = {formatAmount(row.amount), unitOf(row.tokenId, desk_.symbols), ""};
+      const std::string words = transferNote(row.meta);
+      if (row.incoming) {
+        v.note = words;
+      } else {
+        const std::string fee = "fee " + formatAmount(row.fee) + (nativeUnit.empty() ? "" : " " + nativeUnit);
+        v.note = words.empty() ? fee : words + " \xC2\xB7 " + fee;
+      }
+      v.blockLine = "in block " + formatAmount(row.height) + ", proven";
+      v.isFinal = row.final;
+      view_.activity.push_back(std::move(v));
+    }
+    // What each row's proof does not say (a node can leave a transfer out) is the card's caveat, under this line.
+    view_.activityLine = std::string(r->both ? "Transfers" : "Transfers to this account") + " in blocks " +
+                         formatAmount(r->listedFrom) + " to " + formatAmount(r->tipHeight) +
+                         ", as the node listed them. Payments to or from programs are not listed.";
+    if (!r->both) {
+      notes.push_back("This node lists only what came in: payments from this account are not shown.");
+    }
+    if (r->rows.empty()) {
+      notes.push_back("No transfers in these blocks.");
+    }
+    // Older blocks are listed from the same read, and only between steps (a step in the background works on it). One
+    // stopped part way (the page left, a failed step) is read again from the tip.
+    view_.canShowOlder =
+        r->more && !view_.activityBusy && activity_ && activity_->accountId == id_ && !activity_->waiting();
+  }
+  if (!activityError_.empty()) {
+    notes.push_back("Could not read the activity: " + activityError_ + ".");
+  }
+  for (const auto &n : notes) {
+    view_.activityNote += (view_.activityNote.empty() ? "" : " ") + n;
+  }
+  refresh();
+}
+
 // ---- Receive ----
 
 namespace {
@@ -900,8 +1075,10 @@ void ReceiveScreen::willShow() {
   view_.number.clear();
   view_.proofLine.clear();
   if (view_.choices.empty()) {
-    view_.error = unproven > 0 ? "No account proven to receive into yet: read again under Accounts."
-                               : "No account to receive into yet: add yours under Accounts.";
+    view_.error = unproven > 0                        ? "No account proven to receive into yet: read again under Accounts."
+                  : desk_.book().accounts.empty() ? "No account to receive into yet: add yours under Accounts."
+                                                  : "None of these accounts can receive here: see each one's page "
+                                                    "under Accounts.";
   }
   if (!chosen.empty()) {
     pick(chosen);

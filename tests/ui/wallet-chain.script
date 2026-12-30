@@ -5,8 +5,9 @@
 # payment there and stops — then sends from the first (its two keys in this vault) to the registrar by its domain —
 # the registrar, someone else's, is watched and its page offers no action, and Send on the home is made from the
 # first, the only account it can act for — pays a pasted payment request to the registrar from it — the same request
-# pasted again is said paid before and offered only as "Pay it again", and cancelled — and evacuates it from its
-# page's More: its keys replaced with a new one made here.
+# pasted again is said paid before and offered only as "Pay it again", and cancelled — its page then lists its
+# transfers, each proven in its block, the payments it made among them — and evacuates it from its page's More: its
+# keys replaced with a new one made here.
 wait 5
 click #unlock-passphrase
 type wallet passphrase
@@ -191,6 +192,16 @@ wait 5
 click #account-row-@ACCOUNT@
 idle
 wait 3
+idle
+wait 3
+expect #account-activity
+expect-text #activity-line Transfers in blocks
+expect-text #activity-line Payments to or from programs are not listed
+expect-text #activity-caveat a node can leave one out
+expect-text #account-activity fee
+expect-text-not #activity-note Could not read
+expect-not #activity-busy
+shot @OUT@/wallet-4-activity.png
 click #account-more
 click #account-evacuate
 idle
