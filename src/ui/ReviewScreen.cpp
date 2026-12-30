@@ -62,10 +62,9 @@ std::string originText(const std::string &origin) {
 
 bool isExpired(const EntryMeta &meta, int64_t at) { return meta.validUntil != 0 && at > meta.validUntil; }
 
-/** Names people know keys by, by fingerprint: the book's cards, then this vault's keys. */
 /**
- * Why `copy` (read from `name`) is not a copy of `open`: when only the fields a signature does not cover differ, which
- * and what to do; else that it is another operation.
+ * Why `copy` (read from `name`) is not a copy of `open`: when only the fields a signature does not cover differ, which,
+ * whether the copy left them out or carries its own, and what to do; else that it is another operation.
  */
 std::string otherOperationWords(const op::Operation &open, const op::Operation &copy, const std::string &name) {
   const auto fields = unsignedDifferences(open, copy);
@@ -77,9 +76,15 @@ std::string otherOperationWords(const op::Operation &open, const op::Operation &
   const std::string what = program && config ? "its program and the config it compares against"
                            : program         ? "its program"
                                              : "the config it compares against";
-  const std::string leaves = program && config ? "does not save them leaves them" : "does not save it leaves it";
-  return name + " differs from this operation only in " + what + ". A tool that " + leaves +
-         " out: sign the original with a current tool.";
+  const std::string them = program && config ? "them" : "it";
+  // Left out: the copy has none where the original has one, as a tool that does not save the field writes it.
+  const bool leftOut = (!program || copy.program == 0) && (!config || copy.configBefore.empty());
+  if (leftOut) {
+    return name + " differs from this operation only in " + what + ": it leaves " + them +
+           " out, as a tool that does not save " + them + " does. Sign the original with a current tool.";
+  }
+  return name + " differs from this operation only in " + what + ": it carries its own, so its signer was shown " +
+         "something else. Sign the original.";
 }
 
 } // namespace
