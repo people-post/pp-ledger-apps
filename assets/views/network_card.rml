@@ -18,11 +18,7 @@
         </div>
         <p class="sub">Block 0's hash: everything shown and made here is checked back to it.</p>
         <p id="wnet-hash" class="mono">{{genesis}}</p>
-        <div class="params" data-if="epoch_length != ''">
-          <p class="sub">Slot duration: {{slot_duration}}</p>
-          <p class="sub">Slots per epoch: {{slots_per_epoch}}</p>
-          <p class="sub">Epoch length: {{epoch_length}}</p>
-        </div>
+        <p id="wnet-timing" class="sub" data-if="slot_duration != ''">A slot is {{slot_duration}}; an epoch is {{slots_per_epoch}} slots<span data-if="epoch_length != ''">, {{epoch_length}}</span>.</p>
       </div>
       <div class="card">
         <h2>Its nodes</h2>

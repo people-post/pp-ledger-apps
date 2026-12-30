@@ -13,6 +13,7 @@
 #include <cctype>
 #include <ctime>
 #include <limits>
+#include <utility>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -39,18 +40,28 @@ int64_t freshBoundSeconds(const pp::ledger::BlockChainConfig &config) {
   return static_cast<int64_t>(2 * config.heartbeatSlots * config.slotDuration) + kClockSkewSeconds;
 }
 
-std::string spanText(int64_t seconds) {
-  seconds = std::max<int64_t>(0, seconds);
+namespace {
+
+/** The unit spanText counts a span in, and its name: s below 2 min, min below 2 h, h below 2 days, then days. */
+std::pair<int64_t, const char *> spanUnit(int64_t seconds) {
   if (seconds < 120) {
-    return std::to_string(seconds) + " s";
+    return {1, " s"};
   }
   if (seconds < 7200) {
-    return std::to_string(seconds / 60) + " min";
+    return {60, " min"};
   }
   if (seconds < 172800) {
-    return std::to_string(seconds / 3600) + " h";
+    return {3600, " h"};
   }
-  return std::to_string(seconds / 86400) + " days";
+  return {86400, " days"};
+}
+
+} // namespace
+
+std::string spanText(int64_t seconds) {
+  seconds = std::max<int64_t>(0, seconds);
+  const auto [unit, name] = spanUnit(seconds);
+  return std::to_string(seconds / unit) + name;
 }
 
 std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
@@ -59,7 +70,7 @@ std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
     return "";
   }
   const auto seconds = static_cast<int64_t>(slotDuration * slotsPerEpoch);
-  const int64_t unit = seconds < 120 ? 1 : seconds < 7200 ? 60 : seconds < 172800 ? 3600 : 86400;
+  const int64_t unit = spanUnit(seconds).first;
   if (unit == 1) {
     return spanText(seconds);
   }
