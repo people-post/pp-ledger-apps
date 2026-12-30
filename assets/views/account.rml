@@ -59,6 +59,9 @@
         </div>
       </div>
       <p class="muted" id="activity-line" data-if="activity_line != ''">{{activity_line}}</p>
+      <!-- Each row is proven; the list is not: a node can leave a transfer out. Said whenever a list was read, even an
+           empty one, since "was I paid?" is the question this card meets. -->
+      <p class="muted" id="activity-caveat" data-if="activity_line != ''">Each transfer here is proven in its block, but a node can leave one out. The balance above is proven on its own.</p>
       <p class="note" id="activity-note" data-if="activity_note != ''">{{activity_note}}</p>
       <p class="muted" id="activity-busy" data-if="activity_busy">Reading the ledger&#x2026;</p>
       <button id="activity-older" class="small" data-if="can_show_older" data-attrif-disabled="activity_busy" data-event-click="account_show_older()">Show older</button>

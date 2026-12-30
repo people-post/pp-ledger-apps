@@ -336,4 +336,5 @@ button.chosen { background-color: #eff6ff; color: #1d4ed8; }
 .activity-row .unit { font-size: 0.7em; }
 .activity-row .extra { font-size: 14dp; color: #6b7280; }
 #activity-line { margin-top: 10dp; }
+#activity-caveat { margin-top: 2dp; }
 #activity-note { padding: 0; margin: 8dp 0 0 0; }
