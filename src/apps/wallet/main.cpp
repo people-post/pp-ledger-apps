@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
   AccountScreen account(online, session, desk);
   ReceiveScreen receive(online, session, desk);
   auto made = [&](const std::string &path) {
-    review.open(path);
+    review.openMade(path);
     session.navigate("review");
   };
   WalletSendScreen send(online, session, desk, made);

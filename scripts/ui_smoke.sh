@@ -24,15 +24,15 @@ run "$out/fresh" "$here/tests/ui/create.script"
 test -f "$out/fresh/vault/vault.bin" || { echo "FAIL: no vault created"; exit 1; }
 test "$(ls "$out/fresh/vault/keys" | wc -l)" -eq 1 || { echo "FAIL: no key made"; exit 1; }
 
-# 2. Signing: the copy saved carries the fixture's signature and ours.
+# 2. Signing: the signed copy exported carries the fixture's signature and ours.
 rm -rf "$out/fixture"
 "$fixture" "$out/fixture" "fixture passphrase" >/dev/null
 run "$out/fixture" "$here/tests/ui/sign.script" "$out/fixture/transfer.json"
 "$fixture" verify "$out/transfer.signed.json" 2 || { echo "FAIL: the signed copy is not 2 of 2"; exit 1; }
 
-# 3. Merging: Bob's copy added to Alice's makes 2 of 2.
+# 3. Merging: the vault kept our signature from step 2, so Alice's file opens with both; Bob's copy added makes all three.
 run "$out/fixture" "$here/tests/ui/merge.script" "$out/fixture/transfer.json"
-"$fixture" verify "$out/transfer.merged.json" 2 || { echo "FAIL: the merged copy is not 2 of 2"; exit 1; }
+"$fixture" verify "$out/transfer.merged.json" 3 || { echo "FAIL: the merged copy does not carry all three signatures"; exit 1; }
 
 # 4. A genesis plan: our admin key signs every record of block 0 (Alice's signature plus ours).
 run "$out/fixture" "$here/tests/ui/genesis.script" "$out/fixture/genesis.json"
