@@ -39,7 +39,7 @@ int main(int argc, char **argv) {
     review.open(path);
     session.navigate("review");
   };
-  RegistrarScreen account(online, made);
+  RegistrarScreen account(online, session, made);
   online.onStatus = [&](const std::string &status) { nav.setStatus(status); };
   const std::map<std::string, Screen *> screens = {
       {"account", &account}, {"review", &review}, {"keys", &keys}, {"network", &network}};

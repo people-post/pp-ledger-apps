@@ -35,10 +35,23 @@ struct VerifiedTip {
   int64_t timestamp{0};
   /** How old the tip may be on this computer's clock (freshBoundSeconds of the config in force); 0: no bound. */
   int64_t freshForSeconds{0};
+  /** Slot length (seconds) and slots per epoch of the config the tip's trail checked back to block 0; 0: unknown. */
+  uint64_t slotDuration{0};
+  uint64_t slotsPerEpoch{0};
   /** tipFresh when tipAndBlocks checked it, on this computer's clock. Only that check says fresh: a tip nobody
    * checked is not. */
   bool fresh{false};
 };
+
+/** "12 s", "5 min", "3 h", "2 days": a span of seconds as people read it (negative counts as 0). */
+std::string spanText(int64_t seconds);
+
+/** How long `slots` slots of `slotSeconds` each last; none when it is past any span (int64 seconds). */
+std::optional<int64_t> slotsSeconds(uint64_t slots, uint64_t slotSeconds);
+
+/** "3600 s (60 min)", "5000 s (about 83 min)", "90 s"; empty when either parameter is 0 (unknown) or the
+ * product is past any span. */
+std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch);
 
 /** Seconds a tip may trail this computer's clock beyond the chain's own heartbeat: room for clock skew. */
 inline constexpr int64_t kClockSkewSeconds = 120;
@@ -66,6 +79,35 @@ bool clockBehind(int64_t timestamp, int64_t now);
  * passes (provenState).
  */
 pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now);
+
+/** How a watch for arrivals takes one proven read of the account it watches (watchTake). */
+struct WatchTake {
+  enum class Kind {
+    /** The first read taken: what arrives is counted from its balances. */
+    Baseline,
+    /** A read proven in a block above the baseline's: its balances are compared with the baseline's. */
+    Compare,
+    /** Not above the baseline's block: it can show nothing new, and a node behind would show less. */
+    NotNewer,
+    /** The tip was not fresh: nothing is taken from it. */
+    NotFresh,
+  };
+  Kind kind{Kind::NotFresh};
+  /** For NotFresh: why, as a sentence. */
+  std::string why;
+};
+
+/**
+ * A read proven at `provenAtBlock` under `tip`, `now` on this computer's clock, by a watch whose baseline was proven at
+ * `baselineHeight` (none before the first). Only a fresh tip gives a baseline or a comparison, and a comparison only
+ * from a block above the baseline's.
+ */
+WatchTake watchTake(const VerifiedTip &tip, uint64_t provenAtBlock, std::optional<uint64_t> baselineHeight,
+                    int64_t now);
+
+/** `previous` and `next` are cards of one network (the same genesis hash), or both none. */
+bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
+                 const std::optional<pp::ledger::NetworkCard> &next);
 
 /** An account proven at a verified tip, or at most kProofLagBlocks under it. */
 struct VerifiedAccount {

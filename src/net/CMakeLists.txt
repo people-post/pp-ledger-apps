@@ -11,6 +11,8 @@ add_library(apps_net STATIC
     FeeOperations.h
     TokenOperations.cpp
     TokenOperations.h
+    TransferFacts.cpp
+    TransferFacts.h
     WalletChain.cpp
     WalletChain.h
     WalletBook.cpp
