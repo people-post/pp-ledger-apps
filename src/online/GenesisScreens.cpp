@@ -3,6 +3,7 @@
 #include "net/AdminOperations.h"
 #include "core/AddressBook.h"
 #include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "core/Operations.h"
 #include "ledger/chain/Genesis.h"
 
@@ -24,7 +25,7 @@ namespace {
 /** "2026-10-20 12:00" (local time) or "+N" hours from now; nullopt when neither. */
 std::optional<int64_t> parseStart(const std::string &text, int64_t now) {
   if (!text.empty() && text.front() == '+') {
-    auto hours = parseAmount(text.substr(1));
+    auto hours = parseNumber(text.substr(1));
     return hours ? std::optional<int64_t>(now + static_cast<int64_t>(hours.value()) * 3600) : std::nullopt;
   }
   std::tm tm{};
@@ -190,7 +191,7 @@ void GenesisPlanScreen::willShow() {
   if (minerKeys_.size() != miners.size()) {
     miners_.clear();
     minerKeys_.clear();
-    const std::string stake = formatAmount(pp::ledger::chain_genesis::defaultMinerStake(miners.size()));
+    const std::string stake = amountText(pp::ledger::chain_genesis::defaultMinerStake(miners.size()), pp::ledger::AccountIds::ID_GENESIS);
     for (const auto &[name, key] : miners) {
       miners_.push_back({name, op::fingerprint(key), true, stake});
       minerKeys_.push_back(key);
@@ -200,9 +201,9 @@ void GenesisPlanScreen::willShow() {
     filled_ = true;
     const auto config = pp::ledger::chain_genesis::defaultConfig("");
     for (const auto &field : net::genesisFields()) {
-      settings_.push_back({field.name, field.title, formatAmount(field.get(config))});
+      settings_.push_back({field.name, field.title, net::configValueText(field, field.get(config))});
     }
-    recoveryDelay_ = formatAmount(pp::ledger::chain_genesis::defaultRecoveryDelayEpochs(config));
+    recoveryDelay_ = formatNumber(pp::ledger::chain_genesis::defaultRecoveryDelayEpochs(config));
     const auto names = pp::ledger::chain_genesis::defaultSystemNames();
     names_ = {{"genesis", "Genesis — the native token's symbol", names.genesis},
               {"reserve", "Reserve", names.reserve},
@@ -229,15 +230,16 @@ void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::Var
   net::GenesisForm form;
   form.config = pp::ledger::chain_genesis::defaultConfig(networkId_);
   for (const auto &setting : settings_) {
-    auto value = parseAmount(setting.value);
-    if (!value) {
-      say(setting.title + ": " + value.error().message + ".");
-      return;
-    }
     for (const auto &field : net::genesisFields()) {
-      if (field.name == setting.name) {
-        field.set(form.config, value.value());
+      if (field.name != setting.name) {
+        continue;
       }
+      auto value = net::parseConfigValue(field, setting.value);
+      if (!value) {
+        say(setting.title + ": " + value.error().message + ".");
+        return;
+      }
+      field.set(form.config, value.value());
     }
   }
   std::string typed;
@@ -257,7 +259,7 @@ void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::Var
   }
   form.config.genesisTime = *start;
   for (size_t s = 0; s < sections_.size(); ++s) {
-    auto min = parseAmount(sections_[s].min);
+    auto min = parseNumber(sections_[s].min);
     net::PlanKeys keys{chosenKeys(s), min ? static_cast<uint32_t>(min.value()) : 0};
     if (keys.publicKeys.empty() || keys.minSignatures == 0 || keys.minSignatures > keys.publicKeys.size()) {
       say(sections_[s].title + ": choose its keys, and between 1 and that many to sign.");
@@ -288,14 +290,14 @@ void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::Var
     if (!miners_[i].chosen) {
       continue;
     }
-    auto stake = parseAmount(miners_[i].stake);
+    auto stake = parseAmountOf(miners_[i].stake, pp::ledger::AccountIds::ID_GENESIS);
     if (!stake || stake.value() == 0) {
-      say("A genesis miner's stake: " + miners_[i].name + ".");
+      say("A genesis miner's stake: " + miners_[i].name + (stake ? ", above 0" : ": " + stake.error().message) + ".");
       return;
     }
     form.miners.emplace_back(minerKeys_[i], stake.value());
   }
-  auto delay = parseAmount(recoveryDelay_);
+  auto delay = parseNumber(recoveryDelay_);
   form.recoveryDelayEpochs = delay ? delay.value() : 0;
   for (const auto &named : names_) {
     std::string domain;
@@ -386,7 +388,7 @@ void RecoveryScreen::willShow() {
                   std::to_string(meta->genesis.wallet.publicKeys.size());
         if (meta->authority.hasPendingRecovery) {
           say("A recovery is pending already: it applies from epoch " +
-              formatAmount(meta->authority.pendingRecovery.applyEpoch) + ".");
+              formatNumber(meta->authority.pendingRecovery.applyEpoch) + ".");
           return;
         }
         say("");
@@ -400,7 +402,7 @@ void RecoveryScreen::makeRecovery(ui::DataModelHandle, ui::Event &, const ui::Va
       keys.push_back(candidateKeys_[i]);
     }
   }
-  auto threshold = parseAmount(threshold_);
+  auto threshold = parseNumber(threshold_);
   if (keys.size() < 3 || !threshold || threshold.value() < 2 || threshold.value() > keys.size()) {
     say("Choose at least 3 new admin keys, and between 2 and that many to sign.");
     return;

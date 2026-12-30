@@ -70,14 +70,14 @@
           </div>
         </div>
         <h3 data-if="against.size > 0">All it sets</h3>
-        <!-- What a signer decides on stays in view; the lines the summary marks as detail fold, one tap away. -->
+        <!-- What a signer decides on stays in view; the lines the summary marks as detail, and its amounts in base units, fold one tap away. -->
         <div class="kv" data-for="line : lines" data-if="!line.detail">
           <span class="k">{{line.label}}</span>
           <span class="v">{{line.value}}</span>
         </div>
         <div class="fold-group" data-if="detail_count &gt; 0">
           <input type="checkbox" id="fold-review-detail" class="fold-toggle"/>
-          <label for="fold-review-detail" id="review-detail" class="fold"><span class="grow">{{detail_count}} more it sets</span><span class="chev">&#x203A;</span></label>
+          <label for="fold-review-detail" id="review-detail" class="fold"><span class="grow">{{detail_label}}</span><span class="chev">&#x203A;</span></label>
           <div class="fold-body">
             <div class="kv" data-for="line : lines" data-if="line.detail">
               <span class="k">{{line.label}}</span>

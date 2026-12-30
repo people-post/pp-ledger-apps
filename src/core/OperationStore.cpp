@@ -1,6 +1,7 @@
 #include "core/OperationStore.h"
 
 #include "common/io/Json.h"
+#include "core/TokenUnits.h"
 
 #include <algorithm>
 #include <cctype>
@@ -126,7 +127,6 @@ pp::Roe<void> describe(EntryMeta &meta, const op::Operation &operation, const op
     return summary.error();
   }
   meta.kind = op::kindName(op::kindOf(operation));
-  meta.title = summary.value().headline.empty() ? summary.value().title : summary.value().headline;
   meta.networkId = operation.networkId;
   meta.createdAt = operation.createdAt;
   meta.validUntil = summary.value().validUntil;
@@ -156,7 +156,6 @@ std::string entryJson(const EntryMeta &meta, const op::Operation &operation) {
   root.set("copies", Object::array(std::move(copies)));
   // For the list only: open() reads these from the operation.
   root.set("kind", meta.kind);
-  root.set("title", meta.title);
   root.set("networkId", meta.networkId);
   root.setJsonUInt("createdAt", nonNegative(meta.createdAt));
   root.setJsonUInt("validUntil", nonNegative(meta.validUntil));
@@ -230,7 +229,6 @@ pp::Roe<Stored> readStored(const Vault &vault, const std::string &id, bool *newe
     }
   }
   meta.kind = root.getString("kind").value_or("");
-  meta.title = root.getString("title").value_or("");
   meta.networkId = root.getString("networkId").value_or("");
   meta.createdAt = asTime(root.getNonNegInt("createdAt"));
   meta.validUntil = asTime(root.getNonNegInt("validUntil"));
@@ -373,10 +371,19 @@ KeptList OperationStore::list() const {
       out.unread.push_back({id, stored.error().message, newer});
       continue;
     }
-    out.entries.push_back(std::move(stored.value().meta));
+    // Its headline from the operation itself, in the app's units: never text the entry wrote.
+    auto operation = op::fromJson(stored.value().operationJson);
+    auto summary = operation ? op::summarize(operation.value(), std::nullopt, amountText)
+                             : pp::Roe<op::Summary>(operation.error());
+    if (!summary) {
+      out.unread.push_back({id, damaged(id, summary.error().message).message, false});
+      continue;
+    }
+    const auto &s = summary.value();
+    out.entries.push_back({std::move(stored.value().meta), s.headline.empty() ? s.title : s.headline});
   }
-  std::sort(out.entries.begin(), out.entries.end(), [](const EntryMeta &a, const EntryMeta &b) {
-    return a.storedAt != b.storedAt ? a.storedAt > b.storedAt : a.id < b.id;
+  std::sort(out.entries.begin(), out.entries.end(), [](const ListedEntry &a, const ListedEntry &b) {
+    return a.meta.storedAt != b.meta.storedAt ? a.meta.storedAt > b.meta.storedAt : a.meta.id < b.meta.id;
   });
   return out;
 }
@@ -386,14 +393,16 @@ pp::Roe<OpenedEntry> OperationStore::open(const std::string &id) const {
   if (!entry) {
     return entry.error();
   }
-  auto summary = op::summarize(entry.value().operation);
+  auto summary = summarizeOperation(entry.value().operation);
   if (!summary) {
     return summary.error();
   }
   OpenedEntry opened;
   opened.meta = std::move(entry.value().meta);
   opened.review.signatures = entry.value().check;
-  opened.review.summary = std::move(summary.value());
+  opened.review.summary = std::move(summary.value().summary);
+  opened.review.baseHeadline = std::move(summary.value().baseHeadline);
+  opened.review.baseLines = std::move(summary.value().baseLines);
   opened.review.operation = std::move(entry.value().operation);
   return opened;
 }

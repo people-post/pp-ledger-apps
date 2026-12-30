@@ -2,6 +2,9 @@
 
 #include "net/AccountRule.h"
 
+#include "core/Amounts.h"
+#include "core/TokenUnits.h"
+
 #include "ledger/chain/AccountPolicy.h"
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/common/Utilities.h"
@@ -16,7 +19,10 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-std::string grouped(uint64_t value) { return op::groupDigits(value); }
+std::string grouped(uint64_t value) { return formatNumber(value); }
+
+/** Native token base units in the token's units. */
+std::string native(uint64_t value) { return amountText(value, pp::ledger::AccountIds::ID_GENESIS); }
 
 std::string accountName(uint64_t id) {
   switch (id) {
@@ -78,23 +84,23 @@ pp::Roe<uint64_t> leastFee(const ChainInfo &chain, const op::Operation &operatio
 /** Built with `fee`, refused below the least fee. */
 pp::Roe<op::Operation> withFee(const ChainInfo &chain, pp::Roe<op::Operation> built, uint64_t fee) {
   if (!built) {
-    return built;
+    return pp::Error(withBaseUnitsNote(built.error().message)); // the library's words: amounts as the chain holds them
   }
   auto least = leastFee(chain, built.value());
   if (!least) {
     return least.error();
   }
   if (fee < least.value()) {
-    return pp::Error("The fee must be at least " + grouped(least.value()));
+    return pp::Error("The fee must be at least " + native(least.value()));
   }
   return built;
 }
 
 pp::Roe<void> checkNative(const pp::ledger::UserAccount &state, uint64_t needed, const std::string &what) {
-  const int64_t native = balanceOf(state, pp::ledger::AccountIds::ID_GENESIS);
-  if (native < 0 || static_cast<uint64_t>(native) < needed) {
-    return pp::Error("The account holds " + grouped(native < 0 ? 0 : static_cast<uint64_t>(native)) +
-                     " of the native token: not enough for " + what + " (" + grouped(needed) + ")");
+  const int64_t held = balanceOf(state, pp::ledger::AccountIds::ID_GENESIS);
+  if (held < 0 || static_cast<uint64_t>(held) < needed) {
+    return pp::Error("The account holds " + native(held < 0 ? 0 : static_cast<uint64_t>(held)) +
+                     " of the native token: not enough for " + what + " (" + native(needed) + ")");
   }
   return {};
 }
@@ -109,31 +115,32 @@ TokenActivity describe(uint64_t account, const pp::ledger::Ledger::Record &recor
     const std::string token = t->tokenId == pp::ledger::AccountIds::ID_GENESIS ? ""
                               : t->tokenId == account                ? " of its token"
                                                                      : " of token " + grouped(t->tokenId);
+    const std::string amount = formatUnits(t->amount, tokenDecimals(t->tokenId));
     std::string what;
     if (t->fromWalletId == account && t->tokenId == account) {
-      what = "Issued " + grouped(t->amount) + " to " + accountName(t->toWalletId);
+      what = "Issued " + amount + " to " + accountName(t->toWalletId);
     } else if (t->toWalletId == account && t->tokenId == account) {
-      what = "Came back: " + grouped(t->amount) + " from " + accountName(t->fromWalletId);
+      what = "Came back: " + amount + " from " + accountName(t->fromWalletId);
     } else if (t->fromWalletId == account) {
-      what = "Sent " + grouped(t->amount) + token + " to " + accountName(t->toWalletId);
+      what = "Sent " + amount + token + " to " + accountName(t->toWalletId);
     } else {
-      what = "Received " + grouped(t->amount) + token + " from " + accountName(t->fromWalletId);
+      what = "Received " + amount + token + " from " + accountName(t->fromWalletId);
     }
-    return {what, t->fromWalletId == account ? grouped(t->fee) : ""};
+    return {what, t->fromWalletId == account ? native(t->fee) : ""};
   }
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxNewUser>(&tx)) {
     return {t->toWalletId == account ? "Created by " + accountName(t->fromWalletId)
                                      : "Created " + accountName(t->toWalletId),
-            t->fromWalletId == account ? grouped(t->fee) : ""};
+            t->fromWalletId == account ? native(t->fee) : ""};
   }
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxUserUpdate>(&tx)) {
-    return {"Updated: its keys or its recovery", grouped(t->fee)};
+    return {"Updated: its keys or its recovery", native(t->fee)};
   }
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxAccountRecovery>(&tx)) {
-    return {"Its recovery set announced new keys", grouped(t->fee)};
+    return {"Its recovery set announced new keys", native(t->fee)};
   }
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxRenewal>(&tx)) {
-    return {"Renewed", grouped(t->fee)};
+    return {"Renewed", native(t->fee)};
   }
   if (std::holds_alternative<pp::ledger::Ledger::TxEndUser>(tx)) {
     return {"Ended: it could not pay its renewal", ""};
@@ -254,8 +261,7 @@ pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &fro
   } else {
     const int64_t held = balanceOf(state, token);
     if (held < 0 || static_cast<uint64_t>(held) < amount) {
-      return pp::Error("The account holds " + grouped(held < 0 ? 0 : static_cast<uint64_t>(held)) + " of token " +
-                       grouped(token));
+      return pp::Error("The account holds " + amountText(held < 0 ? 0 : static_cast<uint64_t>(held), token));
     }
     if (auto ok = checkNative(state, fee, "the fee"); !ok) {
       return ok.error();

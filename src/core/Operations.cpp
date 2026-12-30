@@ -1,6 +1,7 @@
 #include "core/Operations.h"
 
 #include "core/SharedFiles.h"
+#include "core/TokenUnits.h"
 #include "ledger/common/Utilities.h"
 
 #include <algorithm>
@@ -9,6 +10,32 @@
 namespace apps {
 
 namespace op = pp::ledger::operation;
+
+pp::Roe<Summarized> summarizeOperation(const op::Operation &operation,
+                                       const std::optional<op::ConfigBaseline> &against) {
+  auto shown = op::summarize(operation, against, amountText);
+  if (!shown) {
+    return shown.error();
+  }
+  auto base = op::summarize(operation, against);
+  if (!base) {
+    return base.error();
+  }
+  Summarized out;
+  out.summary = std::move(shown.value());
+  const op::Summary &s = out.summary;
+  const op::Summary &b = base.value();
+  // The same summary but for its amounts' text: what differs holds an amount.
+  if (b.headline != s.headline) {
+    out.baseHeadline = b.headline;
+  }
+  for (size_t i = 0; i < std::min(s.lines.size(), b.lines.size()); ++i) {
+    if (b.lines[i].second != s.lines[i].second) {
+      out.baseLines.emplace_back(s.lines[i].first + ", in base units", b.lines[i].second);
+    }
+  }
+  return out;
+}
 
 pp::Roe<Review> openOperation(const std::string &path) {
   auto text = readSharedFile(path);
@@ -25,11 +52,13 @@ pp::Roe<Review> openOperation(const std::string &path) {
     return pp::Error(path + " carries " + std::to_string(review.signatures.invalid) +
                      " signature(s) by no signer: it was changed, or mixed with another operation. Ask for a fresh copy");
   }
-  auto summary = op::summarize(operation.value());
+  auto summary = summarizeOperation(operation.value());
   if (!summary) {
     return pp::Error(path + ": " + summary.error().message);
   }
-  review.summary = std::move(summary.value());
+  review.summary = std::move(summary.value().summary);
+  review.baseHeadline = std::move(summary.value().baseHeadline);
+  review.baseLines = std::move(summary.value().baseLines);
   review.operation = std::move(operation.value());
   return review;
 }

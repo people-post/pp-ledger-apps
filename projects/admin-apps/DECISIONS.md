@@ -93,6 +93,7 @@ to staff, and nothing incomplete reaches a node.
 **Rationale:** pp-ledger has no decimals convention, and the supply (2^30) reads well in whole units;
 inventing decimals here would make the apps disagree with every other tool.
 **Alternatives:** A decimals setting in the apps (one more way to misread an amount).
+**Superseded by AD011.**
 
 ## AD010 — Keys live in the vault; no hardware tokens for now
 
@@ -102,3 +103,16 @@ inventing decimals here would make the apps disagree with every other tool.
 adding them later.
 **Alternatives:** Waiting for hardware support (blocks the apps on others' roadmaps).
 
+## AD011 — Amounts in each token's units, from one lookup
+
+**Date:** 2026-12-30
+**Decision:** Apps show and take every amount in its token's units, with the token's decimals from one
+lookup that answers 6 for every token today. A token's decimals never change; input with more digits
+than the token has is refused, never rounded. Account numbers, token ids, blocks and counts stay whole
+numbers. Review and sign screens also show each amount in base units; a library's or a node's words
+are said to be in base units. Supersedes AD009.
+**Rationale:** Six decimals is the convention for the native token, so whole base units read a
+millionfold too large. Asking per token, from the start, keeps every screen right when a token with
+other decimals comes; the one place that answers is then the only change.
+**Alternatives:** One decimals constant for every amount (each screen would need finding again when a
+token differs). Rounding typed input (an amount signed is never one nobody typed).

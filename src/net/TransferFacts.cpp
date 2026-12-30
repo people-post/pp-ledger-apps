@@ -1,6 +1,7 @@
 #include "net/TransferFacts.h"
 
 #include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/chain/AccountBuffer.h"
 #include "ledger/ledger/AccountIds.h"
@@ -18,7 +19,10 @@ using pp::ledger::Ledger;
 
 constexpr const char *kNative = "native";
 
-std::string money(uint64_t amount, const std::string &unit) { return formatAmount(amount) + " " + unit; }
+/** `amount` base units of `token` in its units, then the token's name. */
+std::string money(uint64_t amount, uint64_t token, const std::string &unit) {
+  return formatUnits(amount, tokenDecimals(token)) + " " + unit;
+}
 
 /** The most a balance can be on the chain (balances are signed 64-bit). */
 constexpr uint64_t kMostBalance = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
@@ -39,7 +43,7 @@ std::string tokenName(uint64_t token, const std::string &symbol) {
   if (!symbol.empty()) {
     return symbol;
   }
-  return token == AccountIds::ID_GENESIS ? kNative : "token " + formatAmount(token);
+  return token == AccountIds::ID_GENESIS ? kNative : "token " + formatNumber(token);
 }
 
 bool issuesToken(uint64_t account, uint64_t token) { return pp::ledger::AccountBuffer::issuesToken(account, token); }
@@ -148,18 +152,18 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
   const bool everything = f.everything;
   if (sends || everything) {
     rows.emplace_back("Token", everything ? "every token the account holds" : unit);
-    rows.emplace_back("Amount", everything ? "everything the account holds" : money(*m.amount, unit));
+    rows.emplace_back("Amount", everything ? "everything the account holds" : money(*m.amount, m.token, unit));
   }
-  rows.emplace_back("Fee (the chain's minimum, not selectable)", money(m.fee, nativeUnit));
+  rows.emplace_back("Fee (the chain's minimum, not selectable)", money(m.fee, AccountIds::ID_GENESIS, nativeUnit));
   if (everything) {
     rows.emplace_back("Total taken from the paying account", "everything the account holds, the fees included");
   } else if (sends && native) {
     const auto total = plus(*m.amount, m.fee);
-    rows.emplace_back("Total taken from the paying account", total ? money(*total, unit) : kTooMuch);
+    rows.emplace_back("Total taken from the paying account", total ? money(*total, m.token, unit) : kTooMuch);
   } else if (sends) {
-    rows.emplace_back("Total taken from the paying account", money(*m.amount, unit) + "; " + money(m.fee, nativeUnit));
+    rows.emplace_back("Total taken from the paying account", money(*m.amount, m.token, unit) + "; " + money(m.fee, AccountIds::ID_GENESIS, nativeUnit));
   } else {
-    rows.emplace_back("Total taken from the paying account", money(m.fee, nativeUnit));
+    rows.emplace_back("Total taken from the paying account", money(m.fee, AccountIds::ID_GENESIS, nativeUnit));
   }
 
   // The paying account: the token it sends (when not the native one), then the native balance the fee comes from.
@@ -180,11 +184,11 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     }
     std::string text;
     if (drawsToken) {
-      text = money(*f.payerToken - spentToken, unit) + "; ";
+      text = money(*f.payerToken - spentToken, m.token, unit) + "; ";
     } else if (tokenSeparate) {
       text = unit + ": issued by this account; ";
     }
-    return text + money(*f.payerNative - *spent, nativeUnit);
+    return text + money(*f.payerNative - *spent, AccountIds::ID_GENESIS, nativeUnit);
   };
   rows.emplace_back("Paying account balance before", payerSide(false));
   rows.emplace_back("Paying account balance after", payerSide(true));
@@ -194,12 +198,12 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     std::string after = "unknown";
     if (m.newAccount) {
       before = "none: the account does not exist yet";
-      after = money(*m.amount, nativeUnit);
+      after = money(*m.amount, AccountIds::ID_GENESIS, nativeUnit);
     } else if (f.payeeToken) {
-      before = money(*f.payeeToken, unit);
+      before = money(*f.payeeToken, m.token, unit);
       if (sends) {
         const auto sum = plus(*f.payeeToken, *m.amount);
-        after = sum ? money(*sum, unit) : kTooMuch;
+        after = sum ? money(*sum, m.token, unit) : kTooMuch;
       }
     }
     rows.emplace_back("Receiving account balance before", before);

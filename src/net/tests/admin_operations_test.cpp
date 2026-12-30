@@ -91,8 +91,10 @@ TEST(AdminOperationsTest, AConfigUpdateChangesSettingsTheChainAllows) {
   const auto changes = configChanges(info.meta.config, next);
   ASSERT_EQ(changes.size(), 2u);
   EXPECT_EQ(changes[0].title, "Mint per epoch, most");
-  EXPECT_EQ(changes[0].before, "1,000,000");
-  EXPECT_EQ(changes[0].after, "2,000,000");
+  EXPECT_EQ(changes[0].before, "1") << "a native amount, in its units";
+  EXPECT_EQ(changes[0].after, "2");
+  EXPECT_EQ(changes[1].title, "Fee: base");
+  EXPECT_EQ(changes[1].after, "0.000002");
   // The record carries the whole next meta: the authority unchanged, nothing pending.
   auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxConfig>(update.value().record.data).value();
   pp::ledger::GenesisAccountMeta carried;
@@ -116,6 +118,39 @@ TEST(AdminOperationsTest, EverySettingAnUpdateMayChangeSaysWhatItIsFor) {
     EXPECT_TRUE(names.insert(field.name).second) << field.name << " is listed twice";
   }
   EXPECT_FALSE(names.empty());
+}
+
+TEST(AdminOperationsTest, AnAmountSettingReadsInTheNativeTokensUnitsAndAnyOtherAsANumber) {
+  auto named = [](const std::string &name) {
+    for (const auto &field : configFields()) {
+      if (field.name == name) {
+        return field;
+      }
+    }
+    ADD_FAILURE() << name;
+    return ConfigField{};
+  };
+  const std::set<std::string> amounts = {"maxIssuancePerEpoch", "newAccountFee", "minFeeCoefficients.0",
+                                         "minFeeCoefficients.1", "minFeeCoefficients.2", "minerMinStake",
+                                         "minerRegistrationFee"};
+  for (const auto &field : configFields()) {
+    EXPECT_EQ(field.amount, amounts.count(field.name) == 1) << field.name;
+  }
+  const ConfigField fee = named("newAccountFee");
+  EXPECT_EQ(configValueText(fee, 1'500'000), "1.5");
+  EXPECT_EQ(parseConfigValue(fee, "1.5").value(), 1'500'000u);
+  EXPECT_FALSE(parseConfigValue(fee, "1.0000001")) << "more decimals than the token has";
+  const ConfigField bytes = named("maxBlockBytes");
+  EXPECT_EQ(configValueText(bytes, 1'500'000), "1,500,000");
+  EXPECT_EQ(parseConfigValue(bytes, "1,500,000").value(), 1'500'000u);
+  EXPECT_FALSE(parseConfigValue(bytes, "1.5"));
+  // A coefficient holds 16 bits: more is refused, never cut.
+  const ConfigField base = named("minFeeCoefficients.0");
+  EXPECT_EQ(parseConfigValue(base, "0.065535").value(), 65'535u);
+  auto over = parseConfigValue(base, "0.065536");
+  ASSERT_FALSE(over);
+  EXPECT_EQ(over.error().message, "At most 0.065535");
+  EXPECT_FALSE(parseConfigValue(named("freeCustomMetaSize"), "4,294,967,296"));
 }
 
 TEST(AdminOperationsTest, RotatingTheAdminSetKeepsItsShape) {

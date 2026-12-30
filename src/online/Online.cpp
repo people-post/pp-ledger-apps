@@ -1,6 +1,8 @@
 #include "online/Online.h"
 
 #include "net/AdminOperations.h"
+#include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "net/WalletBook.h"
 #include "common/io/Json.h"
 #include "ledger/common/BinaryPack.hpp"
@@ -71,7 +73,7 @@ void Online::compare(const op::Operation &operation,
           }
           if (now.hasPending) {
             lines->emplace_back("Refused while", "another update is pending (from epoch " +
-                                                     op::groupDigits(now.pending.activationEpoch) + ")");
+                                                     formatNumber(now.pending.activationEpoch) + ")");
           }
         } else if (operation.kind == op::Kind::BeaconCertificate) {
           auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxBeaconCert>(operation.record.data);
@@ -301,6 +303,9 @@ std::string notAllLanded(const net::InclusionWatch *watch, const std::string &un
       }
     }
     out += " Refused by the node (" + whys + "): " + listItems(*watch, refused) + "; " + kRefusalIsAWord + ".";
+    if (withBaseUnitsNote(whys) != whys) { // the node's words: any amount in them is in base units
+      out += " Amounts in this message are in base units.";
+    }
   }
   if (any(unknown)) {
     out += " Not known" + because(unchecked) + ": " + listItems(*watch, unknown) + ".";
@@ -371,8 +376,11 @@ void Online::submit(const op::Operation &operation,
                 whys += (whys.empty() ? "" : "; ") + why;
               }
             }
-            progress((refusals.size() == 1 ? "The node refused it: " : "The node refused all its records: ") + whys +
-                         ". That is the node's word: it can still land until its window ends, so check on another "
+            // The node's words: any amount in them is in base units.
+            const std::string said = withBaseUnitsNote(whys);
+            progress((refusals.size() == 1 ? "The node refused it: " : "The node refused all its records: ") + said +
+                         (said.ends_with('.') ? " " : ". ") +
+                         "That is the node's word: it can still land until its window ends, so check on another "
                          "node (Network) before making it again.",
                      false, true, Failure::Refused);
             return;

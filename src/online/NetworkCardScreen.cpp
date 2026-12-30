@@ -35,7 +35,7 @@ views::NodeRow rowOf(const net::NodeView &v, bool current, bool added) {
     break;
   case net::NodeState::Behind:
     row.state = "verified: " + tipText(*v.tip) +
-                (v.behindBy > 0 ? " — BEHIND the others by " + formatAmount(v.behindBy) + " blocks" : "");
+                (v.behindBy > 0 ? " — BEHIND the others by " + formatNumber(v.behindBy) + " blocks" : "");
     row.tone = views::NodeTone::Behind;
     break;
   case net::NodeState::NoAnswer:
@@ -54,7 +54,7 @@ views::NodeRow rowOf(const net::NodeView &v, bool current, bool added) {
 
 std::string ago(int64_t timestamp) { return net::spanText(now() - timestamp) + " ago"; }
 std::string tipText(const net::VerifiedTip &tip) {
-  return "block " + formatAmount(tip.height) + ", signed by the beacon (generation " + std::to_string(tip.generation) +
+  return "block " + formatNumber(tip.height) + ", signed by the beacon (generation " + std::to_string(tip.generation) +
          "), " + ago(tip.timestamp) +
          (!tip.fresh && net::clockBehind(tip.timestamp, now())
               ? " — AHEAD of this computer's clock: this computer's clock is behind the chain's; set the clock"
@@ -176,7 +176,7 @@ void NetworkCardScreen::check() {
                           for (const auto &v : *views) {
                             if (v.tip && v.tip->slotDuration != 0 && v.tip->slotsPerEpoch != 0) {
                               view_.slotDuration = std::to_string(v.tip->slotDuration) + " s";
-                              view_.slotsPerEpoch = formatAmount(v.tip->slotsPerEpoch);
+                              view_.slotsPerEpoch = formatNumber(v.tip->slotsPerEpoch);
                               view_.epochLength = net::epochLengthText(v.tip->slotDuration, v.tip->slotsPerEpoch);
                             }
                             good += v.state == net::NodeState::Verified || v.state == net::NodeState::Behind ? 1 : 0;

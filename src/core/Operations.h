@@ -7,17 +7,35 @@
 #include "core/Vault.h"
 #include "ledger/operation/Operation.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace apps {
 
+/** What an operation does, for people, with its amounts as the chain holds them beside. */
+struct Summarized {
+  /** pp-ledger's summary, every amount in its token's units (AD011). */
+  pp::ledger::operation::Summary summary;
+  /** The headline with its amounts in base units; empty when it holds none. */
+  std::string baseHeadline;
+  /** Each line holding an amount, its amounts in base units: ("Amount, in base units", "1,500,000"). */
+  std::vector<std::pair<std::string, std::string>> baseLines;
+};
+
+/** What `operation` does (pp-ledger's summarize, against `against`), in units and in base units. */
+pp::Roe<Summarized> summarizeOperation(const pp::ledger::operation::Operation &operation,
+                                       const std::optional<pp::ledger::operation::ConfigBaseline> &against = std::nullopt);
+
 /** An operation as a reviewer sees it. */
 struct Review {
   pp::ledger::operation::Operation operation;
-  /** Recomputed from the record (AD007). */
+  /** Recomputed from the record (AD007), its amounts in their tokens' units (AD011). */
   pp::ledger::operation::Summary summary;
+  /** The same amounts in base units (Summarized). */
+  std::string baseHeadline;
+  std::vector<std::pair<std::string, std::string>> baseLines;
   pp::ledger::operation::SignatureCheck signatures;
 };
 

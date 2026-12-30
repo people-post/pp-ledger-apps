@@ -138,7 +138,7 @@ wait 3
 click #send-to
 type REG
 click #send-amount
-type 5
+type 0.000005
 click #send-prepare
 idle
 wait 5

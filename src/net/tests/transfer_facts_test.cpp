@@ -25,13 +25,14 @@ TransferFacts nativeSend() {
   TransferFacts f;
   f.money.known = true;
   f.money.to = 2'000'000'000;
-  f.money.amount = 100;
-  f.money.fee = 3;
+  // In base units: every token has 6 decimals (AD011), so 100'000'000 reads as 100.
+  f.money.amount = 100'000'000;
+  f.money.fee = 3'500;
   f.payer = "Savings (1,073,741,900)";
   f.payee = "2,000,000,000";
-  f.payerNative = 1000;
-  f.payerToken = 1000;
-  f.payeeToken = 50;
+  f.payerNative = 1'000'000'000;
+  f.payerToken = 1'000'000'000;
+  f.payeeToken = 50'000'000;
   f.needed = 2;
   f.keys = 3;
   f.held = 1;
@@ -77,16 +78,16 @@ TEST(TransferFactsTest, AnIssuersOwnTokenSendNeedsOnlyTheFee) {
   f.issues = true;
   f.payerToken = 0;
   EXPECT_EQ(rowOf(f, "Paying account balance before"), "ABCD: issued by this account; 1,000 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "ABCD: issued by this account; 997 native");
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "ABCD: issued by this account; 999.9965 native");
   f.payerNative = 2;
   EXPECT_EQ(rowOf(f, "Paying account balance after"), "not enough: the chain would refuse it");
 }
 
 TEST(TransferFactsTest, NativeSendTakesAmountAndFeeFromOneBalance) {
   const TransferFacts f = nativeSend();
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "103 native");
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100.0035 native");
   EXPECT_EQ(rowOf(f, "Paying account balance before"), "1,000 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "897 native");
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "899.9965 native");
   EXPECT_EQ(rowOf(f, "Receiving account balance before"), "50 native");
   EXPECT_EQ(rowOf(f, "Receiving account balance after"), "150 native");
   EXPECT_EQ(rowOf(f, "Signatures needed"), "2 of 3 keys");
@@ -97,10 +98,12 @@ TEST(TransferFactsTest, TokenSendKeepsTheFeeSeparate) {
   TransferFacts f = nativeSend();
   f.money.token = 1'048'600;
   f.symbol = "ABCD";
-  f.payerToken = 500;
-  f.payeeToken = 7;
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100 ABCD; 3 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "400 ABCD; 997 native");
+  f.payerToken = 500'000'000;
+  f.payeeToken = 7'000'000;
+  EXPECT_EQ(rowOf(f, "Amount"), "100 ABCD") << "in the token's own units";
+  EXPECT_EQ(rowOf(f, "Fee (the chain's minimum, not selectable)"), "0.0035 native");
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100 ABCD; 0.0035 native");
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "400 ABCD; 999.9965 native");
   EXPECT_EQ(rowOf(f, "Receiving account balance after"), "107 ABCD");
 }
 
@@ -137,8 +140,8 @@ TEST(TransferFactsTest, AKeyReplacementOnlyPaysTheFee) {
   f.payer = "Savings (1)";
   f.payerNative = 10;
   EXPECT_EQ(rowOf(f, "Receiving account"), "none: nothing goes to another account");
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "4 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "6 native");
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "0.000004 native");
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "0.000006 native");
   EXPECT_EQ(rowOf(f, "Receiving account balance before"), "<missing>");
 }
 

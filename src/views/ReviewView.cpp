@@ -68,6 +68,7 @@ void bindReviewView(ui::DataModelConstructor &model, ReviewView &view, ReviewAct
   model.Bind("headline", &view.headline);
   model.Bind("lines", &view.lines);
   model.Bind("detail_count", &view.detailCount);
+  model.Bind("detail_label", &view.detailLabel);
   model.Bind("deadline", &view.deadline);
   model.Bind("expired", &view.expired);
   model.Bind("signers", &view.signers);

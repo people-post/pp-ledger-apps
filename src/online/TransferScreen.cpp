@@ -1,6 +1,7 @@
 #include "online/TransferScreen.h"
 
 #include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
@@ -47,9 +48,9 @@ void TransferScreen::willShow() {
         }
         const auto &wallet = account.value().wallet;
         const auto native = wallet.mBalances.find(pp::ledger::AccountIds::ID_GENESIS);
-        *balance = formatAmount(native == wallet.mBalances.end() || native->second < 0
-                                    ? 0
-                                    : static_cast<uint64_t>(native->second));
+        *balance = amountText(native == wallet.mBalances.end() || native->second < 0 ? 0
+                                                                                 : static_cast<uint64_t>(native->second),
+                              pp::ledger::AccountIds::ID_GENESIS);
         *signers = std::to_string(wallet.minSignatures) + " of " + std::to_string(wallet.publicKeys.size());
         // A plain transfer's least fee (no metadata): what the form starts from.
         pp::ledger::Ledger::TxDefault probe;
@@ -58,7 +59,7 @@ void TransferScreen::willShow() {
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = net::minimumFee(chain.value(), record)) {
-          *fee = formatAmount(least.value());
+          *fee = amountText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
         }
         return "";
       },
@@ -73,9 +74,9 @@ void TransferScreen::willShow() {
 }
 
 void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  auto to = parseAmount(to_);
-  auto amount = parseAmount(amount_);
-  auto fee = parseAmount(fee_);
+  auto to = parseNumber(to_);
+  auto amount = parseAmountOf(amount_, pp::ledger::AccountIds::ID_GENESIS);
+  auto fee = parseAmountOf(fee_, pp::ledger::AccountIds::ID_GENESIS);
   if (!to) {
     say("Type the account it goes to (its number).");
     return;
@@ -120,7 +121,7 @@ void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::Va
         }
         auto least = net::minimumFee(chain, transfer.value().record);
         if (least && feeValue < least.value()) {
-          return pp::Error("The fee must be at least " + formatAmount(least.value()));
+          return pp::Error("The fee must be at least " + amountText(least.value(), pp::ledger::AccountIds::ID_GENESIS));
         }
         return transfer;
       },

@@ -6,6 +6,7 @@
 #include "net/ChainLink.h"
 #include "ledger/chain/Genesis.h"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -20,7 +21,14 @@ struct ConfigField {
   std::string purpose; ///< One line on what the setting does, for whoever changes it
   std::function<uint64_t(const pp::ledger::BlockChainConfig &)> get;
   std::function<void(pp::ledger::BlockChainConfig &, uint64_t)> set;
+  bool amount{false}; ///< A native token amount (a fee, a stake, a cap): shown and typed in the token's units
+  uint64_t most{UINT64_MAX}; ///< The most the config holds (a narrower field)
 };
+
+/** A setting's value as people read it: an amount in the native token's units, any other number grouped. */
+std::string configValueText(const ConfigField &field, uint64_t value);
+/** A setting's value as typed: an amount in the native token's units, any other number whole; refused past `most`. */
+pp::Roe<uint64_t> parseConfigValue(const ConfigField &field, const std::string &text);
 
 /** The settings an update may change (slot timing and the network are fixed at genesis). */
 const std::vector<ConfigField> &configFields();
