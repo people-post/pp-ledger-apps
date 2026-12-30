@@ -144,43 +144,55 @@ void KeysScreen::generate(ui::DataModelHandle, ui::Event &, const ui::VariantLis
               ". Back up the vault now: a lost key cannot be made again.");
 }
 
-void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  const auto role = roleFromName(newRole_);
-  if (!role) {
+bool KeysScreen::keyImportReady(Role &role) {
+  const auto chosen = roleFromName(newRole_);
+  if (!chosen) {
     say("Choose the key's role first.");
+    return false;
+  }
+  role = *chosen;
+  return true;
+}
+
+void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  Role role = Role::Admin;
+  if (!keyImportReady(role)) {
     return;
   }
-  app_->chooseFileToOpen(kKeyFiles, [this, role = *role](std::optional<std::string> path) {
-    if (!path) {
-      return;
+  app_->chooseFileToOpen(kKeyFiles, [this, role](std::optional<std::string> path) {
+    if (path) {
+      importKeyFile(*path, role);
     }
-    // pp-client keygen -o <name> writes <name>.key and <name>.pub side by side.
-    const std::filesystem::path keyPath(*path);
-    const std::filesystem::path pubPath = std::filesystem::path(keyPath).replace_extension(".pub");
-    auto privateKey = pp::ledger::utl::readPrivateKey(keyPath.string(), "");
-    auto pubText = readFile(pubPath.string());
-    if (!privateKey || !pubText) {
-      say("Cannot read " + keyPath.filename().string() + " and " + pubPath.filename().string() +
-          " (pp-client keygen writes both).");
-      return;
-    }
-    std::string secret = std::move(privateKey.value());
-    const std::string label = newLabel_.empty() ? keyPath.stem().string() : newLabel_;
-    if (!isKeyCardName(label)) {
-      say(kKeyNameRule);
-      return;
-    }
-    auto key = session_.vault.importKey(label, role, secret, pp::ledger::utl::hexDecode(trimmed(pubText.value())));
-    sodium_memzero(secret.data(), secret.size());
-    if (!key) {
-      say(key.error().message);
-      return;
-    }
-    newLabel_.clear();
-    reload();
-    say("", "Imported " + label + ". Delete " + keyPath.filename().string() +
-                " from where it was: the vault keeps it encrypted.");
   });
+}
+
+void KeysScreen::importKeyFile(const std::string &path, Role role) {
+  // pp-client keygen -o <name> writes <name>.key and <name>.pub side by side.
+  const std::filesystem::path keyPath(path);
+  const std::filesystem::path pubPath = std::filesystem::path(keyPath).replace_extension(".pub");
+  auto privateKey = pp::ledger::utl::readPrivateKey(keyPath.string(), "");
+  auto pubText = readFile(pubPath.string());
+  if (!privateKey || !pubText) {
+    say("Cannot read " + keyPath.filename().string() + " and " + pubPath.filename().string() +
+        " (pp-client keygen writes both).");
+    return;
+  }
+  std::string secret = std::move(privateKey.value());
+  const std::string label = newLabel_.empty() ? keyPath.stem().string() : newLabel_;
+  if (!isKeyCardName(label)) {
+    say(kKeyNameRule);
+    return;
+  }
+  auto key = session_.vault.importKey(label, role, secret, pp::ledger::utl::hexDecode(trimmed(pubText.value())));
+  sodium_memzero(secret.data(), secret.size());
+  if (!key) {
+    say(key.error().message);
+    return;
+  }
+  newLabel_.clear();
+  reload();
+  say("", "Imported " + label + ". Delete " + keyPath.filename().string() +
+              " from where it was: the vault keeps it encrypted.");
 }
 
 void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
@@ -218,27 +230,30 @@ void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
 
 void KeysScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(kKeyCardFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      addCardFile(*path);
     }
-    auto text = readFile(*path);
-    auto preview = text ? previewKeyCard(text.value(), nowMs()) : pp::Roe<KeyCardPreview>(text.error());
-    if (!preview) {
-      say(*path + ": " + preview.error().message);
-      return;
-    }
-    // Shown first: nothing is added until the person compares the fingerprint and confirms.
-    previewing_ = true;
-    previewName_ = preview.value().name.empty() ? "This card" : preview.value().name;
-    previewLines_.clear();
-    for (const auto &line : preview.value().lines) {
-      previewLines_.push_back({line.what, line.fingerprint, line.usable});
-    }
-    previewKey_ = preview.value().key;
-    previewCanAdd_ = previewKey_.has_value();
-    previewProblem_ = preview.value().problem;
-    say("", "");
   });
+}
+
+void KeysScreen::addCardFile(const std::string &path) {
+  auto text = readFile(path);
+  auto preview = text ? previewKeyCard(text.value(), nowMs()) : pp::Roe<KeyCardPreview>(text.error());
+  if (!preview) {
+    say(path + ": " + preview.error().message);
+    return;
+  }
+  // Shown first: nothing is added until the person compares the fingerprint and confirms.
+  previewing_ = true;
+  previewName_ = preview.value().name.empty() ? "This card" : preview.value().name;
+  previewLines_.clear();
+  for (const auto &line : preview.value().lines) {
+    previewLines_.push_back({line.what, line.fingerprint, line.usable});
+  }
+  previewKey_ = preview.value().key;
+  previewCanAdd_ = previewKey_.has_value();
+  previewProblem_ = preview.value().problem;
+  say("", "");
 }
 
 void KeysScreen::confirmCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -367,71 +382,123 @@ void KeysScreen::exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::Var
   });
 }
 
-void KeysScreen::importKeyBackup(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  const auto role = roleFromName(newRole_);
-  if (backupPassphrase_.empty() || !role) {
+bool KeysScreen::keyBackupImportReady(Role &role) {
+  const auto chosen = roleFromName(newRole_);
+  if (backupPassphrase_.empty() || !chosen) {
     say("Choose the key's role (Add a key), and type the key backup's passphrase (Backup) first.");
+    return false;
+  }
+  role = *chosen;
+  return true;
+}
+
+void KeysScreen::importKeyBackup(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  Role role = Role::Admin;
+  if (!keyBackupImportReady(role)) {
     return;
   }
-  app_->chooseFileToOpen(kKeyBackups, [this, role = *role](std::optional<std::string> path) {
-    if (!path) {
-      return;
+  app_->chooseFileToOpen(kKeyBackups, [this, role](std::optional<std::string> path) {
+    if (path) {
+      importKeyBackupFile(*path, role);
     }
-    auto text = readFile(*path);
-    if (!text) {
-      say(text.error().message);
-      return;
-    }
-    busy_ = true;
-    say("", "Opening the key backup…");
-    auto passphrase = std::make_shared<std::string>(backupPassphrase_);
-    auto result = std::make_shared<std::string>();
-    auto json = std::make_shared<std::string>(text.value());
-    app_->runInBackground(
-        [this, passphrase, result, json, role] {
-          auto key = apps::importKeyBackup(session_.vault, *json, *passphrase, role);
-          sodium_memzero(passphrase->data(), passphrase->size());
-          *result = key ? "" : key.error().message;
-        },
-        [this, result] {
-          busy_ = false;
-          reload();
-          say(*result, result->empty() ? "Key imported. Back the vault up." : "");
-        });
   });
 }
 
-void KeysScreen::restore(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void KeysScreen::importKeyBackupFile(const std::string &path, Role role) {
+  auto text = readFile(path);
+  if (!text) {
+    say(text.error().message);
+    return;
+  }
+  busy_ = true;
+  say("", "Opening the key backup…");
+  auto passphrase = std::make_shared<std::string>(backupPassphrase_);
+  auto result = std::make_shared<std::string>();
+  auto json = std::make_shared<std::string>(text.value());
+  app_->runInBackground(
+      [this, passphrase, result, json, role] {
+        auto key = apps::importKeyBackup(session_.vault, *json, *passphrase, role);
+        sodium_memzero(passphrase->data(), passphrase->size());
+        *result = key ? "" : key.error().message;
+      },
+      [this, result] {
+        busy_ = false;
+        reload();
+        say(*result, result->empty() ? "Key imported. Back the vault up." : "");
+      });
+}
+
+bool KeysScreen::restoreReady() {
   if (backupPassphrase_.empty()) {
     say("Type the backup's passphrase first.");
+    return false;
+  }
+  return true;
+}
+
+void KeysScreen::restore(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (!restoreReady()) {
     return;
   }
   app_->chooseFileToOpen(kBackups, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      restoreFile(*path);
     }
-    busy_ = true;
-    say("", "Reading the backup…");
-    auto passphrase = std::make_shared<std::string>(backupPassphrase_);
-    auto result = std::make_shared<std::string>();
-    auto added = std::make_shared<size_t>(0);
-    app_->runInBackground(
-        [this, passphrase, result, added, path = *path] {
-          if (auto restored = session_.vault.importBackup(path, *passphrase)) {
-            *added = restored.value().size();
-          } else {
-            *result = restored.error().message;
-          }
-          sodium_memzero(passphrase->data(), passphrase->size());
-        },
-        [this, result, added] {
-          busy_ = false;
-          sodium_memzero(backupPassphrase_.data(), backupPassphrase_.size());
-          backupPassphrase_.clear();
-          reload();
-          say(*result, result->empty() ? "Restored " + std::to_string(*added) + " key(s)." : "");
-        });
   });
+}
+
+void KeysScreen::restoreFile(const std::string &path) {
+  busy_ = true;
+  say("", "Reading the backup…");
+  auto passphrase = std::make_shared<std::string>(backupPassphrase_);
+  auto result = std::make_shared<std::string>();
+  auto added = std::make_shared<size_t>(0);
+  app_->runInBackground(
+      [this, passphrase, result, added, path] {
+        if (auto restored = session_.vault.importBackup(path, *passphrase)) {
+          *added = restored.value().size();
+        } else {
+          *result = restored.error().message;
+        }
+        sodium_memzero(passphrase->data(), passphrase->size());
+      },
+      [this, result, added] {
+        busy_ = false;
+        sodium_memzero(backupPassphrase_.data(), backupPassphrase_.size());
+        backupPassphrase_.clear();
+        reload();
+        say(*result, result->empty() ? "Restored " + std::to_string(*added) + " key(s)." : "");
+      });
+}
+
+std::string KeysScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return "Drop one file at a time.";
+  }
+  if (busy_) {
+    return "Wait for the current step to finish.";
+  }
+  const std::string &path = paths.front();
+  const std::string extension = fileExtension(path);
+  Role role = Role::Admin;
+  if (extension == "key" || extension == "pub") {
+    if (keyImportReady(role)) {
+      importKeyFile(extension == "pub" ? std::filesystem::path(path).replace_extension(".key").string() : path, role);
+    }
+  } else if (matchesFilters(path, kKeyBackups)) {
+    if (keyBackupImportReady(role)) {
+      importKeyBackupFile(path, role);
+    }
+  } else if (matchesFilters(path, kBackups)) {
+    if (restoreReady()) {
+      restoreFile(path);
+    }
+  } else if (matchesFilters(path, kKeyCardFiles)) {
+    addCardFile(path);
+  } else {
+    return "Drop a key (.key or .pub), a key backup (.ppkey), a vault backup (.ppbackup) or a key card (.ppcard).";
+  }
+  return "";
 }
 
 } // namespace apps::ui_host

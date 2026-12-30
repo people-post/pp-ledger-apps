@@ -57,6 +57,8 @@ strong { font-weight: bold; }
 .fp:hover { background-color: #eff6ff; }
 .copied-tip { position: absolute; z-index: 10; font-size: 13dp; padding: 2dp 8dp; border-radius: 4dp;
   background-color: #ecfdf5; color: #065f46; }
+.drop-tip { position: absolute; z-index: 10; top: 12dp; right: 12dp; max-width: 420dp; font-size: 14dp; padding: 8dp 12dp;
+  border-radius: 6dp; background-color: #fef2f2; color: #b91c1c; }
 .error { color: #b91c1c; background-color: #fef2f2; padding: 8dp 12dp; border-radius: 6dp; margin: 8dp 0; }
 .notice { color: #065f46; background-color: #ecfdf5; padding: 8dp 12dp; border-radius: 6dp; margin: 8dp 0; }
 .warning { color: #92400e; background-color: #fffbeb; padding: 8dp 12dp; border-radius: 6dp; margin: 8dp 0; }

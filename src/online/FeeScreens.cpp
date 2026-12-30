@@ -155,23 +155,37 @@ void RoundsScreen::startNext(ui::DataModelHandle, ui::Event &, const ui::Variant
 
 void RoundsScreen::importRound(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(kRoundFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      importRoundFile(*path);
     }
-    auto text = readFile(*path);
-    auto round = text ? fees::roundFromJson(text.value()) : pp::Roe<fees::Round>(text.error());
-    if (!round) {
-      say(round.error().message + ".");
-      return;
-    }
-    desk_.book().put(round.value());
-    if (auto saved = desk_.save(); !saved) {
-      say(saved.error().message);
-      return;
-    }
-    willShow();
-    say("", "Round " + std::to_string(round.value().number) + " kept: its digest matches its contents.");
   });
+}
+
+void RoundsScreen::importRoundFile(const std::string &path) {
+  auto text = readFile(path);
+  auto round = text ? fees::roundFromJson(text.value()) : pp::Roe<fees::Round>(text.error());
+  if (!round) {
+    say(round.error().message + ".");
+    return;
+  }
+  desk_.book().put(round.value());
+  if (auto saved = desk_.save(); !saved) {
+    say(saved.error().message);
+    return;
+  }
+  willShow();
+  say("", "Round " + std::to_string(round.value().number) + " kept: its digest matches its contents.");
+}
+
+std::string RoundsScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return "Drop one round file.";
+  }
+  if (!ui_host::matchesFilters(paths.front(), kRoundFiles)) {
+    return "Drop a fee round file (.json).";
+  }
+  importRoundFile(paths.front());
+  return "";
 }
 
 void RoundsScreen::exportRound(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
@@ -454,52 +468,66 @@ void RelaysScreen::remove(ui::DataModelHandle, ui::Event &, const ui::VariantLis
 
 void RelaysScreen::importCsv(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(kCsvFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      importCsvFile(*path);
     }
-    auto text = readFile(*path);
-    if (!text) {
-      say(text.error().message);
-      return;
-    }
-    // Lines "relay (name or peer id),uptime%": the relays not listed keep what they have.
-    size_t matched = 0;
-    std::vector<std::string> unknown;
-    std::istringstream lines(text.value());
-    for (std::string line; std::getline(lines, line);) {
-      line = trimmed(line.substr(0, line.find('#')));
-      const auto comma = line.find(',');
-      if (line.empty() || comma == std::string::npos) {
-        continue;
-      }
-      const std::string who = trimmed(line.substr(0, comma));
-      const std::string uptime = trimmed(line.substr(comma + 1));
-      if (!fees::parsePercent(uptime)) {
-        continue; // a header line
-      }
-      bool found = false;
-      for (auto &row : rows_) {
-        if (row.name == who || (!row.peerId.empty() && row.peerId == who)) {
-          row.uptime = uptime;
-          found = true;
-        }
-      }
-      if (found) {
-        ++matched;
-      } else {
-        unknown.push_back(who);
-      }
-    }
-    std::string notice = std::to_string(matched) + " relays' uptime read from " +
-                         std::filesystem::path(*path).filename().string() + ".";
-    if (!unknown.empty()) {
-      notice += " Not in the list: " + unknown.front() + (unknown.size() > 1 ? " and others" : "") + ".";
-    }
-    if (source_.empty()) {
-      source_ = std::filesystem::path(*path).filename().string();
-    }
-    say("", notice + " Check them, then keep them.");
   });
+}
+
+void RelaysScreen::importCsvFile(const std::string &path) {
+  auto text = readFile(path);
+  if (!text) {
+    say(text.error().message);
+    return;
+  }
+  // Lines "relay (name or peer id),uptime%": the relays not listed keep what they have.
+  size_t matched = 0;
+  std::vector<std::string> unknown;
+  std::istringstream lines(text.value());
+  for (std::string line; std::getline(lines, line);) {
+    line = trimmed(line.substr(0, line.find('#')));
+    const auto comma = line.find(',');
+    if (line.empty() || comma == std::string::npos) {
+      continue;
+    }
+    const std::string who = trimmed(line.substr(0, comma));
+    const std::string uptime = trimmed(line.substr(comma + 1));
+    if (!fees::parsePercent(uptime)) {
+      continue; // a header line
+    }
+    bool found = false;
+    for (auto &row : rows_) {
+      if (row.name == who || (!row.peerId.empty() && row.peerId == who)) {
+        row.uptime = uptime;
+        found = true;
+      }
+    }
+    if (found) {
+      ++matched;
+    } else {
+      unknown.push_back(who);
+    }
+  }
+  std::string notice = std::to_string(matched) + " relays' uptime read from " +
+                       std::filesystem::path(path).filename().string() + ".";
+  if (!unknown.empty()) {
+    notice += " Not in the list: " + unknown.front() + (unknown.size() > 1 ? " and others" : "") + ".";
+  }
+  if (source_.empty()) {
+    source_ = std::filesystem::path(path).filename().string();
+  }
+  say("", notice + " Check them, then keep them.");
+}
+
+std::string RelaysScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return "Drop one CSV file.";
+  }
+  if (!ui_host::matchesFilters(paths.front(), kCsvFiles)) {
+    return "Drop an uptime file (.csv).";
+  }
+  importCsvFile(paths.front());
+  return "";
 }
 
 void RelaysScreen::keep(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {

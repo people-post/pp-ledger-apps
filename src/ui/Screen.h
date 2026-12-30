@@ -4,6 +4,7 @@
 #include <ui/data/DataModelHandle.h>
 
 #include <string>
+#include <vector>
 
 namespace ui {
 class Context;
@@ -22,6 +23,12 @@ public:
   bool build(UiApp &app);
   /** Before the screen is shown: refresh what it shows. */
   virtual void willShow() {}
+
+  /**
+   * Files dropped on the window while this screen is shown: an empty string when taken, else why not (shown to the
+   * person). Paths are regular files (not directories or links); the extension alone is not proof of the content.
+   */
+  virtual std::string acceptDroppedFiles(const std::vector<std::string> &paths);
 
   ui::ElementDocument *document() const { return document_; }
 

@@ -332,18 +332,32 @@ void BeaconScreen::willShow() {
 
 void BeaconScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      chooseCardFile(*path);
     }
-    auto card = loadKeyCard(*path, Role::Beacon);
-    if (!card) {
-      say(card.error().message);
-      return;
-    }
-    chosenKey_ = card.value().publicKey;
-    chosen_ = card.value().name + " (" + op::fingerprint(chosenKey_) + ")";
-    say("", "Check the fingerprint with the beacon's operator.");
   });
+}
+
+void BeaconScreen::chooseCardFile(const std::string &path) {
+  auto card = loadKeyCard(path, Role::Beacon);
+  if (!card) {
+    say(card.error().message);
+    return;
+  }
+  chosenKey_ = card.value().publicKey;
+  chosen_ = card.value().name + " (" + op::fingerprint(chosenKey_) + ")";
+  say("", "Check the fingerprint with the beacon's operator.");
+}
+
+std::string BeaconScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return "Drop one key card.";
+  }
+  if (!ui_host::matchesFilters(paths.front(), ui_host::kKeyCardFiles)) {
+    return "Drop the beacon's key card (.ppcard).";
+  }
+  chooseCardFile(paths.front());
+  return "";
 }
 
 void BeaconScreen::makeCertificate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {

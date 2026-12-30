@@ -18,4 +18,6 @@ bool Screen::build(UiApp &app) {
   return document_ != nullptr;
 }
 
+std::string Screen::acceptDroppedFiles(const std::vector<std::string> &) { return "This page does not take files."; }
+
 } // namespace apps::ui_host

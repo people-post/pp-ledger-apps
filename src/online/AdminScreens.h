@@ -86,6 +86,7 @@ public:
   BeaconScreen(Online &online, ui_host::Session &session, std::function<void(const std::string &)> made)
       : OperationForm(online, std::move(made)), session_(session) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
 protected:
   std::string modelName() const override { return "beacon"; }
@@ -95,6 +96,7 @@ protected:
 
 private:
   void chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void chooseCardFile(const std::string &path);
   void makeCertificate(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   ui_host::Session &session_;
   std::string current_;

@@ -19,6 +19,7 @@ public:
   void willShow() override;
   /** Open `path` for review (a file given on the command line). */
   void open(const std::string &path);
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
   struct Line {
     std::string label;
@@ -45,6 +46,7 @@ private:
   void sign(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void close(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void addCopies(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void addCopyFiles(const std::vector<std::string> &paths);
   void saveMerged(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void submit(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void show();

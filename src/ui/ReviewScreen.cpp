@@ -251,20 +251,42 @@ void ReviewScreen::addCopies(ui::DataModelHandle, ui::Event &, const ui::Variant
     return;
   }
   app_->chooseFilesToOpen(kOperationFiles, [this](std::vector<std::string> paths) {
-    if (paths.empty() || !review_) {
-      return;
+    if (!paths.empty()) {
+      addCopyFiles(paths);
     }
-    auto added = apps::addCopies(*review_, paths);
-    if (!added) {
-      say(added.error().message + ".");
-      return;
-    }
-    const size_t gained = added.value();
-    unsaved_ = gained > 0;
-    show();
-    say("", gained == 0 ? "No new signatures in those copies."
-                        : "Added " + std::to_string(gained) + " signature(s). Save the merged operation.");
   });
+}
+
+void ReviewScreen::addCopyFiles(const std::vector<std::string> &paths) {
+  if (!review_) {
+    return;
+  }
+  auto added = apps::addCopies(*review_, paths);
+  if (!added) {
+    say(added.error().message + ".");
+    return;
+  }
+  const size_t gained = added.value();
+  unsaved_ = gained > 0;
+  show();
+  say("", gained == 0 ? "No new signatures in those copies."
+                      : "Added " + std::to_string(gained) + " signature(s). Save the merged operation.");
+}
+
+std::string ReviewScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  for (const auto &path : paths) {
+    if (!matchesFilters(path, kOperationFiles)) {
+      return "Drop operation files (.ppop, or the .json ones saved before).";
+    }
+  }
+  if (review_) { // an operation is open: the files are copies of it, signed apart
+    addCopyFiles(paths);
+  } else if (paths.size() == 1) {
+    open(paths.front());
+  } else {
+    return "Drop one operation file to open it.";
+  }
+  return "";
 }
 
 void ReviewScreen::saveMerged(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {

@@ -19,6 +19,7 @@ public:
   /** `role`: the role new keys start with ("admin", "owner", …: Roles.h). */
   explicit KeysScreen(Session &session, std::string role = "admin") : session_(session), newRole_(std::move(role)) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
   struct KeyRow {
     std::string id;
@@ -55,6 +56,15 @@ private:
   void exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void importKeyBackup(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void restore(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** The file steps of the buttons above, once a file is chosen or dropped. */
+  void importKeyFile(const std::string &path, Role role);
+  void addCardFile(const std::string &path);
+  void importKeyBackupFile(const std::string &path, Role role);
+  void restoreFile(const std::string &path);
+  /** The checks before a file import; false (said) when it cannot start. */
+  bool keyImportReady(Role &role);
+  bool keyBackupImportReady(Role &role);
+  bool restoreReady();
   void reload();
   /** Forgets the card being added (cancelled, or added). */
   void clearPreview();
