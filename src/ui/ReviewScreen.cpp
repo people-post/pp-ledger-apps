@@ -100,11 +100,17 @@ pp::Roe<ReviewScreen::Imported> ReviewScreen::importFile(OperationStore &store, 
   const auto &operation = review.value().operation;
   Imported imported;
   imported.id = OperationStore::idOf(operation);
-  imported.isNew = !store.meta(imported.id);
-  if (auto added = store.add(operation, "Imported file"); !added) {
-    return added.error();
+  auto stored = store.list({.id = imported.id});
+  if (!stored) {
+    return stored.error();
   }
-  // Stored just now, the file is the original and adds nothing; otherwise it is a copy to attach.
+  imported.isNew = stored.value().empty();
+  if (imported.isNew) {
+    if (auto added = store.add(operation, "Imported file"); !added) {
+      return added.error();
+    }
+    return imported;
+  }
   auto gained = store.attachSignedCopy(imported.id, operation, "imported:" + std::filesystem::path(path).filename().string());
   if (!gained) {
     return gained.error();
@@ -157,13 +163,14 @@ void ReviewScreen::importFiles(const std::vector<std::string> &paths) {
 bool ReviewScreen::load(const std::string &id) {
   OperationStore store(session_.vault);
   auto review = store.open(id);
-  const auto meta = store.meta(id);
-  if (!review || !meta) {
+  const auto listed = store.list({.id = id});
+  if (!review || !listed || listed.value().empty()) {
     review_.reset();
     entryId_.clear();
-    error_ = review ? meta.error().message : review.error().message;
+    error_ = !review ? review.error().message : !listed ? listed.error().message : "No operation " + id + " in the vault";
     return false;
   }
+  const auto meta = listed.value().front();
   if (id != entryId_) {
     submitStatus_.clear();
     submitted_ = false;
@@ -172,10 +179,10 @@ bool ReviewScreen::load(const std::string &id) {
   }
   review_ = std::move(review.value());
   entryId_ = id;
-  file_ = meta.value().origin;
-  if (meta.value().status == OperationStatus::Submitted) {
+  file_ = meta.origin;
+  if (meta.status == OperationStatus::Submitted) {
     submitted_ = true;
-    submitStatus_ = meta.value().block != 0 ? "Submitted, in block " + std::to_string(meta.value().block) + "."
+    submitStatus_ = meta.block != 0 ? "Submitted, in block " + std::to_string(meta.block) + "."
                                             : "Submitted.";
   }
   return true;
@@ -324,7 +331,7 @@ void ReviewScreen::sign(ui::DataModelHandle, ui::Event &, const ui::VariantList 
     return;
   }
   OperationStore store(session_.vault);
-  if (auto recorded = store.recordLocalSignature(entryId_, signedCopy, keyId); !recorded) {
+  if (auto recorded = store.attachSignedCopy(entryId_, signedCopy, "vault:" + keyId); !recorded) {
     say(recorded.error().message);
     return;
   }
@@ -393,7 +400,7 @@ void ReviewScreen::exportMerged(ui::DataModelHandle, ui::Event &, const ui::Vari
       return;
     }
     OperationStore store(session_.vault);
-    if (auto saved = store.exportTo(id, *path, ExportWhich::Merged); !saved) {
+    if (auto saved = store.exportTo(id, *path); !saved) {
       say(saved.error().message);
       return;
     }

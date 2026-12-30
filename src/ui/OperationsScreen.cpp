@@ -211,7 +211,7 @@ void OperationsScreen::exportOne(ui::DataModelHandle, ui::Event &, const ui::Var
       return;
     }
     OperationStore store(session_.vault);
-    if (auto saved = store.exportTo(id, *path, ExportWhich::Merged); !saved) {
+    if (auto saved = store.exportTo(id, *path); !saved) {
       say(saved.error().message);
       return;
     }

@@ -5,7 +5,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
+#include <filesystem>
+
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 
 namespace apps {
 
@@ -19,6 +25,35 @@ constexpr size_t kIdLength = 32;
 constexpr const char *kMetaPrefix = "opm-";
 constexpr const char *kBodyPrefix = "op-";
 constexpr const char *kSuffix = ".json";
+// In the vault directory, not its files directory: a leading '.' is no vault file name, so it is never listed or backed up.
+constexpr const char *kLockName = ".operations.lock";
+
+/** Exclusive advisory lock for a read-modify-write; released on destruction (closing the descriptor). */
+class StoreLock {
+public:
+  explicit StoreLock(const std::string &vaultDir) {
+    fd_ = ::open((std::filesystem::path(vaultDir) / kLockName).c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    while (fd_ >= 0 && ::flock(fd_, LOCK_EX) != 0) {
+      if (errno != EINTR) {
+        ::close(fd_);
+        fd_ = -1;
+      }
+    }
+  }
+  ~StoreLock() {
+    if (fd_ >= 0) {
+      ::close(fd_);
+    }
+  }
+  StoreLock(const StoreLock &) = delete;
+  StoreLock &operator=(const StoreLock &) = delete;
+  bool held() const { return fd_ >= 0; }
+
+private:
+  int fd_{-1};
+};
+
+pp::Error lockError() { return pp::Error("Cannot lock the vault's operations"); }
 
 int64_t now() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -220,6 +255,40 @@ pp::Roe<op::Operation> mergedOf(const Body &body) {
   return op::merge(all);
 }
 
+/** Attach `signedCopy` to a stored entry, the lock held: only if it adds a signer; the signers it adds. */
+pp::Roe<size_t> attachLocked(Vault &vault, EntryMeta &meta, Body &body, const op::Operation &signedCopy,
+                             const std::string &source) {
+  const auto before = mergedOf(body);
+  if (!before) {
+    return before.error();
+  }
+  const auto signedBefore = fingerprints(op::check(before.value()).signedBy);
+  const auto signers = fingerprints(op::check(signedCopy).signedBy);
+  // Judged against everything signed so far, not against the original alone.
+  if (std::includes(signedBefore.begin(), signedBefore.end(), signers.begin(), signers.end())) {
+    return size_t{0};
+  }
+  CopyMeta copy;
+  copy.id = pp::ledger::utl::hexEncode(pp::ledger::utl::sha256Raw(op::toJson(signedCopy))).substr(0, 16);
+  copy.source = source;
+  copy.addedAt = now();
+  copy.signedBy = signers;
+  body.copies.emplace_back(copy.id, signedCopy);
+  auto after = mergedOf(body);
+  if (!after) {
+    return after.error();
+  }
+  meta.copies.push_back(std::move(copy));
+  meta.signedBy = fingerprints(op::check(after.value()).signedBy);
+  if (auto written = vault.writeFile(bodyName(meta.id), bodyToJson(body)); !written) {
+    return written.error();
+  }
+  if (auto written = vault.writeFile(metaName(meta.id), metaToJson(meta)); !written) {
+    return written.error();
+  }
+  return meta.signedBy.size() - signedBefore.size();
+}
+
 } // namespace
 
 std::string OperationStore::idOf(const op::Operation &operation) {
@@ -238,23 +307,52 @@ pp::Roe<EntryMeta> OperationStore::add(const op::Operation &operation, const std
   EntryMeta meta;
   meta.digest = operationDigest(operation);
   meta.id = meta.digest.substr(0, kIdLength);
+  StoreLock lock(vault_.dir());
+  if (!lock.held()) {
+    return lockError();
+  }
   auto stored = vault_.readFile(metaName(meta.id));
   if (!stored) {
     return stored.error();
   }
+  Body body;
   if (!stored.value().empty()) {
-    return metaFromJson(stored.value());
+    auto existing = metaFromJson(stored.value());
+    if (!existing) {
+      return existing.error();
+    }
+    meta = std::move(existing.value());
+    if (meta.digest != operationDigest(operation)) {
+      return pp::Error("Another operation is stored under the same id");
+    }
+    auto raw = vault_.readFile(bodyName(meta.id));
+    if (!raw) {
+      return raw.error();
+    }
+    if (!raw.value().empty()) {
+      auto parsed = bodyFromJson(raw.value());
+      if (!parsed) {
+        return parsed.error();
+      }
+      body = std::move(parsed.value());
+      if (auto attached = attachLocked(vault_, meta, body, operation, "added:" + origin); !attached) {
+        return attached.error();
+      }
+      return meta;
+    }
+    // The body was lost: the copies it held went with it.
+    meta.copies.clear();
+  } else {
+    meta.origin = origin;
+    meta.kind = op::kindName(op::kindOf(operation));
+    meta.title = summary.value().title;
+    meta.networkId = operation.networkId;
+    meta.createdAt = operation.createdAt;
+    meta.storedAt = now();
+    meta.needed = check.needed;
   }
-  meta.origin = origin;
-  meta.kind = op::kindName(op::kindOf(operation));
-  meta.title = summary.value().title;
-  meta.networkId = operation.networkId;
-  meta.createdAt = operation.createdAt;
-  meta.storedAt = now();
-  meta.needed = check.needed;
   meta.signedBy = fingerprints(check.signedBy);
   // Body first: an entry exists only once its meta does.
-  Body body;
   body.original = operation;
   if (auto written = vault_.writeFile(bodyName(meta.id), bodyToJson(body)); !written) {
     return written.error();
@@ -265,28 +363,38 @@ pp::Roe<EntryMeta> OperationStore::add(const op::Operation &operation, const std
   return meta;
 }
 
-pp::Roe<EntryMeta> OperationStore::meta(const std::string &id) const { return readMeta(vault_, id); }
-
 pp::Roe<std::vector<EntryMeta>> OperationStore::list(const EntryFilter &filter) const {
-  auto names = vault_.listFiles(kMetaPrefix);
-  if (!names) {
-    return names.error();
+  std::vector<std::string> ids;
+  if (!filter.id.empty()) {
+    ids.push_back(filter.id);
+  } else {
+    auto names = vault_.listFiles(kMetaPrefix);
+    if (!names) {
+      return names.error();
+    }
+    for (const auto &name : names.value()) {
+      if (const std::string id = idInName(name, kMetaPrefix); !id.empty()) {
+        ids.push_back(id);
+      }
+    }
   }
   std::vector<EntryMeta> out;
-  for (const auto &name : names.value()) {
-    const std::string id = idInName(name, kMetaPrefix);
-    if (id.empty()) {
-      continue;
+  for (const auto &id : ids) {
+    auto json = validId(id) ? vault_.readFile(metaName(id)) : pp::Roe<std::string>(std::string());
+    if (!json) {
+      return json.error();
     }
-    auto meta = readMeta(vault_, id);
+    if (json.value().empty()) {
+      continue; // not stored (or removed since the listing)
+    }
+    auto meta = metaFromJson(json.value());
     if (!meta) {
       return meta.error();
     }
     const auto &m = meta.value();
     if ((!filter.origin.empty() && m.origin != filter.origin) || (!filter.kind.empty() && m.kind != filter.kind) ||
         (!filter.networkId.empty() && m.networkId != filter.networkId) ||
-        (filter.onlyOpen && m.status != OperationStatus::Open) ||
-        (filter.onlySubmitted && m.status != OperationStatus::Submitted)) {
+        (filter.status && m.status != *filter.status)) {
       continue;
     }
     out.push_back(std::move(meta.value()));
@@ -322,7 +430,10 @@ pp::Roe<Review> OperationStore::open(const std::string &id) const {
 
 pp::Roe<size_t> OperationStore::attachSignedCopy(const std::string &id, const op::Operation &signedCopy,
                                                  const std::string &source) {
-  // Read afresh and only add: a copy stored by another process in between is kept.
+  StoreLock lock(vault_.dir());
+  if (!lock.held()) {
+    return lockError();
+  }
   auto meta = readMeta(vault_, id);
   if (!meta) {
     return meta.error();
@@ -339,55 +450,10 @@ pp::Roe<size_t> OperationStore::attachSignedCopy(const std::string &id, const op
   if (!body) {
     return body.error();
   }
-  const auto before = mergedOf(body.value());
-  if (!before) {
-    return before.error();
-  }
-  const auto signers = fingerprints(copyCheck.signedBy);
-  const bool known = signers == fingerprints(op::check(body.value().original).signedBy) ||
-                     std::any_of(meta.value().copies.begin(), meta.value().copies.end(),
-                                 [&](const CopyMeta &c) { return c.signedBy == signers; });
-  if (known) {
-    return size_t{0};
-  }
-  CopyMeta copy;
-  copy.id = pp::ledger::utl::hexEncode(pp::ledger::utl::sha256Raw(op::toJson(signedCopy))).substr(0, 16);
-  copy.source = source;
-  copy.addedAt = now();
-  copy.signedBy = signers;
-  body.value().copies.emplace_back(copy.id, signedCopy);
-  auto after = mergedOf(body.value());
-  if (!after) {
-    return after.error();
-  }
-  const auto checked = op::check(after.value());
-  meta.value().copies.push_back(std::move(copy));
-  meta.value().signedBy = fingerprints(checked.signedBy);
-  if (auto written = vault_.writeFile(bodyName(id), bodyToJson(body.value())); !written) {
-    return written.error();
-  }
-  if (auto written = vault_.writeFile(metaName(id), metaToJson(meta.value())); !written) {
-    return written.error();
-  }
-  return checked.signedBy.size() - op::check(before.value()).signedBy.size();
+  return attachLocked(vault_, meta.value(), body.value(), signedCopy, source);
 }
 
-pp::Roe<size_t> OperationStore::recordLocalSignature(const std::string &id, const op::Operation &signedCopy,
-                                                     const std::string &keyId) {
-  return attachSignedCopy(id, signedCopy, "vault:" + keyId);
-}
-
-pp::Roe<void> OperationStore::exportTo(const std::string &id, const std::string &path, ExportWhich which) {
-  if (which == ExportWhich::Original) {
-    if (auto meta = readMeta(vault_, id); !meta) {
-      return meta.error();
-    }
-    auto body = readBody(vault_, id);
-    if (!body) {
-      return body.error();
-    }
-    return op::save(body.value().original, path);
-  }
+pp::Roe<void> OperationStore::exportTo(const std::string &id, const std::string &path) {
   auto review = open(id);
   if (!review) {
     return review.error();
@@ -419,6 +485,10 @@ pp::Roe<std::vector<CopyNode>> OperationStore::tree(const std::string &id) const
 }
 
 pp::Roe<void> OperationStore::markSubmitted(const std::string &id, uint64_t block) {
+  StoreLock lock(vault_.dir());
+  if (!lock.held()) {
+    return lockError();
+  }
   auto meta = readMeta(vault_, id);
   if (!meta) {
     return meta.error();
@@ -430,39 +500,18 @@ pp::Roe<void> OperationStore::markSubmitted(const std::string &id, uint64_t bloc
 }
 
 pp::Roe<void> OperationStore::remove(const std::string &id) {
+  StoreLock lock(vault_.dir());
+  if (!lock.held()) {
+    return lockError();
+  }
   if (auto meta = readMeta(vault_, id); !meta) {
     return meta.error();
   }
-  // Meta first: the entry is gone at once, and a body left behind is compact()'s.
+  // Meta first: the entry is gone at once, and a body left behind is overwritten when the operation is added again.
   if (auto removed = vault_.removeFile(metaName(id)); !removed) {
     return removed;
   }
   return vault_.removeFile(bodyName(id));
-}
-
-pp::Roe<size_t> OperationStore::compact() {
-  auto bodies = vault_.listFiles(kBodyPrefix);
-  if (!bodies) {
-    return bodies.error();
-  }
-  size_t removed = 0;
-  for (const auto &name : bodies.value()) {
-    const std::string id = idInName(name, kBodyPrefix);
-    if (id.empty()) {
-      continue;
-    }
-    auto json = vault_.readFile(metaName(id));
-    if (!json) {
-      return json.error();
-    }
-    if (json.value().empty()) {
-      if (auto done = vault_.removeFile(name); !done) {
-        return done.error();
-      }
-      ++removed;
-    }
-  }
-  return removed;
 }
 
 } // namespace apps

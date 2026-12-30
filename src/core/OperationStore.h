@@ -5,6 +5,7 @@
 #include "core/Operations.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,14 +49,13 @@ struct EntryMeta {
 
 /** Empty fields match anything. */
 struct EntryFilter {
+  /** One entry by id (none listed when it is not stored). */
+  std::string id;
   std::string origin;
   std::string kind;
   std::string networkId;
-  bool onlyOpen{false};
-  bool onlySubmitted{false};
+  std::optional<OperationStatus> status;
 };
-
-enum class ExportWhich { Merged, Original };
 
 /** A copy under its parent: the largest copy whose signers are a strict subset of its own, else the original. */
 struct CopyNode {
@@ -65,8 +65,8 @@ struct CopyNode {
 };
 
 /**
- * Stateless over a vault: every call reads what is stored now. Copies are only ever added, so a write that
- * races another process's keeps both sets of copies.
+ * Stateless over a vault: every call reads what is stored now. Each read-modify-write holds an advisory
+ * lock file in the vault directory, so apps sharing a vault do not overwrite each other's changes.
  */
 class OperationStore {
 public:
@@ -75,26 +75,26 @@ public:
   /** The id an operation is stored under (the same for every copy of it). */
   static std::string idOf(const pp::ledger::operation::Operation &operation);
 
-  /** Store `operation`; the entry already stored for the same operation when there is one. */
+  /**
+   * Store `operation`. For one already stored, its signatures are attached as a copy and a lost body is
+   * rewritten; the entry is returned either way.
+   */
   pp::Roe<EntryMeta> add(const pp::ledger::operation::Operation &operation, const std::string &origin);
   /** Newest stored first. */
   pp::Roe<std::vector<EntryMeta>> list(const EntryFilter &filter = {}) const;
-  pp::Roe<EntryMeta> meta(const std::string &id) const;
   /** The original merged with its copies, reviewed as a file would be. */
   pp::Roe<Review> open(const std::string &id) const;
-  /** Attach a copy signed apart; the number of signers it adds (0: nothing new). Another operation is refused. */
+  /**
+   * Attach a copy signed apart; the number of signers it adds to those signed so far (0: nothing, and nothing
+   * is stored). Another operation is refused.
+   */
   pp::Roe<size_t> attachSignedCopy(const std::string &id, const pp::ledger::operation::Operation &signedCopy,
                                    const std::string &source);
-  /** Attach a copy signed here with vault key `keyId`. */
-  pp::Roe<size_t> recordLocalSignature(const std::string &id, const pp::ledger::operation::Operation &signedCopy,
-                                       const std::string &keyId);
-  /** Write the operation to `path` as a file (refuses an existing one). */
-  pp::Roe<void> exportTo(const std::string &id, const std::string &path, ExportWhich which);
+  /** Write the merged operation to `path` as a file (refuses an existing one). */
+  pp::Roe<void> exportTo(const std::string &id, const std::string &path);
   pp::Roe<std::vector<CopyNode>> tree(const std::string &id) const;
   pp::Roe<void> markSubmitted(const std::string &id, uint64_t block);
   pp::Roe<void> remove(const std::string &id);
-  /** Delete bodies left without an entry (a write that stopped between its two files); how many. */
-  pp::Roe<size_t> compact();
 
 private:
   Vault &vault_;
