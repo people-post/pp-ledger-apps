@@ -64,12 +64,19 @@ std::string spanText(int64_t seconds) {
   return std::to_string(seconds / unit) + name;
 }
 
+std::optional<int64_t> slotsSeconds(uint64_t slots, uint64_t slotSeconds) {
+  if (slotSeconds != 0 && slots > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / slotSeconds) {
+    return std::nullopt;
+  }
+  return static_cast<int64_t>(slots * slotSeconds);
+}
+
 std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
-  if (slotDuration == 0 || slotsPerEpoch == 0 ||
-      slotsPerEpoch > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / slotDuration) {
+  const auto length = slotsSeconds(slotsPerEpoch, slotDuration);
+  if (slotDuration == 0 || slotsPerEpoch == 0 || !length) {
     return "";
   }
-  const auto seconds = static_cast<int64_t>(slotDuration * slotsPerEpoch);
+  const int64_t seconds = *length;
   const int64_t unit = spanUnit(seconds).first;
   if (unit == 1) {
     return spanText(seconds);

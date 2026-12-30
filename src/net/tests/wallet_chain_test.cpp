@@ -320,6 +320,16 @@ TEST(WalletChainTest, SpansReadAsPeopleReadThem) {
   EXPECT_EQ(spanText(172'800), "2 days");
 }
 
+TEST(WalletChainTest, SlotsLastAsLongAsFitsInASpan) {
+  EXPECT_EQ(slotsSeconds(720, 5), 3'600);
+  EXPECT_EQ(slotsSeconds(0, 5), 0);
+  EXPECT_EQ(slotsSeconds(5, 0), 0);
+  EXPECT_EQ(slotsSeconds(static_cast<uint64_t>(INT64_MAX), 1), INT64_MAX);
+  EXPECT_FALSE(slotsSeconds(static_cast<uint64_t>(INT64_MAX) + 1, 1)) << "past any span: none, never wrapped";
+  EXPECT_FALSE(slotsSeconds(UINT64_MAX, UINT64_MAX));
+  EXPECT_FALSE(slotsSeconds(UINT64_MAX / 2, 3));
+}
+
 TEST(WalletChainTest, EpochLengthIsSlotTimesSlots) {
   EXPECT_EQ(epochLengthText(5, 720), "3600 s (60 min)");
   EXPECT_EQ(epochLengthText(5, 1'000), "5000 s (about 83 min)");

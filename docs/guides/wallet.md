@@ -45,10 +45,13 @@ is *proven absent*. What the wallet cannot prove
 - **Receive**: give the payer your account's number. *Copy number* (Accounts) puts it on the clipboard as plain
   digits, without the commas the screen groups it with. *Copy id* (Network) copies the network's id exactly as
   its card has it — the id a payment request names.
-- **Send** (Send… on an account): the account it goes to and the amount (and the token, if not the
-  native one). An issuer and its token can be typed by their domain — its symbol (`ACME`); the wallet
-  proves which account the domain is and shows it before you sign. Amounts show their token's symbol
-  (`1,000 ACME`), proven too. The wallet proves both accounts, then shows what the transfer does. If this wallet holds
+- **Send** (Send… on an account): the account it goes to and the amount, and the token from a list: the native
+  token, then each token the account holds (as Accounts proved it), shown by its symbol (`ACME`) or its number. If
+  the account has not been read, or the read failed, only the native token is offered, and the screen says why. The
+  account it goes to can be typed by its domain; the wallet proves which account that is. The wallet proves both
+  accounts, then shows a confirmation: the paying and receiving accounts, the token, the amount, the fee (the chain's
+  minimum, not selectable), the total taken, both balances before and after (*unknown* when not proven), the
+  signatures needed and held by this wallet, and when the signers' window ends. If this wallet holds
   enough of the account's keys: *Sign and send*; it follows the transfer into a block and proves the
   balance again. If others must sign too: *Save as an operation file…* and hand it to them
   ([Signing](signing.md)). Send from the menu offers the accounts this wallet can send from, and takes the only one
@@ -60,7 +63,7 @@ is *proven absent*. What the wallet cannot prove
 - **Pay a request** (Send… on the account that pays): paste the payment request a service gave you — the text
   starting `pp-pay-v1:` — and *Read and prepare*. The wallet pays only on the network it pinned, and only before the
   request ends. It proves the account the request pays and shows the request's fields: who it pays, the amount, its
-  reference and when it ends, then what you pay — the amount and the fee on top. Sent again (after an error), it
+  reference and when it ends, then the same confirmation, with the fee on top of the amount. Sent again (after an error), it
   is the same payment: the chain takes it once, and the wallet says it was sent before and waits for it.
 
 ## Open an account for someone
@@ -70,7 +73,7 @@ it to you. On Accounts, *Open one…* on the account that pays, then:
 
 1. *Choose their key card…* and check its fingerprint with them, by phone or in person.
 2. A number for the account (*Pick a free one*, or one you agreed), and what it starts with.
-3. *Check and prepare*: the wallet proves your account and that the number is free, and shows the fee. The account
+3. *Check and prepare*: the wallet proves your account and that the number is free, and shows the same confirmation (the receiving account is *new*). The account
    is **their key's alone**: you cannot sign for it or take anything back. The amount and the fee leave your
    account for good.
 4. *Sign and send*. Once it is in a block, the wallet proves the new account; *Copy number* and give it to them.

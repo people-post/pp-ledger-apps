@@ -11,8 +11,9 @@ included. At the start that limit is 0, so no minting happens until a config cha
 
 ## Config
 
-Each setting the chain lets you change is listed with its value now. Change the ones you mean to,
-and *Make the update…*. The change applies from the next epoch; only one change can wait at a time.
+Each setting the chain lets you change is listed with its current value and what it is for. Type new
+values for the ones you mean to (changed ones are highlighted), and *Make the update…* (off until
+something is changed). The change applies from the next epoch; only one change can wait at a time.
 The slot length and the epoch length are fixed at the start. When others review a change in a role
 app, they see exactly what it changes against the chain as it is now.
 
@@ -34,3 +35,4 @@ current admins are ticked.
 When the beacon's operator moves to a new signing key, they give you its key card (role "beacon").
 Choose it and *Make the certificate…*: once signed and submitted, the beacon signs with the new key.
 Do this only together with the beacon's operator.
+A card that is the beacon's current key, an admin key or a recovery key is refused when chosen.

@@ -46,6 +46,9 @@ struct VerifiedTip {
 /** "12 s", "5 min", "3 h", "2 days": a span of seconds as people read it (negative counts as 0). */
 std::string spanText(int64_t seconds);
 
+/** How long `slots` slots of `slotSeconds` each last; none when it is past any span (int64 seconds). */
+std::optional<int64_t> slotsSeconds(uint64_t slots, uint64_t slotSeconds);
+
 /** "3600 s (60 min)", "5000 s (about 83 min)", "90 s"; empty when either parameter is 0 (unknown) or the
  * product is past any span. */
 std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch);

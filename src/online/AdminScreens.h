@@ -6,6 +6,7 @@
 
 #include "core/KeyCard.h"
 
+#include <optional>
 #include <vector>
 
 namespace apps::online {
@@ -39,6 +40,10 @@ public:
     std::string title;
     std::string current;
     std::string next;
+    std::string purpose;
+    uint64_t value{0}; ///< the setting in force, as a number
+    bool changed{false}; ///< the New value differs from it (shown highlighted)
+    bool differs() const;
   };
 
 protected:
@@ -48,8 +53,11 @@ protected:
 
 private:
   void makeUpdate(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** Typing in a New field: Make the update follows whether any value differs from the current one. */
+  void edited(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   std::vector<Row> rows_;
   std::string pending_;
+  bool anyChanged_{false};
   /** The values the heartbeat warning was shown for: Make with the same values again makes it anyway. Cleared on
    * show. */
   std::string heartbeatWarnedFor_;
@@ -102,6 +110,9 @@ private:
   std::string chosen_;
   std::string chosenKey_;
   std::string hints_;
+  /** The proven chain from willShow; none until then, and a chosen card is checked against it once it is read (the
+   * certificate is checked again when it is made). */
+  std::optional<net::ChainInfo> chain_;
 };
 
 } // namespace apps::online
