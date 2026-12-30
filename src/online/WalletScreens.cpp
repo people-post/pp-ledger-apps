@@ -755,6 +755,12 @@ void AccountScreen::willShow() {
     session_.navigate("accounts");
     return;
   }
+  if (id_ != *desk_.selected) {
+    ++activityRound_; // another account's steps end with their round
+    activity_.reset();
+    shownActivity_.reset();
+    activityError_.clear();
+  }
   id_ = *desk_.selected;
   view_.error.clear();
   view_.notice.clear();
@@ -866,9 +872,11 @@ void AccountScreen::copyNumber() {
 
 void AccountScreen::readActivity() {
   auto verifier = desk_.verifier();
-  if (!verifier || view_.activityBusy) {
+  if (!verifier) {
     return;
   }
+  const uint64_t round = ++activityRound_; // a read in progress is dropped when its step ends
+  activity_.reset();                       // a step of it may still run: it keeps its own
   view_.activityBusy = true;
   activityError_.clear();
   showActivity();
@@ -883,49 +891,83 @@ void AccountScreen::readActivity() {
         *read = std::move(got.value());
         return "";
       },
-      [this, read, id](const std::string &error) {
-        view_.activityBusy = false;
-        if (id != id_) {
-          readActivity(); // another account's page came up meanwhile: its read was waiting on this one
+      [this, read, round](const std::string &error) {
+        if (round != activityRound_) {
           return;
         }
-        if (error.empty()) {
-          activity_ = read;
-        } else {
-          activityError_ = error;
+        if (!error.empty()) {
+          takeActivity(error);
+          return;
         }
-        showActivity();
+        activity_ = read;
+        walkActivity(round);
       });
+}
+
+void AccountScreen::walkActivity(uint64_t round) {
+  auto verifier = desk_.verifier();
+  if (round != activityRound_ || !activity_) {
+    return;
+  }
+  if (!verifier || !activity_->waiting() || app_->shown() != this) {
+    // Done, or the person left the page: the walk stops with it, and opening the page reads again.
+    takeActivity("");
+    return;
+  }
+  // One page of blocks a step: the other reads (the account, Send, Receive's watch) go between steps.
+  auto read = activity_;
+  online_.withChain(
+      [verifier, read](net::ChainLink &link) -> std::string {
+        auto walked = verifier->walk(link, *read);
+        return walked ? "" : walked.error().message;
+      },
+      [this, round](const std::string &error) {
+        if (round != activityRound_) {
+          return;
+        }
+        if (!error.empty()) {
+          takeActivity(error);
+          return;
+        }
+        walkActivity(round);
+      });
+}
+
+void AccountScreen::takeActivity(const std::string &error) {
+  view_.activityBusy = false;
+  activityError_ = error;
+  if (activity_ && activity_->accountId == id_ && !activity_->waiting()) {
+    shownActivity_ = ShownActivity{activity_->accountId, activity_->rows,        activity_->both,
+                                   activity_->listedFrom, activity_->tipHeight, !activity_->done()};
+  }
+  showActivity();
 }
 
 void AccountScreen::showOlder() {
   auto verifier = desk_.verifier();
-  if (!verifier || !view_.canShowOlder || view_.activityBusy || !activity_ || activity_->accountId != id_) {
+  if (!verifier || !view_.canShowOlder || view_.activityBusy || !activity_ || activity_->accountId != id_ ||
+      activity_->waiting() || activity_->done()) {
     return;
   }
+  const uint64_t round = activityRound_;
   view_.activityBusy = true;
   activityError_.clear();
   showActivity();
-  // A copy: one that fails part way is dropped, and the page keeps what it showed.
-  auto next = std::make_shared<net::ActivityRead>(*activity_);
-  const uint64_t id = id_;
+  auto read = activity_;
   online_.withChain(
-      [verifier, next](net::ChainLink &link) -> std::string {
-        auto down = verifier->older(link, *next);
+      [verifier, read](net::ChainLink &link) -> std::string {
+        auto down = verifier->older(link, *read);
         return down ? "" : down.error().message;
       },
-      [this, next, id](const std::string &error) {
-        view_.activityBusy = false;
-        if (id != id_) {
-          readActivity();
+      [this, round](const std::string &error) {
+        if (round != activityRound_) {
           return;
         }
-        if (error.empty()) {
-          activity_ = next;
-        } else {
-          activityError_ = error;
+        if (!error.empty()) {
+          takeActivity(error);
+          return;
         }
-        showActivity();
+        walkActivity(round);
       });
 }
 
@@ -934,7 +976,7 @@ void AccountScreen::showActivity() {
   view_.activityLine.clear();
   view_.activityNote.clear();
   view_.canShowOlder = false;
-  const net::ActivityRead *r = activity_ && activity_->accountId == id_ ? activity_.get() : nullptr;
+  const ShownActivity *r = shownActivity_ && shownActivity_->accountId == id_ ? &*shownActivity_ : nullptr;
   std::vector<std::string> notes;
   if (r) {
     auto named = [this, r](uint64_t id) {
@@ -974,7 +1016,10 @@ void AccountScreen::showActivity() {
     if (r->rows.empty()) {
       notes.push_back("No transfers in these blocks.");
     }
-    view_.canShowOlder = !r->done();
+    // Older blocks are listed from the same read, and only between steps (a step in the background works on it). One
+    // stopped part way (the page left, a failed step) is read again from the tip.
+    view_.canShowOlder =
+        r->more && !view_.activityBusy && activity_ && activity_->accountId == id_ && !activity_->waiting();
   }
   if (!activityError_.empty()) {
     notes.push_back("Could not read the activity: " + activityError_ + ".");

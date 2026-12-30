@@ -231,12 +231,19 @@ struct ActivityRead {
   uint64_t tipHeight{0};
   /** The lowest block listed: the listing covers it up to the tip. 0 once block 0 is. */
   uint64_t listedFrom{0};
-  /** Listed down to block 0: nothing older to show. */
+  /** Listed down to block 0: nothing older to list. */
   bool done() const { return listedFrom == 0; }
+  /** Listed and not checked yet: the blocks down to them are still to read (Verifier::walk). */
+  std::vector<pp::ledger::Client::TransferTo> pendingTo;
+  std::vector<pp::ledger::Client::TransferFrom> pendingFrom;
+  bool waiting() const { return !pendingTo.empty() || !pendingFrom.empty(); }
   /** Blocks one listing stretch covers (kActivityPageBlocks; fewer in tests). */
   uint64_t pageBlocks{0};
 
-  /** The run checked: the signed tip, its trail, and its blocks from the tip's down (records kept where rows are). */
+  /**
+   * The run checked: the signed tip, its trail, and its blocks from the tip's down. Records are kept only where rows
+   * are; what a block's hash does not cover (its committee, its producer's signatures) is dropped.
+   */
   pp::ledger::Client::SignedTip tip;
   std::optional<pp::ledger::AuthorityTrail> trail;
   std::vector<pp::ledger::Ledger::ChainNode> blocks;
@@ -320,16 +327,20 @@ public:
    */
   pp::Roe<bool> advance(ChainLink &link, InclusionWatch &watch, uint64_t pageBlocks = kInclusionPageBlocks);
   /**
-   * Account `id`'s transfers in the newest blocks, each checked in its block under the node's signed tip: listed
-   * down from the tip a stretch of `pageBlocks` at a time until one holds some, or kActivityScanPages are listed. A node built before transfers
-   * from an account were listed (it refuses version 3) is read for those to it only: ActivityRead::both says which.
+   * Start reading account `id`'s transfers: the node's signed tip checked, then its listing read down from the tip a
+   * stretch of `pageBlocks` at a time until one holds some, or kActivityScanPages are listed. What is listed waits for
+   * walk to check it. A node built before transfers from an account were listed (it refuses version 3) is read for
+   * those to it only: ActivityRead::both says which.
    */
   pp::Roe<ActivityRead> activity(ChainLink &link, uint64_t id, uint64_t pageBlocks = kActivityPageBlocks);
-  /**
-   * The next transfers down from `read.listedFrom`, as activity lists and checks them, under the same tip: the blocks
-   * are linked to the run read before. Nothing when `read` is done.
-   */
+  /** List the next stretches down from `read.listedFrom` as activity does, under the same tip. Nothing once done. */
   pp::Roe<void> older(ChainLink &link, ActivityRead &read);
+  /**
+   * Up to `pageBlocks` more blocks read down toward the transfers waiting, linked by hash to the run read before;
+   * once the run reaches the lowest, each is checked in its block (verify::checkTransfer, checkTransferFrom) and joins
+   * `read.rows`. Whether none waits. One page a call, so a caller lets other reads go between pages.
+   */
+  pp::Roe<bool> walk(ChainLink &link, ActivityRead &read, uint64_t pageBlocks = kInclusionPageBlocks);
 
   const pp::ledger::NetworkCard &card() const { return card_; }
 

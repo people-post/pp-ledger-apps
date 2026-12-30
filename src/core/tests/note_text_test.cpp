@@ -23,6 +23,11 @@ TEST(NoteTextTest, BytesThatAreNotPlainTextShowNothing) {
   EXPECT_EQ(noteText("pay \xE2\x80\xAE" "evil"), "");   // U+202E turns the text around it
   EXPECT_EQ(noteText("x\xE2\x81\xA6y"), "");            // U+2066
   EXPECT_EQ(noteText("\xC2\x85"), "");                  // a C1 control
+  EXPECT_EQ(noteText("a\xE2\x81\xAA" "b"), "");            // U+206A, a deprecated format character
+  EXPECT_EQ(noteText("a\xE2\x81\xAF" "b"), "");            // U+206F
+  EXPECT_EQ(noteText("a\xEF\xBF\xB9" "b"), "");            // U+FFF9, an interlinear annotation mark
+  EXPECT_EQ(noteText("a\xEF\xBF\xBB" "b"), "");            // U+FFFB
+  EXPECT_EQ(noteText("a\xEF\xBF\xBC" "b"), "a\xEF\xBF\xBC" "b"); // U+FFFC, the object replacement character, shows
 }
 
 TEST(NoteTextTest, LongTextIsCutByCharactersNotBytes) {

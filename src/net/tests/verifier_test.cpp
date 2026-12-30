@@ -467,6 +467,53 @@ std::vector<ActivityRow> rowsAt(const ActivityRead &read, uint64_t height) {
   return out;
 }
 
+/** Walk `read` until nothing listed waits; the calls it took. */
+size_t settle(Verifier &verifier, ChainLink &link, ActivityRead &read, uint64_t pageBlocks = kInclusionPageBlocks) {
+  size_t calls = 0;
+  for (;;) {
+    auto walked = verifier.walk(link, read, pageBlocks);
+    EXPECT_TRUE(walked) << (walked ? "" : walked.error().message);
+    ++calls;
+    if (!walked || walked.value()) {
+      return calls;
+    }
+  }
+}
+
+/** The account's activity, read and checked. */
+ActivityRead activityOf(Verifier &verifier, ChainLink &link, uint64_t id, uint64_t pageBlocks = kActivityPageBlocks) {
+  auto read = verifier.activity(link, id, pageBlocks);
+  EXPECT_TRUE(read) << (read ? "" : read.error().message);
+  if (!read) {
+    return {};
+  }
+  settle(verifier, link, read.value());
+  return read.value();
+}
+
+/** A node built before TX_TO_ACCOUNT version 3: it refuses a request of that version, as such a node does. */
+class RefusesVersion3 : public pp::ledger::ILedgerTransport {
+public:
+  explicit RefusesVersion3(std::unique_ptr<pp::ledger::ILedgerTransport> inner) : inner_(std::move(inner)) {}
+  Roe<std::string> roundTrip(const std::string &body, std::chrono::milliseconds timeout) override {
+    using pp::ledger::Client;
+    auto request = pp::ledger::utl::binaryUnpack<Client::Request>(body);
+    if (request && request.value().type == Client::T_REQ_TX_TO_ACCOUNT) {
+      auto asked = pp::ledger::utl::binaryUnpack<Client::TransfersToRequest>(request.value().payload);
+      if (asked && asked.value().version >= 3) {
+        Client::Response refusal;
+        refusal.errorCode = 100; // not a code the client names: it reaches the caller as E_SERVER_ERROR
+        refusal.payload = "Transfers to an account: a request of version 3, update needed";
+        return pp::ledger::utl::binaryPack(refusal);
+      }
+    }
+    return inner_->roundTrip(body, timeout);
+  }
+
+private:
+  std::unique_ptr<pp::ledger::ILedgerTransport> inner_;
+};
+
 } // namespace
 
 TEST_F(VerifierTest, ActivityListsTransfersBothWaysEachCheckedInItsBlockNewestFirst) {
@@ -476,33 +523,66 @@ TEST_F(VerifierTest, ActivityListsTransfersBothWaysEachCheckedInItsBlockNewestFi
   const auto first = sealOne(*chain, link, 11);
   const auto second = sealOne(*chain, link, 12);
 
-  auto paid = verifier.activity(link, payer);
-  ASSERT_TRUE(paid) << paid.error().message;
-  EXPECT_TRUE(paid.value().both);
-  EXPECT_TRUE(paid.value().done()) << "a short chain is one stretch";
-  auto out = rowsAt(paid.value(), second.block.index);
+  auto listed = verifier.activity(link, payer);
+  ASSERT_TRUE(listed) << listed.error().message;
+  EXPECT_TRUE(listed.value().rows.empty()) << "listed, not checked yet";
+  EXPECT_TRUE(listed.value().waiting());
+  const ActivityRead paid = activityOf(verifier, link, payer);
+  EXPECT_TRUE(paid.both);
+  EXPECT_TRUE(paid.done()) << "a short chain is one stretch";
+  EXPECT_FALSE(paid.waiting());
+  auto out = rowsAt(paid, second.block.index);
   ASSERT_EQ(out.size(), 1u);
   EXPECT_FALSE(out[0].incoming);
   EXPECT_EQ(out[0].counterpart, payee);
   EXPECT_EQ(out[0].amount, 12u);
   EXPECT_EQ(out[0].fee, 10'000u);
+  EXPECT_EQ(out[0].time, second.block.timestamp);
   EXPECT_FALSE(out[0].final) << "an hour's finality bound has not passed";
-  ASSERT_EQ(rowsAt(paid.value(), first.block.index).size(), 1u);
-  EXPECT_TRUE(std::is_sorted(paid.value().rows.begin(), paid.value().rows.end(),
+  ASSERT_EQ(rowsAt(paid, first.block.index).size(), 1u);
+  EXPECT_TRUE(std::is_sorted(paid.rows.begin(), paid.rows.end(),
                              [](const auto &a, const auto &b) { return a.height > b.height; }))
       << "newest first";
+  for (const auto &node : paid.blocks) {
+    EXPECT_TRUE(node.block.committee.empty() && node.block.producerSignatures.empty()) << "unhashed parts dropped";
+    if (rowsAt(paid, node.block.index).empty()) {
+      EXPECT_TRUE(node.block.records.empty()) << "records kept only where rows are";
+    } else {
+      EXPECT_FALSE(node.block.records.empty());
+    }
+  }
 
-  auto received = verifier.activity(link, payee);
-  ASSERT_TRUE(received) << received.error().message;
-  auto in = rowsAt(received.value(), first.block.index);
+  const ActivityRead received = activityOf(verifier, link, payee);
+  auto in = rowsAt(received, first.block.index);
   ASSERT_EQ(in.size(), 1u);
   EXPECT_TRUE(in[0].incoming);
   EXPECT_EQ(in[0].counterpart, payer);
   EXPECT_EQ(in[0].amount, 11u);
   // The account was opened and funded by a transfer to it: the oldest row.
-  ASSERT_FALSE(received.value().rows.empty());
-  EXPECT_TRUE(received.value().rows.back().incoming);
-  EXPECT_EQ(received.value().rows.back().type, pp::ledger::Ledger::T_NEW_USER);
+  ASSERT_FALSE(received.rows.empty());
+  EXPECT_TRUE(received.rows.back().incoming);
+  EXPECT_EQ(received.rows.back().type, pp::ledger::Ledger::T_NEW_USER);
+}
+
+TEST_F(VerifierTest, ActivityWalksItsBlocksAPageACallAndOtherReadsGoBetween) {
+  Verifier verifier(card());
+  const uint64_t payee = chain->accounts().at(1).id;
+  for (uint64_t i = 1; i <= 4; ++i) {
+    sealOne(*chain, link, i);
+  }
+  auto read = verifier.activity(link, payee);
+  ASSERT_TRUE(read) << read.error().message;
+  const uint64_t oldest = read.value().pendingTo.front().height; // the transfer that opened it, near block 0
+  ASSERT_GT(read.value().tipHeight - oldest, 2u);
+  auto step = verifier.walk(link, read.value(), 1);
+  ASSERT_TRUE(step) << step.error().message;
+  EXPECT_FALSE(step.value()) << "one block a call: not there yet";
+  EXPECT_TRUE(read.value().rows.empty());
+  EXPECT_TRUE(verifier.tip(link)) << "another read between pages";
+  const size_t calls = settle(verifier, link, read.value(), 1);
+  EXPECT_EQ(calls + 1, static_cast<size_t>(read.value().tipHeight - oldest)) << "a block a call, down to the oldest";
+  EXPECT_EQ(read.value().rows.size(), activityOf(verifier, link, payee).rows.size());
+  EXPECT_TRUE(verifier.older(link, read.value())) << "nothing older: no error";
 }
 
 TEST_F(VerifierTest, ActivityShowsOlderStretchByStretchUnderTheSameTip) {
@@ -512,26 +592,30 @@ TEST_F(VerifierTest, ActivityShowsOlderStretchByStretchUnderTheSameTip) {
   for (uint64_t i = 1; i <= 4; ++i) {
     heights.push_back(sealOne(*chain, link, i).block.index);
   }
-  auto whole = verifier.activity(link, payer);
-  ASSERT_TRUE(whole) << whole.error().message;
+  const ActivityRead whole = activityOf(verifier, link, payer);
 
   auto read = verifier.activity(link, payer, 1);
   ASSERT_TRUE(read) << read.error().message;
+  settle(verifier, link, read.value());
   EXPECT_FALSE(read.value().done());
   ASSERT_EQ(read.value().rows.size(), 1u) << "the newest block's alone";
   EXPECT_EQ(read.value().rows[0].height, heights.back());
   const uint64_t tip = read.value().tipHeight;
   sealOne(*chain, link, 5); // above the tip read under: not taken by the walk down
+  auto again = verifier.activity(link, payer, 1);
+  ASSERT_TRUE(again) << again.error().message;
+  EXPECT_FALSE(verifier.older(link, again.value())) << "older waits until what is listed is checked";
   while (!read.value().done()) {
     auto down = verifier.older(link, read.value());
     ASSERT_TRUE(down) << down.error().message;
+    settle(verifier, link, read.value());
   }
   EXPECT_EQ(read.value().tipHeight, tip);
-  ASSERT_EQ(read.value().rows.size(), whole.value().rows.size());
+  ASSERT_EQ(read.value().rows.size(), whole.rows.size());
   for (size_t i = 0; i < read.value().rows.size(); ++i) {
-    EXPECT_EQ(read.value().rows[i].height, whole.value().rows[i].height);
-    EXPECT_EQ(read.value().rows[i].index, whole.value().rows[i].index);
-    EXPECT_EQ(read.value().rows[i].amount, whole.value().rows[i].amount);
+    EXPECT_EQ(read.value().rows[i].height, whole.rows[i].height);
+    EXPECT_EQ(read.value().rows[i].index, whole.rows[i].index);
+    EXPECT_EQ(read.value().rows[i].amount, whole.rows[i].amount);
   }
   EXPECT_TRUE(verifier.older(link, read.value())) << "nothing older: no error";
 }
@@ -543,10 +627,13 @@ TEST_F(VerifierTest, ActivityBlocksThatDoNotLinkToTheRunAreRefused) {
   sealOne(*chain, link, 2);
   auto read = verifier.activity(link, payer, 1);
   ASSERT_TRUE(read) << read.error().message;
+  settle(verifier, link, read.value());
   ASSERT_FALSE(read.value().done());
+  ASSERT_TRUE(verifier.older(link, read.value()));
+  ASSERT_TRUE(read.value().waiting());
   auto &bottom = read.value().blocks.back().block.previousHash;
   bottom[0] = static_cast<char>(bottom[0] ^ 1); // as if another chain's
-  auto down = verifier.older(link, read.value());
+  auto down = verifier.walk(link, read.value());
   ASSERT_FALSE(down);
   EXPECT_EQ(down.error().code, kAnswerDoesNotCheck) << down.error().message;
 }
@@ -557,12 +644,30 @@ TEST_F(VerifierTest, ActivityRowsInBlocksFinalUnderTheTipSaySo) {
   const auto early = sealOne(*chain, link, 1);
   ASSERT_TRUE(chain->advance(3700)); // past the hour's finality bound
   const auto late = sealOne(*chain, link, 2);
-  auto read = verifier.activity(link, payer);
-  ASSERT_TRUE(read) << read.error().message;
-  auto old = rowsAt(read.value(), early.block.index);
-  auto recent = rowsAt(read.value(), late.block.index);
+  const ActivityRead read = activityOf(verifier, link, payer);
+  auto old = rowsAt(read, early.block.index);
+  auto recent = rowsAt(read, late.block.index);
   ASSERT_EQ(old.size(), 1u);
   ASSERT_EQ(recent.size(), 1u);
   EXPECT_TRUE(old[0].final);
   EXPECT_FALSE(recent[0].final);
+}
+
+TEST_F(VerifierTest, ANodeThatRefusesVersion3IsReadForTransfersToTheAccountOnly) {
+  Verifier verifier(card());
+  const uint64_t payer = chain->accounts().at(0).id;
+  const uint64_t payee = chain->accounts().at(1).id;
+  const auto sealed = sealOne(*chain, link, 7);
+  ChainLink older;
+  older.connect(std::make_unique<RefusesVersion3>(chain->transport()), "an older node");
+
+  const ActivityRead received = activityOf(verifier, older, payee);
+  EXPECT_FALSE(received.both);
+  auto in = rowsAt(received, sealed.block.index);
+  ASSERT_EQ(in.size(), 1u);
+  EXPECT_TRUE(in[0].incoming);
+
+  const ActivityRead paid = activityOf(verifier, older, payer);
+  EXPECT_FALSE(paid.both);
+  EXPECT_TRUE(rowsAt(paid, sealed.block.index).empty()) << "what it paid is not listed by such a node";
 }

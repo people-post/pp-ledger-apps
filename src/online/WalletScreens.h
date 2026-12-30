@@ -156,9 +156,13 @@ private:
   void read();
   /** The page from the desk's last read of the account. */
   void show();
-  /** The account's transfers in the newest blocks, each proven in its block (Verifier::activity). */
+  /** The account's transfers in the newest blocks, each proven in its block (Verifier::activity), from a new tip. */
   void readActivity();
-  /** The activity read last, if it is this account's. */
+  /** The next page of blocks toward what is listed (Verifier::walk), while this page is shown and `round` current. */
+  void walkActivity(uint64_t round);
+  /** What a step ended with: shown, and `activity_` taken in as what the page shows. */
+  void takeActivity(const std::string &error);
+  /** The activity shown last, if it is this account's. */
   void showActivity();
 
   Online &online_;
@@ -166,8 +170,20 @@ private:
   WalletDesk &desk_;
   views::AccountView view_;
   uint64_t id_{0};
-  /** The activity read last (for the account it names); a read in the background works on a copy. */
+  /** The read in progress: a step in the background works on it, so it is read here only between steps. */
   std::shared_ptr<net::ActivityRead> activity_;
+  /** What the page shows, taken from activity_ between steps. */
+  struct ShownActivity {
+    uint64_t accountId{0};
+    std::vector<net::ActivityRow> rows;
+    bool both{true};
+    uint64_t listedFrom{0};
+    uint64_t tipHeight{0};
+    bool more{false};
+  };
+  std::optional<ShownActivity> shownActivity_;
+  /** Bumped by each new read and by a change of account: a step of an older one is dropped when it ends. */
+  uint64_t activityRound_{0};
   std::string activityError_;
 };
 

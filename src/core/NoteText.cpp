@@ -47,10 +47,14 @@ std::optional<uint32_t> nextCodePoint(const std::string &text, size_t &at) {
   return cp;
 }
 
-/** Control characters, and those that change the direction of the text around them or break its line. */
+/**
+ * Control characters; those that change the direction of the text around them or break its line; the deprecated
+ * format characters (U+206A–206F) and the interlinear annotation marks (U+FFF9–FFFB), which hide text.
+ */
 bool refused(uint32_t cp) {
   return cp < 0x20 || (cp >= 0x7F && cp <= 0x9F) || cp == 0x061C || cp == 0x200E || cp == 0x200F ||
-         (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069) || cp == 0xFEFF;
+         (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x206F) || cp == 0xFEFF ||
+         (cp >= 0xFFF9 && cp <= 0xFFFB);
 }
 
 } // namespace
