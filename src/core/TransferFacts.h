@@ -64,6 +64,8 @@ struct TransferFacts {
   bool issues{false};
   /** The builder moves everything the account holds (a batch it made for that); not read from the operation. */
   bool everything{false};
+  /** The fee was computed from the chain's minimum by the caller; otherwise it is whatever the operation says. */
+  bool feeIsMinimum{false};
   /** The balances rows are listed: false where no chain is read (the Signer). */
   bool balances{true};
   uint32_t needed{0};

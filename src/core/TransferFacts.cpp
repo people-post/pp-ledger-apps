@@ -146,7 +146,8 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     rows.emplace_back("Token", everything ? "every token the account holds" : unit);
     rows.emplace_back("Amount", everything ? "everything the account holds" : money(*m.amount, unit));
   }
-  rows.emplace_back("Fee (the chain's minimum, not selectable)", money(m.fee, nativeUnit));
+  rows.emplace_back(f.feeIsMinimum ? "Fee (the chain's minimum, not selectable)" : "Fee (as set in the operation)",
+                    money(m.fee, nativeUnit));
   if (everything) {
     rows.emplace_back("Total taken from the paying account", "everything the account holds, the fees included");
   } else if (sends && native) {
