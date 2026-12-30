@@ -2123,6 +2123,11 @@ void OpenAccountScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::V
 }
 
 void OpenAccountScreen::setOwner(const std::string &publicKey, const std::string &name) {
+  // A step already prepared or running is for the key chosen before: changing it now would show another key than is signed.
+  if (busy_ || hasPending_) {
+    say("Cancel or send the step shown first: the key can be changed after.");
+    return;
+  }
   key_ = publicKey;
   owner_ = name.empty() ? "their key" : name;
   ownerFingerprint_ = pp::ledger::operation::fingerprint(key_);
@@ -2145,6 +2150,9 @@ void OpenAccountScreen::closeKnownKeys() {
 }
 
 void OpenAccountScreen::toggleKnownKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (busy_ || hasPending_) {
+    return;
+  }
   const bool open = !choosing_;
   closeKnownKeys();
   if (!open) {

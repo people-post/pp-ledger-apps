@@ -29,7 +29,7 @@
           <p class="muted" data-if="known_keys.size == 0 &amp;&amp; error == ''">Keys and people holds no owner keys yet.</p>
           <div class="item" data-for="key : known_keys">
             <span class="grow">{{key.label}} (<span class="fp">{{key.value}}</span>)</span>
-            <button class="small" data-attr-id="'open-key-' + it_index" data-event-click="open_pick_key(it_index)">Choose</button>
+            <button class="small" data-attr-id="'open-key-' + it_index" data-event-click="open_pick_key(it_index)" data-attrif-disabled="busy">Choose</button>
           </div>
         </div>
         <label>The new account's number</label>
