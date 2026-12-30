@@ -53,6 +53,12 @@ std::vector<bool> detailLines(const pp::ledger::operation::Summary &summary);
 /** Past its validity window at `now` (Unix seconds): it can only be made again. */
 bool expired(const pp::ledger::operation::Summary &summary, int64_t now);
 
+/**
+ * What identifies an operation across its signed copies: a hex SHA-256 over the fields `op::merge` requires equal
+ * (network, genesis hash, records, signers, notes, creation time). Signatures and `program` do not count.
+ */
+std::string operationDigest(const pp::ledger::operation::Operation &operation);
+
 /** Where a signed copy goes by default: next to `path`, named for the key ("x.json" → "x.signed-abcd….ppop"). */
 std::string signedCopyPath(const std::string &path, const std::string &publicKey);
 

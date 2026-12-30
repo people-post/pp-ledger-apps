@@ -206,3 +206,24 @@ TEST(VaultTest, VaultFilesAreEncryptedAndNamedSafely) {
   EXPECT_FALSE(vault.writeFile("../escape", "x"));
   EXPECT_FALSE(vault.readFile(".hidden"));
 }
+
+TEST(VaultTest, FilesAreListedByPrefixAndRemoved) {
+  test::TempDir dir;
+  Vault vault(dir / "vault", KdfLimits::minimum());
+  ASSERT_TRUE(vault.create(kPassphrase));
+  EXPECT_TRUE(vault.listFiles("a-").value().empty()) << "no files directory yet";
+  ASSERT_TRUE(vault.writeFile("b-2.json", "two"));
+  ASSERT_TRUE(vault.writeFile("a-1.json", "one"));
+  ASSERT_TRUE(vault.writeFile("a-0.json", "zero"));
+  EXPECT_EQ(vault.listFiles("a-").value(), (std::vector<std::string>{"a-0.json", "a-1.json"}));
+  EXPECT_EQ(vault.listFiles("").value().size(), 3u);
+
+  ASSERT_TRUE(vault.removeFile("a-0.json"));
+  EXPECT_EQ(vault.readFile("a-0.json").value(), "");
+  EXPECT_TRUE(vault.removeFile("a-0.json")) << "none by that name is fine";
+  EXPECT_FALSE(vault.removeFile("../vault.bin"));
+
+  vault.lock();
+  EXPECT_FALSE(vault.listFiles("a-"));
+  EXPECT_FALSE(vault.removeFile("a-1.json"));
+}

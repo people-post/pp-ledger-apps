@@ -1,6 +1,7 @@
 #include "core/Operations.h"
 
 #include "core/SharedFiles.h"
+#include "ledger/common/Utilities.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -100,6 +101,38 @@ std::vector<bool> detailLines(const op::Summary &summary) {
 }
 
 bool expired(const op::Summary &summary, int64_t now) { return summary.validUntil != 0 && now > summary.validUntil; }
+
+std::string operationDigest(const op::Operation &operation) {
+  // Length-prefixed fields: no two different operations serialize alike.
+  std::string bytes = "pp-ledger-apps/operation-digest/v1";
+  auto field = [&bytes](const std::string &value) {
+    const uint64_t size = value.size();
+    for (int i = 0; i < 8; ++i) {
+      bytes.push_back(static_cast<char>((size >> (8 * i)) & 0xff));
+    }
+    bytes += value;
+  };
+  auto record = [&](const pp::ledger::Ledger::Record &r) {
+    field(std::to_string(r.type));
+    field(r.data);
+  };
+  field(operation.networkId);
+  field(operation.genesisHash);
+  record(operation.record);
+  field(std::to_string(operation.moreRecords.size()));
+  for (const auto &more : operation.moreRecords) {
+    record(more);
+  }
+  field(operation.signers.account ? "1" + std::to_string(*operation.signers.account) : "0");
+  field(std::to_string(operation.signers.minSignatures));
+  field(std::to_string(operation.signers.publicKeys.size()));
+  for (const auto &key : operation.signers.publicKeys) {
+    field(key);
+  }
+  field(operation.notes);
+  field(std::to_string(operation.createdAt));
+  return pp::ledger::utl::hexEncode(pp::ledger::utl::sha256Raw(bytes));
+}
 
 std::string signedCopyPath(const std::string &path, const std::string &publicKey) {
   std::filesystem::path p(path);

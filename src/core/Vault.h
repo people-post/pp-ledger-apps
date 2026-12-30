@@ -86,6 +86,10 @@ public:
   /** A file of the vault's own (`name`: letters, digits, '-', '.'), decrypted; "" when absent. */
   pp::Roe<std::string> readFile(const std::string &name) const;
   pp::Roe<void> writeFile(const std::string &name, const std::string &plaintext);
+  /** The names of the vault files starting with `prefix`, sorted. */
+  pp::Roe<std::vector<std::string>> listFiles(const std::string &prefix) const;
+  /** Delete file `name`; none by that name is fine. */
+  pp::Roe<void> removeFile(const std::string &name);
 
   /** Every key and vault file, encrypted under `backupPassphrase`, to a new file `path`. */
   pp::Roe<void> exportBackup(const std::string &path, std::string_view backupPassphrase) const;

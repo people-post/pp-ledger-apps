@@ -495,6 +495,41 @@ pp::Roe<void> Vault::writeFile(const std::string &name, const std::string &plain
   return writeFileAtomic((std::filesystem::path(dir_) / kFilesDir / name).string(), sealed);
 }
 
+pp::Roe<std::vector<std::string>> Vault::listFiles(const std::string &prefix) const {
+  if (auto ok = requireUnlocked(); !ok) {
+    return ok.error();
+  }
+  std::vector<std::string> names;
+  std::error_code ec;
+  const auto filesDir = std::filesystem::path(dir_) / kFilesDir;
+  if (!std::filesystem::exists(filesDir, ec)) {
+    return names;
+  }
+  for (const auto &entry : std::filesystem::directory_iterator(filesDir, ec)) {
+    const std::string name = entry.path().filename().string();
+    if (validName(name) && name.starts_with(prefix)) {
+      names.push_back(name);
+    }
+  }
+  std::sort(names.begin(), names.end());
+  return names;
+}
+
+pp::Roe<void> Vault::removeFile(const std::string &name) {
+  if (auto ok = requireUnlocked(); !ok) {
+    return ok;
+  }
+  if (!validName(name)) {
+    return pp::Error("Not a vault file name: " + name);
+  }
+  std::error_code ec;
+  std::filesystem::remove(std::filesystem::path(dir_) / kFilesDir / name, ec);
+  if (ec) {
+    return pp::Error("Cannot delete vault file " + name + ": " + ec.message());
+  }
+  return {};
+}
+
 pp::Roe<void> Vault::exportBackup(const std::string &path, std::string_view backupPassphrase) const {
   if (auto problem = passphraseProblem(backupPassphrase); !problem.empty()) {
     return pp::Error("Backup: " + problem);
