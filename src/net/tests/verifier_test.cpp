@@ -453,3 +453,116 @@ TEST(RecoveryOnChain, PendingOrAppliedIsOnChainAndAnotherSetIsNot) {
   operation.kind = pp::ledger::operation::Kind::Other;
   EXPECT_FALSE(recoveryOnChain(chain, operation));
 }
+
+namespace {
+
+/** The rows of `read` at block `height`. */
+std::vector<ActivityRow> rowsAt(const ActivityRead &read, uint64_t height) {
+  std::vector<ActivityRow> out;
+  for (const auto &row : read.rows) {
+    if (row.height == height) {
+      out.push_back(row);
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+TEST_F(VerifierTest, ActivityListsTransfersBothWaysEachCheckedInItsBlockNewestFirst) {
+  Verifier verifier(card());
+  const uint64_t payer = chain->accounts().at(0).id;
+  const uint64_t payee = chain->accounts().at(1).id;
+  const auto first = sealOne(*chain, link, 11);
+  const auto second = sealOne(*chain, link, 12);
+
+  auto paid = verifier.activity(link, payer);
+  ASSERT_TRUE(paid) << paid.error().message;
+  EXPECT_TRUE(paid.value().both);
+  EXPECT_TRUE(paid.value().done()) << "a short chain is one stretch";
+  auto out = rowsAt(paid.value(), second.block.index);
+  ASSERT_EQ(out.size(), 1u);
+  EXPECT_FALSE(out[0].incoming);
+  EXPECT_EQ(out[0].counterpart, payee);
+  EXPECT_EQ(out[0].amount, 12u);
+  EXPECT_EQ(out[0].fee, 10'000u);
+  EXPECT_FALSE(out[0].final) << "an hour's finality bound has not passed";
+  ASSERT_EQ(rowsAt(paid.value(), first.block.index).size(), 1u);
+  EXPECT_TRUE(std::is_sorted(paid.value().rows.begin(), paid.value().rows.end(),
+                             [](const auto &a, const auto &b) { return a.height > b.height; }))
+      << "newest first";
+
+  auto received = verifier.activity(link, payee);
+  ASSERT_TRUE(received) << received.error().message;
+  auto in = rowsAt(received.value(), first.block.index);
+  ASSERT_EQ(in.size(), 1u);
+  EXPECT_TRUE(in[0].incoming);
+  EXPECT_EQ(in[0].counterpart, payer);
+  EXPECT_EQ(in[0].amount, 11u);
+  // The account was opened and funded by a transfer to it: the oldest row.
+  ASSERT_FALSE(received.value().rows.empty());
+  EXPECT_TRUE(received.value().rows.back().incoming);
+  EXPECT_EQ(received.value().rows.back().type, pp::ledger::Ledger::T_NEW_USER);
+}
+
+TEST_F(VerifierTest, ActivityShowsOlderStretchByStretchUnderTheSameTip) {
+  Verifier verifier(card());
+  const uint64_t payer = chain->accounts().at(0).id;
+  std::vector<uint64_t> heights;
+  for (uint64_t i = 1; i <= 4; ++i) {
+    heights.push_back(sealOne(*chain, link, i).block.index);
+  }
+  auto whole = verifier.activity(link, payer);
+  ASSERT_TRUE(whole) << whole.error().message;
+
+  auto read = verifier.activity(link, payer, 1);
+  ASSERT_TRUE(read) << read.error().message;
+  EXPECT_FALSE(read.value().done());
+  ASSERT_EQ(read.value().rows.size(), 1u) << "the newest block's alone";
+  EXPECT_EQ(read.value().rows[0].height, heights.back());
+  const uint64_t tip = read.value().tipHeight;
+  sealOne(*chain, link, 5); // above the tip read under: not taken by the walk down
+  while (!read.value().done()) {
+    auto down = verifier.older(link, read.value());
+    ASSERT_TRUE(down) << down.error().message;
+  }
+  EXPECT_EQ(read.value().tipHeight, tip);
+  ASSERT_EQ(read.value().rows.size(), whole.value().rows.size());
+  for (size_t i = 0; i < read.value().rows.size(); ++i) {
+    EXPECT_EQ(read.value().rows[i].height, whole.value().rows[i].height);
+    EXPECT_EQ(read.value().rows[i].index, whole.value().rows[i].index);
+    EXPECT_EQ(read.value().rows[i].amount, whole.value().rows[i].amount);
+  }
+  EXPECT_TRUE(verifier.older(link, read.value())) << "nothing older: no error";
+}
+
+TEST_F(VerifierTest, ActivityBlocksThatDoNotLinkToTheRunAreRefused) {
+  Verifier verifier(card());
+  const uint64_t payer = chain->accounts().at(0).id;
+  sealOne(*chain, link, 1);
+  sealOne(*chain, link, 2);
+  auto read = verifier.activity(link, payer, 1);
+  ASSERT_TRUE(read) << read.error().message;
+  ASSERT_FALSE(read.value().done());
+  auto &bottom = read.value().blocks.back().block.previousHash;
+  bottom[0] = static_cast<char>(bottom[0] ^ 1); // as if another chain's
+  auto down = verifier.older(link, read.value());
+  ASSERT_FALSE(down);
+  EXPECT_EQ(down.error().code, kAnswerDoesNotCheck) << down.error().message;
+}
+
+TEST_F(VerifierTest, ActivityRowsInBlocksFinalUnderTheTipSaySo) {
+  Verifier verifier(card());
+  const uint64_t payer = chain->accounts().at(0).id;
+  const auto early = sealOne(*chain, link, 1);
+  ASSERT_TRUE(chain->advance(3700)); // past the hour's finality bound
+  const auto late = sealOne(*chain, link, 2);
+  auto read = verifier.activity(link, payer);
+  ASSERT_TRUE(read) << read.error().message;
+  auto old = rowsAt(read.value(), early.block.index);
+  auto recent = rowsAt(read.value(), late.block.index);
+  ASSERT_EQ(old.size(), 1u);
+  ASSERT_EQ(recent.size(), 1u);
+  EXPECT_TRUE(old[0].final);
+  EXPECT_FALSE(recent[0].final);
+}

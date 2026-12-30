@@ -189,6 +189,68 @@ struct InclusionWatch {
 inline constexpr uint64_t kInclusionPageBlocks = 1024;
 
 /**
+ * One transfer to or from an account, listed by a node (TX_TO_ACCOUNT) and checked in its block under a signed tip
+ * (verify::checkTransfer, checkTransferFrom): a T_DEFAULT, or the T_NEW_USER that opened an account.
+ */
+struct ActivityRow {
+  /** Its block, and its record's place in the block: together they name it. */
+  uint64_t height{0};
+  uint64_t index{0};
+  /** To the account; else from it. */
+  bool incoming{false};
+  /** Ledger::T_DEFAULT or Ledger::T_NEW_USER. */
+  uint16_t type{0};
+  uint64_t tokenId{0};
+  /** The payer of a transfer to the account; the account paid, or opened, by one from it. */
+  uint64_t counterpart{0};
+  uint64_t amount{0};
+  /** Paid by the payer, in the native token. */
+  uint64_t fee{0};
+  /** The transfer's `meta`, as signed. */
+  std::string meta;
+  /** Unix seconds from which its block is final (its header's `finalAt`). */
+  int64_t finalAt{0};
+  /** Its block's time (Unix seconds), from the header checked. */
+  int64_t time{0};
+  /** Final under the tip it was checked under: its block's finalAt at or before the tip block's slot start. */
+  bool final{false};
+};
+
+/**
+ * An account's transfers, read down from one signed tip (Verifier::activity, then older). Every row is checked in
+ * its block, the blocks linked from the tip down. What the listing leaves out is the node's choice: no read of a
+ * listing proves a transfer is missing from it, short of reading every block. Programs' moves are not listed.
+ */
+struct ActivityRead {
+  uint64_t accountId{0};
+  /** The node lists transfers from the account too (TX_TO_ACCOUNT version 3); false: only those to it. */
+  bool both{true};
+  /** Newest first: by block, then by place in the block. */
+  std::vector<ActivityRow> rows;
+  /** The signed tip read under. */
+  uint64_t tipHeight{0};
+  /** The lowest block listed: the listing covers it up to the tip. 0 once block 0 is. */
+  uint64_t listedFrom{0};
+  /** Listed down to block 0: nothing older to show. */
+  bool done() const { return listedFrom == 0; }
+  /** Blocks one listing stretch covers (kActivityPageBlocks; fewer in tests). */
+  uint64_t pageBlocks{0};
+
+  /** The run checked: the signed tip, its trail, and its blocks from the tip's down (records kept where rows are). */
+  pp::ledger::Client::SignedTip tip;
+  std::optional<pp::ledger::AuthorityTrail> trail;
+  std::vector<pp::ledger::Ledger::ChainNode> blocks;
+};
+
+/** Blocks one listing reply covers at most (TX_TO_ACCOUNT pages). */
+inline constexpr uint64_t kActivityPageBlocks = pp::ledger::Client::kMaxTransfersToBlocks;
+/**
+ * Stretches one read lists down at most when it finds no transfer (Verifier::activity, older): an account quiet for
+ * long is shown a stretch at a time.
+ */
+inline constexpr uint64_t kActivityScanPages = 10;
+
+/**
  * Whether the recovery `operation` announces is on the chain `chain` proves (Verifier::chain): pending, or applied
  * (the admin set its keys). Refused for another kind of operation.
  */
@@ -257,6 +319,17 @@ public:
    * record is found.
    */
   pp::Roe<bool> advance(ChainLink &link, InclusionWatch &watch, uint64_t pageBlocks = kInclusionPageBlocks);
+  /**
+   * Account `id`'s transfers in the newest blocks, each checked in its block under the node's signed tip: listed
+   * down from the tip a stretch of `pageBlocks` at a time until one holds some, or kActivityScanPages are listed. A node built before transfers
+   * from an account were listed (it refuses version 3) is read for those to it only: ActivityRead::both says which.
+   */
+  pp::Roe<ActivityRead> activity(ChainLink &link, uint64_t id, uint64_t pageBlocks = kActivityPageBlocks);
+  /**
+   * The next transfers down from `read.listedFrom`, as activity lists and checks them, under the same tip: the blocks
+   * are linked to the run read before. Nothing when `read` is done.
+   */
+  pp::Roe<void> older(ChainLink &link, ActivityRead &read);
 
   const pp::ledger::NetworkCard &card() const { return card_; }
 
