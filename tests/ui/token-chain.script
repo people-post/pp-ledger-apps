@@ -40,8 +40,7 @@ answer @OUT@/issue.json
 click #issue-make
 idle
 wait 5
-answer @OUT@/issue1.json
-click #sign
+click .sign-key
 wait 5
 click #submit
 idle
@@ -65,8 +64,7 @@ click #signers-make
 idle
 wait 5
 shot @OUT@/token-3-review.png
-answer @OUT@/signers1.json
-click #sign
+click .sign-key
 wait 5
 click #submit
 idle
@@ -85,11 +83,9 @@ answer @OUT@/send.json
 click #send-make
 idle
 wait 5
-answer @OUT@/send1.json
-click #sign
+click .sign-key
 wait 5
-answer @OUT@/send2.json
-click #sign
+click .sign-key
 wait 5
 click #submit
 idle

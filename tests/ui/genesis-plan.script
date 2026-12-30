@@ -31,10 +31,11 @@ answer @OUT@/genesis.json
 click #plan-make
 wait 5
 shot @OUT@/genesis-review.png
-answer @OUT@/genesis.signed1.json
-click #sign
+click .sign-key
+wait 5
+click .sign-key
 wait 5
 answer @OUT@/genesis.signed2.json
-click #sign
+click #review-export
 wait 5
 quit

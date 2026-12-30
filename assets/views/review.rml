@@ -4,19 +4,51 @@
   <link type="text/template" href="frame.rml"/>
 </head>
 <body template="frame">
+  <!-- Review (views::ReviewView). With no operation open: the operations kept in the vault, each with Open (View once
+       expired or submitted), Export and Remove, which asks in its row; one this app cannot read says why, with Remove
+       only when it is damaged (a newer app's entry stays for that app). With one open: what it does, who signed,
+       the copies that came back, and what this vault can do with it. Rows and keys are named by id in their element
+       ids. -->
   <div class="page" data-model="review">
     <div data-if="!loaded">
       <div class="card">
         <h1>Review an operation</h1>
-        <p class="muted">Open the operation file you were sent. You will see what it does, who has
+        <p class="muted">Open the operation file you were sent. It is kept in this vault: you see what it does, who has
           signed it, and whether one of your keys is asked to sign.</p>
         <div class="actions">
           <button id="open" class="primary big" data-event-click="review_open()">Open an operation file…</button>
         </div>
       </div>
+      <div class="card" id="kept">
+        <h2>Kept operations</h2>
+        <p class="muted" id="kept-empty" data-if="kept.size == 0">No operations kept yet. Open a file, or drop one
+          here.</p>
+        <div data-for="op : kept">
+          <div class="kept-row" data-attr-id="'kept-row-' + op.id">
+            <div class="grow">
+              <p class="name">{{op.title}}</p>
+              <p class="sub" data-if="op.problem == ''">{{op.kind}} · {{op.network}} · {{op.origin}} · {{op.created}}</p>
+              <p class="sub" data-if="op.problem != ''">{{op.problem}}</p>
+              <p class="sub"><span data-if="op.problem == ''">{{op.progress}} </span><span class="badge" data-class-checked="op.status == 'ready'" data-class-attention="op.status == 'expired' || op.status == 'unreadable'" data-class-plain="op.status == 'open' || op.status == 'submitted' || op.status == 'newer'">{{op.status_text}}</span></p>
+            </div>
+            <div class="kept-actions">
+              <button class="small kept-open" data-if="op.problem == ''" data-attr-id="'kept-open-' + op.id" data-event-click="review_open_kept(op.id)"><span data-if="op.status == 'open' || op.status == 'ready'">Open</span><span data-if="op.status == 'expired' || op.status == 'submitted'">View</span></button>
+              <button class="small kept-export" data-if="op.problem == ''" data-attr-id="'kept-export-' + op.id" data-event-click="review_export_kept(op.id)">Export…</button>
+              <button class="small kept-remove" data-if="op.status != 'newer'" data-attr-id="'kept-remove-' + op.id" data-event-click="review_remove_ask(op.id)">Remove</button>
+            </div>
+          </div>
+          <div class="warning kept-confirm" data-if="pending_remove == op.id" data-attr-id="pending_remove == op.id ? 'kept-confirm-' + op.id : ''">
+            <span class="grow">Remove this operation and the signatures gathered for it from the vault? Files you exported keep them.</span>
+            <button class="small kept-remove-confirm" data-attr-id="pending_remove == op.id ? 'kept-remove-confirm-' + op.id : ''" data-event-click="review_remove_confirm()">Remove</button>
+            <button class="small" data-attr-id="pending_remove == op.id ? 'kept-remove-cancel-' + op.id : ''" data-event-click="review_remove_cancel()">Cancel</button>
+          </div>
+        </div>
+      </div>
+      <p class="notice" data-if="notice != ''">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
     <div data-if="loaded">
+      <button id="review-back" class="link back" data-event-click="review_close()">&#x2039; Kept operations</button>
       <div class="card summary">
         <div class="row">
           <div class="grow">
@@ -27,7 +59,9 @@
           </div>
           <span class="badge" data-class-checked="complete" data-class-attention="!complete">{{progress}} signed</span>
         </div>
-        <p class="warning" data-if="expired">This operation has expired and cannot be signed. Ask for a new one.</p>
+        <p class="note" id="review-read-only" data-if="read_only">{{read_only_line}}</p>
+        <p class="warning" data-if="expired &amp;&amp; !read_only">This operation has expired and cannot be signed. Ask for a new one.</p>
+        <p class="sub" data-if="comparing">Reading the chain…</p>
         <div data-if="against.size > 0">
           <h3 id="review-against">{{against_title}}</h3>
           <div class="kv" data-for="line : against">
@@ -51,20 +85,16 @@
             </div>
           </div>
         </div>
-        <p class="notice" data-if="complete">Enough signatures: it can be submitted.</p>
+        <p class="notice" data-if="complete &amp;&amp; !read_only">Enough signatures: it can be submitted.</p>
         <div class="actions">
-          <button id="sign" class="primary big" data-for="key : signable" data-if="!expired" data-event-click="review_sign(it_index)">Sign with {{key.label}} and save a copy…</button>
-          <button id="submit" class="primary big" data-if="can_submit &amp;&amp; !submitted" data-event-click="review_submit()" data-attrif-disabled="submitting">Submit to the chain</button>
-          <button id="add-copies" class="big" data-event-click="review_add_copies()">Add signed copies…</button>
-          <button id="save-merged" class="primary big" data-if="unsaved" data-event-click="review_save()">Save the merged operation…</button>
-          <span class="grow"></span>
-          <button class="link" data-event-click="review_open()">Open another…</button>
-          <button class="link" data-event-click="review_close()">Close</button>
+          <button class="primary big sign-key" data-for="key : signable" data-if="!expired &amp;&amp; !read_only" data-attr-id="'sign-' + key.id" data-event-click="review_sign(key.id)">Sign with {{key.label}}</button>
+          <button id="submit" class="primary big" data-if="can_submit &amp;&amp; !submitted &amp;&amp; !read_only" data-event-click="review_submit()" data-attrif-disabled="submitting">Submit to the chain</button>
+          <button id="add-copies" class="big" data-if="!read_only" data-event-click="review_add_copies()">Add signed copies…</button>
+          <button id="review-export" class="big" data-event-click="review_export()">Export…</button>
         </div>
         <p class="sub" data-if="can_submit &amp;&amp; submit_status != '' &amp;&amp; !submitted">{{submit_status}}</p>
         <p id="submit-done" class="done-text" data-if="can_submit &amp;&amp; submitted">{{submit_status}}</p>
-        <p class="warning" data-if="unsaved">Merged signatures are not saved yet.</p>
-        <p class="sub" data-if="signable.size == 0">None of your keys is asked to sign this, or they have signed it.</p>
+        <p class="sub" data-if="signable.size == 0 &amp;&amp; !read_only">None of your keys is asked to sign this, or they have signed it.</p>
         <p class="notice" data-if="notice != ''">{{notice}}</p>
         <p class="error" data-if="error != ''">{{error}}</p>
       </div>
@@ -85,8 +115,18 @@
               <span class="k"><span class="badge checked" data-if="signer.done">Signed</span><span class="badge plain" data-if="!signer.done">Not yet</span></span>
               <span class="v">{{signer.name}}</span>
             </div>
-            <p class="muted">Each signer signs their own copy; add theirs here (Add signed copies) to collect the signatures in
-              one file.</p>
+            <p class="muted">Each signer signs their own copy and sends it back; add it here (Add signed copies) to gather
+              the signatures in this vault.</p>
+          </div>
+        </div>
+        <div class="fold-group" data-if="copies.size > 0">
+          <input type="checkbox" id="fold-review-copies" class="fold-toggle"/>
+          <label for="fold-review-copies" id="review-copies" class="fold"><span class="grow">Copies that came back</span><span class="badge plain">{{copies.size}}</span><span class="chev">&#x203A;</span></label>
+          <div class="fold-body">
+            <div class="kv" data-for="copy : copies" data-attr-id="'review-copy-' + it_index">
+              <span class="k">{{copy.added}}</span>
+              <span class="v">{{copy.source}}<span class="sub" data-if="copy.signed_by != ''"> · signed by {{copy.signed_by}}</span></span>
+            </div>
           </div>
         </div>
       </div>

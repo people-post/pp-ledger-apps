@@ -39,10 +39,13 @@ struct EntryMeta {
   // them from the operation itself.
   /** pp::ledger::operation::kindName of the operation. */
   std::string kind;
+  /** What it does, in one line: the summary's headline, else its title. */
   std::string title;
   std::string networkId;
   /** The operation's own creation time. */
   int64_t createdAt{0};
+  /** Its deadline (the end of its validity window); 0: none. */
+  int64_t validUntil{0};
   uint32_t needed{0};
   /** Fingerprints of the keys that signed so far, sorted. */
   std::vector<std::string> signedBy;
