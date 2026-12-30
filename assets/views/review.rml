@@ -5,7 +5,7 @@
 </head>
 <body template="frame">
   <!-- Review (views::ReviewView). With no operation open: the operations kept in the vault, each with Open (View once
-       submitted), Export and Remove, which asks in its row. With one open: what it does, who signed, the copies that
+       expired or submitted), Export and Remove, which asks in its row. With one open: what it does, who signed, the copies that
        came back, and what this vault can do with it. Rows and keys are named by id in their element ids. -->
   <div class="page" data-model="review">
     <div data-if="!loaded">
@@ -25,17 +25,17 @@
           <div class="kept-row" data-attr-id="'kept-row-' + op.id">
             <div class="grow">
               <p class="name">{{op.title}}</p>
-              <p class="sub">{{op.kind}} · {{op.network}} · {{op.created}}</p>
-              <p class="sub">{{op.progress}} <span data-attr-class="'badge plain kept-' + op.status">{{op.status_text}}</span></p>
+              <p class="sub">{{op.kind}} · {{op.network}} · {{op.origin}} · {{op.created}}</p>
+              <p class="sub">{{op.progress}} <span class="badge" data-class-checked="op.status == 'ready'" data-class-attention="op.status == 'expired'" data-class-plain="op.status == 'open' || op.status == 'submitted'">{{op.status_text}}</span></p>
             </div>
             <div class="kept-actions">
-              <button class="small" data-attr-id="'kept-open-' + op.id" data-event-click="review_open_kept(op.id)"><span data-if="op.status == 'open'">Open</span><span data-if="op.status != 'open'">View</span></button>
+              <button class="small" data-attr-id="'kept-open-' + op.id" data-event-click="review_open_kept(op.id)"><span data-if="op.status == 'open' || op.status == 'ready'">Open</span><span data-if="op.status == 'expired' || op.status == 'submitted'">View</span></button>
               <button class="small" data-attr-id="'kept-export-' + op.id" data-event-click="review_export_kept(op.id)">Export…</button>
               <button class="small" data-attr-id="'kept-remove-' + op.id" data-event-click="review_remove_ask(op.id)">Remove</button>
             </div>
           </div>
           <div class="warning kept-confirm" data-if="pending_remove == op.id" data-attr-id="pending_remove == op.id ? 'kept-confirm-' + op.id : ''">
-            <span class="grow">Remove this operation from the vault? Files you exported keep it.</span>
+            <span class="grow">Remove this operation and the signatures gathered for it from the vault? Files you exported keep them.</span>
             <button class="small" data-attr-id="pending_remove == op.id ? 'kept-remove-confirm-' + op.id : ''" data-event-click="review_remove_confirm()">Remove</button>
             <button class="small" data-attr-id="pending_remove == op.id ? 'kept-remove-cancel-' + op.id : ''" data-event-click="review_remove_cancel()">Cancel</button>
           </div>

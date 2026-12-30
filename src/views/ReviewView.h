@@ -14,10 +14,13 @@ namespace apps::views {
 inline constexpr const char *kReviewModel = "review";
 inline constexpr const char *kReviewViewFile = "review.rml";
 
-/** Where a kept operation stands: still collecting signatures, or sent to the chain (which is not final). */
-enum class KeptStatus { Open, Submitted };
+/**
+ * Where a kept operation stands: collecting signatures; signed by all it needs, not yet sent; past its deadline before
+ * it was sent; or sent to the chain (which is not final).
+ */
+enum class KeptStatus { Open, Ready, Expired, Submitted };
 
-/** The class word a kept row's status takes: "open", "submitted". */
+/** The class word a kept row's status takes: "open", "ready", "expired", "submitted". */
 std::string keptStatusName(KeptStatus status);
 
 /** An operation kept in the vault. Two can share a title (the same records with another program or config), so rows
@@ -27,10 +30,11 @@ struct KeptRow {
   std::string kind;     ///< "Transfer", "Config update"
   std::string title;    ///< what it does, in one line
   std::string network;  ///< the network's name
+  std::string origin;   ///< where it came from: "made here", "from pay-auditors.ppop"
   std::string created;  ///< "today 14:02"
   std::string progress; ///< "2 of 3 signed"
   KeptStatus status{KeptStatus::Open};
-  std::string statusText; ///< "open", "submitted in block 1,234"
+  std::string statusText; ///< "Open", "Ready to submit", "Expired", "Submitted in block 48213" (plain digits)
   /** Not const: the engine takes a getter that is not. */
   std::string statusName() { return keptStatusName(status); }
 };

@@ -5,7 +5,17 @@
 namespace apps::views {
 
 std::string keptStatusName(const KeptStatus status) {
-  return status == KeptStatus::Submitted ? "submitted" : "open";
+  switch (status) {
+  case KeptStatus::Ready:
+    return "ready";
+  case KeptStatus::Expired:
+    return "expired";
+  case KeptStatus::Submitted:
+    return "submitted";
+  case KeptStatus::Open:
+    break;
+  }
+  return "open";
 }
 
 void bindReviewView(ui::DataModelConstructor &model, ReviewView &view, ReviewActions &actions) {
@@ -14,6 +24,7 @@ void bindReviewView(ui::DataModelConstructor &model, ReviewView &view, ReviewAct
     row.RegisterMember("kind", &KeptRow::kind);
     row.RegisterMember("title", &KeptRow::title);
     row.RegisterMember("network", &KeptRow::network);
+    row.RegisterMember("origin", &KeptRow::origin);
     row.RegisterMember("created", &KeptRow::created);
     row.RegisterMember("progress", &KeptRow::progress);
     row.RegisterMember("status", &KeptRow::statusName);
