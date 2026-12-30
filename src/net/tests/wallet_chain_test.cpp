@@ -321,7 +321,10 @@ TEST(WalletChainTest, SpansReadAsPeopleReadThem) {
 }
 
 TEST(WalletChainTest, EpochLengthIsSlotTimesSlots) {
-  EXPECT_EQ(epochLengthText(5, 720), "5 s x 720 = 3600 s");
+  EXPECT_EQ(epochLengthText(5, 720), "3600 s (60 min)");
+  EXPECT_EQ(epochLengthText(5, 1'000), "5000 s (about 83 min)");
+  EXPECT_EQ(epochLengthText(3, 30), "90 s");
+  EXPECT_EQ(epochLengthText(UINT64_MAX / 2, 3), "") << "a product past any span shows nothing";
   EXPECT_EQ(epochLengthText(0, 720), "") << "an unknown parameter shows nothing";
   EXPECT_EQ(epochLengthText(5, 0), "");
 }

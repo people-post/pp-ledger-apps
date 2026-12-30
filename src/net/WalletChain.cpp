@@ -54,11 +54,16 @@ std::string spanText(int64_t seconds) {
 }
 
 std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
-  if (slotDuration == 0 || slotsPerEpoch == 0) {
+  if (slotDuration == 0 || slotsPerEpoch == 0 ||
+      slotsPerEpoch > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / slotDuration) {
     return "";
   }
-  return std::to_string(slotDuration) + " s x " + std::to_string(slotsPerEpoch) + " = " +
-         std::to_string(slotDuration * slotsPerEpoch) + " s";
+  const auto seconds = static_cast<int64_t>(slotDuration * slotsPerEpoch);
+  const int64_t unit = seconds < 120 ? 1 : seconds < 7200 ? 60 : seconds < 172800 ? 3600 : 86400;
+  if (unit == 1) {
+    return spanText(seconds);
+  }
+  return std::to_string(seconds) + " s (" + (seconds % unit == 0 ? "" : "about ") + spanText(seconds) + ")";
 }
 
 bool clockBehind(int64_t timestamp, int64_t now) { return timestamp - now > kClockSkewSeconds; }

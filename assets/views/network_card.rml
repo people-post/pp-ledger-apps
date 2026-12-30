@@ -18,14 +18,14 @@
         </div>
         <p class="sub">Block 0's hash: everything shown and made here is checked back to it.</p>
         <p id="wnet-hash" class="mono">{{genesis}}</p>
-      </div>
-      <div class="card">
-        <h2>Its nodes</h2>
         <div class="params" data-if="epoch_length != ''">
           <p class="sub">Slot duration: {{slot_duration}}</p>
           <p class="sub">Slots per epoch: {{slots_per_epoch}}</p>
           <p class="sub">Epoch length: {{epoch_length}}</p>
         </div>
+      </div>
+      <div class="card">
+        <h2>Its nodes</h2>
         <div class="item" data-for="n : nodes">
           <span class="grow">
             <span class="mono">{{n.address}}</span><br/>

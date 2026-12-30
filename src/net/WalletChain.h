@@ -46,7 +46,8 @@ struct VerifiedTip {
 /** "12 s", "5 min", "3 h", "2 days": a span of seconds as people read it (negative counts as 0). */
 std::string spanText(int64_t seconds);
 
-/** "5 s x 720 = 3600 s"; empty when either parameter is 0 (unknown). */
+/** "3600 s (60 min)", "5000 s (about 83 min)", "90 s"; empty when either parameter is 0 (unknown) or the
+ * product is past any span. */
 std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch);
 
 /** Seconds a tip may trail this computer's clock beyond the chain's own heartbeat: room for clock skew. */
