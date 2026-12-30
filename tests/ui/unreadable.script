@@ -1,5 +1,5 @@
-# Kept operations this app cannot read: each has a row that says why. A damaged one (its id all d) has Remove only, which
-# asks in its row; one written by a newer version of the app (all e) has no button: it stays for that app.
+# Kept operations this app cannot read: each has a row that says why. A damaged one (its id all d) has Remove only,
+# which asks in its row; one written by a newer version of the app (all e) has no button: it stays for that app.
 wait 5
 click #unlock-passphrase
 type fixture passphrase

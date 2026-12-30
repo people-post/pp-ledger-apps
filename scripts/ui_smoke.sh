@@ -31,7 +31,8 @@ rm -rf "$out/fixture"
 run "$out/fixture" "$here/tests/ui/sign.script" "$out/fixture/transfer.json"
 "$fixture" verify "$out/transfer.signed.json" 2 || { echo "FAIL: the signed copy is not 2 of 2"; exit 1; }
 
-# 3. Merging: the vault kept our signature from step 2, so Alice's file opens with both; Bob's copy added makes all three.
+# 3. Merging: the vault kept our signature from step 2, so Alice's file opens with both; Bob's copy added makes all
+# three.
 run "$out/fixture" "$here/tests/ui/merge.script" "$out/fixture/transfer.json"
 "$fixture" verify "$out/transfer.merged.json" 3 || { echo "FAIL: the merged copy does not carry all three signatures"; exit 1; }
 

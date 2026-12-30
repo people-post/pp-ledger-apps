@@ -6,8 +6,9 @@
 <body template="frame">
   <!-- Review (views::ReviewView). With no operation open: the operations kept in the vault, each with Open (View once
        expired or submitted), Export and Remove, which asks in its row; one this app cannot read says why, with Remove
-       only when it is damaged (a newer app's entry stays for that app). With one open: what it does, who signed, the copies that
-       came back, and what this vault can do with it. Rows and keys are named by id in their element ids. -->
+       only when it is damaged (a newer app's entry stays for that app). With one open: what it does, who signed,
+       the copies that came back, and what this vault can do with it. Rows and keys are named by id in their element
+       ids. -->
   <div class="page" data-model="review">
     <div data-if="!loaded">
       <div class="card">

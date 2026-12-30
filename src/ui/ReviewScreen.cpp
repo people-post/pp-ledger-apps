@@ -206,10 +206,15 @@ void ReviewScreen::showList() {
     views::KeptRow row;
     row.id = entry.id;
     const std::string shortId = entry.id.substr(0, 8);
-    row.title = "An operation this app can't read (" + shortId + ")";
-    row.problem = entry.problem;
-    if (const auto at = row.problem.find(entry.id); at != std::string::npos) {
-      row.problem.replace(at, entry.id.size(), shortId);
+    if (entry.newer) {
+      row.title = "An operation for a newer version of this app (" + shortId + ")";
+      row.problem = "Saved by a newer version of this app. Open it there; it stays kept here.";
+    } else {
+      row.title = "An operation this app can't read (" + shortId + ")";
+      row.problem = entry.problem;
+      if (const auto at = row.problem.find(entry.id); at != std::string::npos) {
+        row.problem.replace(at, entry.id.size(), shortId);
+      }
     }
     row.status = entry.newer ? views::KeptStatus::Newer : views::KeptStatus::Unreadable;
     row.statusText = entry.newer ? "Newer version" : "Can't be read";
