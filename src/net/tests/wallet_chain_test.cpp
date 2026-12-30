@@ -357,6 +357,7 @@ TEST(WalletChainTest, OneNetworkIsOneGenesisHash) {
   EXPECT_FALSE(sameNetwork(a, std::nullopt));
   EXPECT_TRUE(sameNetwork(std::nullopt, std::nullopt));
 }
+
 TEST(WalletChainTest, SpansReadAsPeopleReadThem) {
   EXPECT_EQ(spanText(-5), "0 s");
   EXPECT_EQ(spanText(119), "119 s");

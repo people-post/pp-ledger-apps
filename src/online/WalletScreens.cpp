@@ -595,7 +595,12 @@ void AccountsScreen::read() {
       [this, verifier, ids, reads, tip, tipError, symbols](const std::string &error) {
         view_.busy = false;
         if (verifier != desk_.verifier()) {
-          return; // another network was pinned meanwhile: this read is of the old one
+          // Another network was pinned meanwhile: this read is of the old one. A show while it ran found the page
+          // busy and read nothing, so the new network is read now.
+          if (app_->shown() == this) {
+            read();
+          }
+          return;
         }
         tip_ = *tip ? "Tip: " + tipText(**tip) + "." : "Tip not verified: " + (tipError->empty() ? error : *tipError) + ".";
         const auto held = heldKeys(session_);
@@ -853,7 +858,11 @@ void AccountScreen::read() {
       [this, verifier, r, symbols, id](const std::string &error) {
         view_.busy = false;
         if (verifier != desk_.verifier()) {
-          return; // another network was pinned meanwhile: this read is of the old one
+          // Another network was pinned meanwhile: this read is of the old one, and a show while it ran read nothing.
+          if (app_->shown() == this) {
+            read();
+          }
+          return;
         }
         if (!error.empty() && r->error.empty() && !r->account) {
           r->error = error;
