@@ -3,7 +3,7 @@
 #include "net/FeeOperations.h"
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
-#include "online/NetworkCardScreen.h"
+#include "net/WalletChain.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
@@ -11,6 +11,7 @@
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -247,7 +248,12 @@ void PeriodScreen::willShow() {
 void PeriodScreen::show(const fees::Report &report) {
   std::string slots = formatAmount(report.period.firstSlot) + " to " + formatAmount(report.period.lastSlot);
   if (slotSeconds_ > 0 && report.period.lastSlot >= report.period.firstSlot && report.period.lastSlot > 0) {
-    slots += " (about " + durationText((report.period.lastSlot - report.period.firstSlot + 1) * slotSeconds_) + ")";
+    const uint64_t gap = report.period.lastSlot - report.period.firstSlot;
+    const auto length = gap < std::numeric_limits<uint64_t>::max() ? net::slotsSeconds(gap + 1, slotSeconds_)
+                                                                   : std::nullopt;
+    if (length) { // a length past any span is left out, never shown wrapped
+      slots += " (about " + net::spanText(*length) + ")";
+    }
   }
   // A block is made when there is something to record, or empty: as an idle chain's heartbeat (heartbeatSlots, 0 for
   // none) or by a miner that is due (minerDueAfterSlots). The config is the one in force when the chain was read in
@@ -257,9 +263,11 @@ void PeriodScreen::show(const fees::Report &report) {
     quiet += ", as an idle chain's heartbeat, or empty by a miner that is due";
   } else if (heartbeatSlots_ == 0) {
     quiet += ", or empty by a miner that is due; this chain makes no heartbeat blocks (its config now)";
-  } else {
-    quiet += ", as an empty heartbeat about every " + durationText(heartbeatSlots_ * slotSeconds_) +
+  } else if (const auto every = net::slotsSeconds(heartbeatSlots_, slotSeconds_)) {
+    quiet += ", as an empty heartbeat about every " + net::spanText(*every) +
              " when the chain is idle (its config now), or empty by a miner that is due";
+  } else {
+    quiet += ", as an empty heartbeat when the chain is idle (its config now), or empty by a miner that is due";
   }
   quiet += ", so a range can hold far fewer blocks than slots.";
   facts_ = {{"Blocks", blocksText(report.period) + " (" + formatAmount(report.blocks) + " blocks)", ""},

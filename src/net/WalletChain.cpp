@@ -13,6 +13,7 @@
 #include <cctype>
 #include <ctime>
 #include <limits>
+#include <utility>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -37,6 +38,50 @@ int64_t freshBoundSeconds(const pp::ledger::BlockChainConfig &config) {
     return 0;
   }
   return static_cast<int64_t>(2 * config.heartbeatSlots * config.slotDuration) + kClockSkewSeconds;
+}
+
+namespace {
+
+/** The unit spanText counts a span in, and its name: s below 2 min, min below 2 h, h below 2 days, then days. */
+std::pair<int64_t, const char *> spanUnit(int64_t seconds) {
+  if (seconds < 120) {
+    return {1, " s"};
+  }
+  if (seconds < 7200) {
+    return {60, " min"};
+  }
+  if (seconds < 172800) {
+    return {3600, " h"};
+  }
+  return {86400, " days"};
+}
+
+} // namespace
+
+std::string spanText(int64_t seconds) {
+  seconds = std::max<int64_t>(0, seconds);
+  const auto [unit, name] = spanUnit(seconds);
+  return std::to_string(seconds / unit) + name;
+}
+
+std::optional<int64_t> slotsSeconds(uint64_t slots, uint64_t slotSeconds) {
+  if (slotSeconds != 0 && slots > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / slotSeconds) {
+    return std::nullopt;
+  }
+  return static_cast<int64_t>(slots * slotSeconds);
+}
+
+std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
+  const auto length = slotsSeconds(slotsPerEpoch, slotDuration);
+  if (slotDuration == 0 || slotsPerEpoch == 0 || !length) {
+    return "";
+  }
+  const int64_t seconds = *length;
+  const int64_t unit = spanUnit(seconds).first;
+  if (unit == 1) {
+    return spanText(seconds);
+  }
+  return std::to_string(seconds) + " s (" + (seconds % unit == 0 ? "" : "about ") + spanText(seconds) + ")";
 }
 
 bool clockBehind(int64_t timestamp, int64_t now) { return timestamp - now > kClockSkewSeconds; }
@@ -195,6 +240,8 @@ pp::Roe<Verifier::TipCheck> Verifier::checkUnder(ChainLink &link, const pp::ledg
   // computer's clock.
   verified.freshForSeconds = freshBoundSeconds(trail.value().config());
   verified.fresh = tipFresh(verified.timestamp, std::time(nullptr), verified.freshForSeconds);
+  verified.slotDuration = trail.value().config().slotDuration;
+  verified.slotsPerEpoch = trail.value().config().slotsPerEpoch;
   return TipCheck{verified, std::move(blocks), std::move(trail.value())};
 }
 

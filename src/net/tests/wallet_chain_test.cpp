@@ -357,3 +357,35 @@ TEST(WalletChainTest, OneNetworkIsOneGenesisHash) {
   EXPECT_FALSE(sameNetwork(a, std::nullopt));
   EXPECT_TRUE(sameNetwork(std::nullopt, std::nullopt));
 }
+TEST(WalletChainTest, SpansReadAsPeopleReadThem) {
+  EXPECT_EQ(spanText(-5), "0 s");
+  EXPECT_EQ(spanText(119), "119 s");
+  EXPECT_EQ(spanText(120), "2 min");
+  EXPECT_EQ(spanText(7'199), "119 min");
+  EXPECT_EQ(spanText(7'200), "2 h");
+  EXPECT_EQ(spanText(172'800), "2 days");
+}
+
+TEST(WalletChainTest, SlotsLastAsLongAsFitsInASpan) {
+  EXPECT_EQ(slotsSeconds(720, 5), 3'600);
+  EXPECT_EQ(slotsSeconds(0, 5), 0);
+  EXPECT_EQ(slotsSeconds(5, 0), 0);
+  EXPECT_EQ(slotsSeconds(static_cast<uint64_t>(INT64_MAX), 1), INT64_MAX);
+  EXPECT_FALSE(slotsSeconds(static_cast<uint64_t>(INT64_MAX) + 1, 1)) << "past any span: none, never wrapped";
+  EXPECT_FALSE(slotsSeconds(UINT64_MAX, UINT64_MAX));
+  EXPECT_FALSE(slotsSeconds(UINT64_MAX / 2, 3));
+}
+
+TEST(WalletChainTest, EpochLengthIsSlotTimesSlots) {
+  EXPECT_EQ(epochLengthText(5, 720), "3600 s (60 min)");
+  EXPECT_EQ(epochLengthText(5, 1'000), "5000 s (about 83 min)");
+  EXPECT_EQ(epochLengthText(3, 30), "90 s");
+  EXPECT_EQ(epochLengthText(UINT64_MAX / 2, 3), "") << "a product past any span shows nothing";
+  EXPECT_EQ(epochLengthText(UINT64_MAX, UINT64_MAX), "");
+  EXPECT_EQ(epochLengthText(1, static_cast<uint64_t>(INT64_MAX) + 1), "");
+  EXPECT_EQ(epochLengthText(1, INT64_MAX), std::to_string(INT64_MAX) + " s (about " +
+                                               std::to_string(INT64_MAX / 86400) + " days)");
+  EXPECT_EQ(epochLengthText(0, 720), "") << "an unknown parameter shows nothing";
+  EXPECT_EQ(epochLengthText(5, 0), "");
+}
+

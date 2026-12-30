@@ -52,21 +52,7 @@ views::NodeRow rowOf(const net::NodeView &v, bool current, bool added) {
 
 } // namespace
 
-std::string durationText(uint64_t seconds) {
-  if (seconds < 120) {
-    return std::to_string(seconds) + " s";
-  }
-  if (seconds < 7200) {
-    return std::to_string(seconds / 60) + " min";
-  }
-  if (seconds < 172800) {
-    return std::to_string(seconds / 3600) + " h";
-  }
-  return std::to_string(seconds / 86400) + " days";
-}
-std::string ago(int64_t timestamp) {
-  return durationText(static_cast<uint64_t>(std::max<int64_t>(0, now() - timestamp))) + " ago";
-}
+std::string ago(int64_t timestamp) { return net::spanText(now() - timestamp) + " ago"; }
 std::string tipText(const net::VerifiedTip &tip) {
   return "block " + formatAmount(tip.height) + ", signed by the beacon (generation " + std::to_string(tip.generation) +
          "), " + ago(tip.timestamp) +
@@ -101,6 +87,9 @@ void NetworkCardScreen::willShow() {
   view_.pinned = card.has_value();
   view_.addsNodes = holder_.addsNodes();
   view_.nodes.clear();
+  view_.slotDuration.clear();
+  view_.slotsPerEpoch.clear();
+  view_.epochLength.clear();
   if (!card) {
     view_.network.clear();
     view_.genesis.clear();
@@ -185,6 +174,11 @@ void NetworkCardScreen::check() {
                           view_.nodes.clear();
                           size_t good = 0;
                           for (const auto &v : *views) {
+                            if (v.tip && v.tip->slotDuration != 0 && v.tip->slotsPerEpoch != 0) {
+                              view_.slotDuration = std::to_string(v.tip->slotDuration) + " s";
+                              view_.slotsPerEpoch = formatAmount(v.tip->slotsPerEpoch);
+                              view_.epochLength = net::epochLengthText(v.tip->slotDuration, v.tip->slotsPerEpoch);
+                            }
                             good += v.state == net::NodeState::Verified || v.state == net::NodeState::Behind ? 1 : 0;
                             const bool added =
                                 std::find(onCard.begin(), onCard.end(), v.address) == onCard.end();

@@ -38,6 +38,10 @@ struct NetworkView {
   std::string network;
   std::string genesis; ///< block 0's hash, written for people
   std::vector<NodeRow> nodes;
+  /** The network's slot parameters from the config its nodes' tips were checked against; empty until a node checks. */
+  std::string slotDuration;
+  std::string slotsPerEpoch;
+  std::string epochLength; ///< "5 s x 720 = 3600 s"
   // What the person types to pin a network by hand (written back by the view).
   std::string typedNetwork;
   std::string typedGenesis;
