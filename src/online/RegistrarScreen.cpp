@@ -109,6 +109,10 @@ void RegistrarScreen::clearForm() {
 }
 
 void RegistrarScreen::willShow() {
+  // The picker is read again when opened: Keys and people may have changed meanwhile.
+  choosing_ = false;
+  vaultKeys_.clear();
+  knownKeys_.clear();
   balance_ = "…";
   signers_ = "…";
   say("");
@@ -209,31 +213,16 @@ void RegistrarScreen::toggleVaultKeys(ui::DataModelHandle, ui::Event &, const ui
   if (!choosing_) {
     return;
   }
-  // The owner keys this person knows, as the token's signer page offers them: the vault's own, then people's cards.
-  auto keys = session_.vault.keys();
-  if (!keys) {
+  // The owner keys this person knows, as the token's signer page offers them (knownOwnerKeys).
+  auto known = knownOwnerKeys(session_.vault);
+  if (!known) {
     choosing_ = false;
-    say(keys.error().message);
+    say(known.error().message + ".");
     return;
   }
-  const auto offer = [this](const std::string &name, const std::string &publicKey, const std::string &shown) {
-    const auto known = [&](const KnownKey &k) { return k.publicKey == publicKey; };
-    if (std::none_of(knownKeys_.begin(), knownKeys_.end(), known)) {
-      vaultKeys_.push_back({shown, op::fingerprint(publicKey)});
-      knownKeys_.push_back({name, publicKey});
-    }
-  };
-  for (const auto &key : keys.value()) {
-    if (key.role == Role::Owner) {
-      offer(key.label, key.publicKey, key.label + " (yours)");
-    }
-  }
-  if (auto book = AddressBook::load(session_.vault)) {
-    for (const auto &card : book.value().cards()) {
-      if (card.role == Role::Owner) {
-        offer(card.name, card.publicKey, card.name);
-      }
-    }
+  for (const auto &key : known.value()) {
+    vaultKeys_.push_back({key.yours ? key.name + " (yours)" : key.name, op::fingerprint(key.publicKey)});
+    knownKeys_.push_back({key.name, key.publicKey});
   }
   say("");
 }

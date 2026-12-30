@@ -32,4 +32,19 @@ private:
   std::vector<KeyCard> cards_;
 };
 
+/** An account owner's key this person knows: one of the vault's own, or a person's card under Keys and people. */
+struct KnownOwnerKey {
+  std::string name;
+  /** Raw ML-DSA-65 public key. */
+  std::string publicKey;
+  /** One of this vault's keys (else a person's card). */
+  bool yours{false};
+};
+
+/**
+ * The owner keys `vault` knows, as a picker offers them: its own owner keys, then the owner cards of its address
+ * book, each key once (the vault's name wins). The error when either cannot be read: an empty list means none.
+ */
+pp::Roe<std::vector<KnownOwnerKey>> knownOwnerKeys(const Vault &vault);
+
 } // namespace apps

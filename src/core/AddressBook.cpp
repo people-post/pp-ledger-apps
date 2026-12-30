@@ -79,4 +79,33 @@ std::optional<KeyCard> AddressBook::find(const std::string &publicKey) const {
   return std::nullopt;
 }
 
+pp::Roe<std::vector<KnownOwnerKey>> knownOwnerKeys(const Vault &vault) {
+  auto keys = vault.keys();
+  if (!keys) {
+    return keys.error();
+  }
+  auto book = AddressBook::load(vault);
+  if (!book) {
+    return pp::Error("The names under Keys and people could not be read: " + book.error().message);
+  }
+  std::vector<KnownOwnerKey> known;
+  const auto offer = [&known](const std::string &name, const std::string &publicKey, bool yours) {
+    const auto same = [&](const KnownOwnerKey &k) { return k.publicKey == publicKey; };
+    if (std::none_of(known.begin(), known.end(), same)) {
+      known.push_back({name, publicKey, yours});
+    }
+  };
+  for (const auto &key : keys.value()) {
+    if (key.role == Role::Owner) {
+      offer(key.label, key.publicKey, true);
+    }
+  }
+  for (const auto &card : book.value().cards()) {
+    if (card.role == Role::Owner) {
+      offer(card.name, card.publicKey, false);
+    }
+  }
+  return known;
+}
+
 } // namespace apps
