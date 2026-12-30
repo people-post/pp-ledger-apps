@@ -4,6 +4,17 @@ namespace apps::views {
 
 void bindAccountView(ui::DataModelConstructor &model, AccountView &view, AccountActions &actions) {
   registerAccountParts(model);
+  if (auto row = model.RegisterStruct<ActivityRow>()) {
+    row.RegisterMember("key", &ActivityRow::key);
+    row.RegisterMember("when", &ActivityRow::when);
+    row.RegisterMember("incoming", &ActivityRow::incoming);
+    row.RegisterMember("counterpart", &ActivityRow::counterpart);
+    row.RegisterMember("amount", &ActivityRow::amount);
+    row.RegisterMember("note", &ActivityRow::note);
+    row.RegisterMember("block_line", &ActivityRow::blockLine);
+    row.RegisterMember("final", &ActivityRow::isFinal);
+  }
+  model.RegisterArray<std::vector<ActivityRow>>();
   model.Bind("number", &view.number);
   model.Bind("name", &view.name);
   model.Bind("domain", &view.domain);
@@ -17,6 +28,11 @@ void bindAccountView(ui::DataModelConstructor &model, AccountView &view, Account
   model.Bind("recovery_line", &view.recoveryLine);
   model.Bind("alert", &view.alert);
   model.Bind("notes", &view.notes);
+  model.Bind("activity", &view.activity);
+  model.Bind("activity_line", &view.activityLine);
+  model.Bind("activity_note", &view.activityNote);
+  model.Bind("can_show_older", &view.canShowOlder);
+  model.Bind("activity_busy", &view.activityBusy);
   model.Bind("watching", &view.watching);
   model.Bind("can_send", &view.canSend);
   model.Bind("can_receive", &view.canReceive);
@@ -39,6 +55,7 @@ void bindAccountView(ui::DataModelConstructor &model, AccountView &view, Account
   model.BindEventCallback("account_recovery", plain(&AccountActions::recovery));
   model.BindEventCallback("account_remove", plain(&AccountActions::remove));
   model.BindEventCallback("account_copy", plain(&AccountActions::copyNumber));
+  model.BindEventCallback("account_show_older", plain(&AccountActions::showOlder));
 }
 
 } // namespace apps::views
