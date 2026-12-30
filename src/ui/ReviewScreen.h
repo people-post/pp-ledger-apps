@@ -20,7 +20,6 @@ public:
   /** Open `path` for review (a file given on the command line). */
   void open(const std::string &path);
   std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
-  void dropRefused(const std::string &reason) override { say(reason); }
 
   struct Line {
     std::string label;

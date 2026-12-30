@@ -169,3 +169,40 @@ TEST(KeyCardTest, TheAddressBookKeepsNamesInTheVault) {
   EXPECT_TRUE(again.value().remove(bob));
   EXPECT_FALSE(again.value().find(bob));
 }
+
+// A picker offers the owner keys this person knows: the vault's own first, then people's owner cards, each key once,
+// and other roles not at all.
+TEST(KeyCardTest, KnownOwnerKeysAreTheVaultsThenPeoplesEachOnce) {
+  test::TempDir dir;
+  Vault vault(dir / "vault", KdfLimits::minimum());
+  ASSERT_TRUE(vault.create("correct horse battery"));
+  const auto empty = knownOwnerKeys(vault);
+  EXPECT_TRUE(empty.keys.empty());
+  EXPECT_EQ(empty.problem, "");
+
+  const auto mine = vault.generateKey("savings", Role::Owner).value();
+  ASSERT_TRUE(vault.generateKey("an admin key", Role::Admin));
+  const std::string kim = pp::ledger::utl::mlDsaGenerate().value().publicKey;
+  const std::string bob = pp::ledger::utl::mlDsaGenerate().value().publicKey;
+  auto book = AddressBook::load(vault).value();
+  book.put({"Kim", Role::Owner, kim});
+  book.put({"Bob", Role::Reserve, bob});
+  book.put({"Me, as a card", Role::Owner, mine.publicKey});
+  ASSERT_TRUE(book.save(vault));
+
+  const auto known = knownOwnerKeys(vault);
+  EXPECT_EQ(known.problem, "");
+  ASSERT_EQ(known.keys.size(), 2u);
+  EXPECT_EQ(known.keys[0].name, "savings");
+  EXPECT_EQ(known.keys[0].publicKey, mine.publicKey);
+  EXPECT_TRUE(known.keys[0].yours);
+  EXPECT_EQ(known.keys[1].name, "Kim");
+  EXPECT_FALSE(known.keys[1].yours);
+
+  // A book that cannot be read is said, not taken for an empty one; the vault's own keys are still offered.
+  ASSERT_TRUE(vault.writeFile(AddressBook::kFileName, "not json"));
+  const auto damaged = knownOwnerKeys(vault);
+  EXPECT_NE(damaged.problem.find("Keys and people"), std::string::npos) << damaged.problem;
+  ASSERT_EQ(damaged.keys.size(), 1u);
+  EXPECT_EQ(damaged.keys[0].publicKey, mine.publicKey);
+}

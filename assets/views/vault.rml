@@ -14,7 +14,7 @@
                data-event-change="vault_submit()" data-attrif-disabled="busy"/>
         <button id="unlock" class="primary big full" data-event-click="vault_unlock()" data-attrif-disabled="busy">Unlock</button>
         <p class="sub" data-if="busy">Unlocking… this takes a few seconds.</p>
-        <p class="error" data-if="error != ''">{{error}}</p>
+        <p id="vault-error" class="error" data-if="error != ''">{{error}}</p>
         <div class="fold-group">
           <input type="checkbox" id="fold-vault" class="fold-toggle"/>
           <label for="fold-vault" class="fold"><span class="grow">About your vault</span><span class="chev">&#x203A;</span></label>

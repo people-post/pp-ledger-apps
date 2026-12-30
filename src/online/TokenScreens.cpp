@@ -548,25 +548,15 @@ void SignersScreen::willShow() {
         for (const auto &publicKey : wallet->publicKeys) {
           addCandidate(publicKey, true);
         }
-        if (auto keys = session_.vault.keys()) {
-          for (const auto &key : keys.value()) {
-            if (key.role == Role::Owner) {
-              addCandidate(key.publicKey, false);
-            }
-          }
-        }
-        if (auto book = AddressBook::load(session_.vault)) {
-          for (const auto &card : book.value().cards()) {
-            if (card.role == Role::Owner) {
-              addCandidate(card.publicKey, false);
-            }
-          }
+        const auto known = knownOwnerKeys(session_.vault);
+        for (const auto &key : known.keys) {
+          addCandidate(key.publicKey, false);
         }
         current_ = error.empty() ? std::to_string(wallet->minSignatures) + " of " +
                                        std::to_string(wallet->publicKeys.size()) + " sign"
                                  : "unknown";
         threshold_ = std::to_string(wallet->minSignatures == 0 ? 1 : wallet->minSignatures);
-        say(error.empty() ? "" : error + ".");
+        say(!error.empty() ? error + "." : known.problem);
       });
 }
 

@@ -1,6 +1,9 @@
-# Files dropped on the window (as SDL drop events): a key card is previewed as if chosen with the button; a drop the
-# page cannot take is refused with the reason in the page's own error line.
+# Files dropped on the window (as SDL drop events): a page that takes no files says so; a key card is previewed as if
+# chosen with the button; a drop the page cannot take is refused with the reason in the page's own error line.
 wait 5
+drop @OUT@/kim.ppcard
+wait 3
+expect-text #vault-error does not take files
 click #unlock-passphrase
 type fixture passphrase
 click #unlock
