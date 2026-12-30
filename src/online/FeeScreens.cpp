@@ -249,13 +249,17 @@ void PeriodScreen::show(const fees::Report &report) {
   if (slotSeconds_ > 0 && report.period.lastSlot >= report.period.firstSlot && report.period.lastSlot > 0) {
     slots += " (about " + durationText((report.period.lastSlot - report.period.firstSlot + 1) * slotSeconds_) + ")";
   }
-  // A block is made only when there is something to record, or as an idle chain's heartbeat: the config says how
-  // often (heartbeatSlots, 0 for never), known once the chain was read in this run.
-  std::string quiet = "A block is made only when there is something to record";
-  if (slotSeconds_ > 0) {
-    quiet += heartbeatSlots_ == 0 ? ": this chain makes no empty blocks"
-                                  : ", or as an empty heartbeat block about every " +
-                                        durationText(heartbeatSlots_ * slotSeconds_) + " when the chain is idle";
+  // A block is made when there is something to record, or empty: as an idle chain's heartbeat (heartbeatSlots, 0 for
+  // none) or by a miner that is due (minerDueAfterSlots). The config is the one in force when the chain was read in
+  // this run; the range may lie under an older one.
+  std::string quiet = "A block is made when there is something to record";
+  if (slotSeconds_ == 0) {
+    quiet += ", as an idle chain's heartbeat, or empty by a miner that is due";
+  } else if (heartbeatSlots_ == 0) {
+    quiet += ", or empty by a miner that is due; this chain makes no heartbeat blocks (its config now)";
+  } else {
+    quiet += ", as an empty heartbeat about every " + durationText(heartbeatSlots_ * slotSeconds_) +
+             " when the chain is idle (its config now), or empty by a miner that is due";
   }
   quiet += ", so a range can hold far fewer blocks than slots.";
   facts_ = {{"Blocks", blocksText(report.period) + " (" + formatAmount(report.blocks) + " blocks)", ""},
