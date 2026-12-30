@@ -699,6 +699,9 @@ pp::Roe<void> listDown(ChainLink &link, ActivityRead &read) {
       start = top > page ? top - page : 0;
       to.clear();
       from.clear();
+      // A transfer listed again (in a reply or the next) is taken once: it is checked once, and counts once.
+      std::set<std::pair<uint64_t, uint64_t>> seenTo;
+      std::set<std::pair<uint64_t, uint64_t>> seenFrom;
       bool over = false;
       for (uint64_t cursor = start; cursor < top && !over;) {
         Client::TransfersToRequest request;
@@ -728,12 +731,12 @@ pp::Roe<void> listDown(ChainLink &link, ActivityRead &read) {
         }
         const uint64_t end = std::min(top, reply.nextHeight); // the blocks this reply says it read, below the read
         for (const auto &t : reply.transfers) {
-          if (t.height >= cursor && t.height < end) {
+          if (t.height >= cursor && t.height < end && seenTo.emplace(t.height, t.index).second) {
             to.push_back(t);
           }
         }
         for (const auto &t : reply.transfersFrom) {
-          if (t.height >= cursor && t.height < end) {
+          if (t.height >= cursor && t.height < end && seenFrom.emplace(t.height, t.index).second) {
             from.push_back(t);
           }
         }
@@ -783,62 +786,65 @@ void dropUnhashed(pp::ledger::Ledger::ChainNode &node) {
 }
 
 /**
- * Each waiting transfer checked in its block under `read`'s tip, against the run from the tip's block down to it
- * (the run reaches the lowest already). Rows are added newest first; records are kept only in the blocks rows are in.
+ * Up to `budget` of the waiting transfers checked in their blocks under `read`'s tip, lowest first, against the run
+ * from the tip's block down to each (the run reaches the lowest already); each joins `read.rows` (newest first). A
+ * check reads its whole block, so a step checks a bounded number. Once none waits, records are kept only in the
+ * blocks rows are in.
  */
-pp::Roe<void> checkPending(ActivityRead &read) {
-  struct Listed {
-    uint64_t height;
-    const Client::TransferTo *to;
-    const Client::TransferFrom *from;
+pp::Roe<void> checkPending(ActivityRead &read, size_t budget) {
+  // Highest first, so the lowest is at the back of each.
+  auto higher = [](const auto &a, const auto &b) {
+    return a.height != b.height ? a.height > b.height : a.index > b.index;
   };
-  std::vector<Listed> listed;
-  for (const auto &t : read.pendingTo) {
-    listed.push_back({t.height, &t, nullptr});
-  }
-  for (const auto &t : read.pendingFrom) {
-    listed.push_back({t.height, nullptr, &t});
-  }
-  // Lowest first: the run from the tip only shortens, so one copy serves every row.
-  std::sort(listed.begin(), listed.end(), [](const Listed &a, const Listed &b) { return a.height < b.height; });
+  std::sort(read.pendingTo.begin(), read.pendingTo.end(), higher);
+  std::sort(read.pendingFrom.begin(), read.pendingFrom.end(), higher);
   auto runLength = [&read](uint64_t height) { return static_cast<size_t>(read.tipHeight - height) + 1; };
-  std::vector<pp::ledger::Ledger::ChainNode> run(read.blocks.begin(),
-                                                 read.blocks.begin() + static_cast<long>(runLength(listed[0].height)));
-  std::vector<ActivityRow> rows;
-  for (const auto &l : listed) {
-    run.resize(runLength(l.height));
+  std::vector<pp::ledger::Ledger::ChainNode> run;
+  for (size_t done = 0; done < budget && read.waiting(); ++done) {
+    const bool to = !read.pendingTo.empty() &&
+                    (read.pendingFrom.empty() || read.pendingTo.back().height <= read.pendingFrom.back().height);
+    const uint64_t height = to ? read.pendingTo.back().height : read.pendingFrom.back().height;
+    // Lowest first: the run from the tip only shortens, so one copy serves the step.
+    if (run.empty()) {
+      run.assign(read.blocks.begin(), read.blocks.begin() + static_cast<long>(runLength(height)));
+    }
+    run.resize(runLength(height));
     const int64_t time = run.back().block.timestamp;
-    if (l.to) {
-      auto checked = pp::ledger::verify::checkTransfer(*read.trail, read.tip, run, *l.to, read.accountId);
+    if (to) {
+      auto checked = pp::ledger::verify::checkTransfer(*read.trail, read.tip, run, read.pendingTo.back(),
+                                                       read.accountId);
       if (!checked) {
         return pp::Error(kAnswerDoesNotCheck, "The node listed a transfer to account " +
                                                   std::to_string(read.accountId) + " that block " +
-                                                  std::to_string(l.height) + " does not show: " +
+                                                  std::to_string(height) + " does not show: " +
                                                   checked.error().message);
       }
       const auto &t = checked.value().transfer;
-      rows.push_back(ActivityRow{t.height, t.index, true, t.type, t.tokenId, t.fromAccountId, t.amount, t.fee, t.meta,
-                                 t.finalAt, time, checked.value().final});
+      read.rows.push_back(ActivityRow{t.height, t.index, true, t.type, t.tokenId, t.fromAccountId, t.amount, t.fee,
+                                      t.meta, t.finalAt, time, checked.value().final});
+      read.pendingTo.pop_back();
     } else {
-      auto checked = pp::ledger::verify::checkTransferFrom(*read.trail, read.tip, run, *l.from, read.accountId);
+      auto checked = pp::ledger::verify::checkTransferFrom(*read.trail, read.tip, run, read.pendingFrom.back(),
+                                                           read.accountId);
       if (!checked) {
         return pp::Error(kAnswerDoesNotCheck, "The node listed a transfer from account " +
                                                   std::to_string(read.accountId) + " that block " +
-                                                  std::to_string(l.height) + " does not show: " +
+                                                  std::to_string(height) + " does not show: " +
                                                   checked.error().message);
       }
       const auto &t = checked.value().transfer;
-      rows.push_back(ActivityRow{t.height, t.index, false, t.type, t.tokenId, t.toAccountId, t.amount, t.fee, t.meta,
-                                 t.finalAt, time, checked.value().final});
+      read.rows.push_back(ActivityRow{t.height, t.index, false, t.type, t.tokenId, t.toAccountId, t.amount, t.fee,
+                                      t.meta, t.finalAt, time, checked.value().final});
+      read.pendingFrom.pop_back();
     }
   }
-  std::sort(rows.begin(), rows.end(), newerFirst);
-  rows.erase(std::unique(rows.begin(), rows.end(),
-                         [](const auto &a, const auto &b) { return a.height == b.height && a.index == b.index; }),
-             rows.end());
-  read.rows.insert(read.rows.end(), rows.begin(), rows.end());
-  read.pendingTo.clear();
-  read.pendingFrom.clear();
+  std::sort(read.rows.begin(), read.rows.end(), newerFirst);
+  read.rows.erase(std::unique(read.rows.begin(), read.rows.end(),
+                              [](const auto &a, const auto &b) { return a.height == b.height && a.index == b.index; }),
+                  read.rows.end());
+  if (read.waiting()) {
+    return {};
+  }
   // Records are needed only in a row's own block: the headers above it are checked without theirs.
   std::vector<bool> keep(read.blocks.size(), false);
   for (const auto &row : read.rows) {
@@ -929,10 +935,10 @@ pp::Roe<bool> Verifier::walk(ChainLink &link, ActivityRead &read, uint64_t pageB
       return false; // more pages to walk
     }
   }
-  if (auto checked = checkPending(read); !checked) {
+  if (auto checked = checkPending(read, kActivityChecksPerStep); !checked) {
     return checked.error();
   }
-  return true;
+  return !read.waiting();
 }
 
 pp::Roe<bool> recoveryOnChain(const ChainInfo &chain, const pp::ledger::operation::Operation &operation) {

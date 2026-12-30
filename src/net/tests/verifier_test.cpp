@@ -764,8 +764,13 @@ TEST_F(VerifierTest, AListingFullerThanAReadHoldsIsListedAgainSmallerThenRefused
                      pp::ledger::Client::TransferTo made;
                      made.height = asked.fromHeight;
                      made.finalAt = 1;
-                     // More than a stretch holds, and more than the chain lets one block hold.
-                     reply.transfers.assign(pp::ledger::chain_genesis::defaults::kMaxTransactionsPerBlock + 1, made);
+                     // More than a stretch holds, and more than the chain lets one block hold: each a place of its
+                     // own in the block (a repeated one is taken once).
+                     reply.transfers.clear();
+                     for (uint64_t i = 0; i <= pp::ledger::chain_genesis::defaults::kMaxTransactionsPerBlock; ++i) {
+                       made.index = i;
+                       reply.transfers.push_back(made);
+                     }
                    }),
                "a node that fills every reply");
   auto read = verifier.activity(full, payee);
@@ -789,9 +794,32 @@ TEST_F(VerifierTest, ABlockWithMoreTransfersThanAStretchHoldsStillReadsAndTheStr
   auto read = verifier.activity(link, payee);
   ASSERT_TRUE(read) << read.error().message;
   EXPECT_EQ(read.value().stretchBlocks, 1u) << "halved down to the busy block alone";
-  settle(verifier, link, read.value());
+  const size_t calls = settle(verifier, link, read.value());
+  EXPECT_GE(calls, (many + kActivityChecksPerStep - 1) / kActivityChecksPerStep) << "a bounded batch of checks a step";
   EXPECT_EQ(rowsAt(read.value(), busy.value().block.index).size(), many) << "a block lists as many as it holds";
   ASSERT_FALSE(read.value().done());
   ASSERT_TRUE(verifier.older(link, read.value()));
   EXPECT_GT(read.value().stretchBlocks, 1u) << "a quiet stretch after it: twice the size again";
+}
+
+TEST_F(VerifierTest, ATransferListedManyTimesIsTakenAndCheckedOnce) {
+  Verifier verifier(card());
+  const uint64_t payee = chain->accounts().at(1).id;
+  sealOne(*chain, link, 1);
+  const ActivityRead honest = activityOf(verifier, link, payee);
+  ChainLink repeats;
+  repeats.connect(std::make_unique<RewritesListing>(chain->transport(),
+                                                    [](const auto &, auto &reply) {
+                                                      if (!reply.transfers.empty()) {
+                                                        reply.transfers.assign(10'000, reply.transfers.front());
+                                                      }
+                                                    }),
+                  "a node that repeats a row");
+  auto read = verifier.activity(repeats, payee);
+  ASSERT_TRUE(read) << read.error().message;
+  EXPECT_EQ(read.value().pendingTo.size(), 1u) << "taken once";
+  EXPECT_EQ(read.value().stretchBlocks, kActivityPageBlocks) << "repeats count once: the stretch is not halved";
+  EXPECT_EQ(settle(verifier, repeats, read.value()), 1u) << "one page, one check";
+  ASSERT_EQ(read.value().rows.size(), 1u);
+  EXPECT_EQ(read.value().rows[0].height, honest.rows.back().height) << "the oldest row, the one the node repeated";
 }

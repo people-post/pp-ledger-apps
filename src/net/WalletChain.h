@@ -264,6 +264,11 @@ inline constexpr uint64_t kActivityScanPages = 10;
  * bounded by this, not by what a node sends.
  */
 inline constexpr size_t kActivityMaxRows = 500;
+/**
+ * Listed transfers one walk step checks at most (Verifier::walk): each check reads its whole block (its records
+ * hashed and read), so a busy block is checked over several steps and other reads go between them.
+ */
+inline constexpr size_t kActivityChecksPerStep = 32;
 
 /**
  * Whether the recovery `operation` announces is on the chain `chain` proves (Verifier::chain): pending, or applied
@@ -345,8 +350,9 @@ public:
   pp::Roe<void> older(ChainLink &link, ActivityRead &read);
   /**
    * Up to `pageBlocks` more blocks read down toward the transfers waiting, linked by hash to the run read before;
-   * once the run reaches the lowest, each is checked in its block (verify::checkTransfer, checkTransferFrom) and joins
-   * `read.rows`. Whether none waits. One page a call, so a caller lets other reads go between pages.
+   * once the run reaches the lowest, up to kActivityChecksPerStep of them are checked in their blocks
+   * (verify::checkTransfer, checkTransferFrom) and join `read.rows`. Whether none waits. One page or one batch of
+   * checks a call, so a caller lets other reads go between them.
    */
   pp::Roe<bool> walk(ChainLink &link, ActivityRead &read, uint64_t pageBlocks = kInclusionPageBlocks);
 
