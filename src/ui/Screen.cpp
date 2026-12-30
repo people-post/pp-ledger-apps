@@ -18,6 +18,9 @@ bool Screen::build(UiApp &app) {
   if (const auto it = variables.find("error"); it != variables.end()) {
     error_ = it->second;
   }
+  if (const auto it = variables.find("notice"); it != variables.end()) {
+    notice_ = it->second;
+  }
   model_ = constructor.GetModelHandle();
   document_ = app.loadView(viewName());
   return document_ != nullptr;
@@ -28,6 +31,9 @@ void Screen::dropRefused(const std::string &reason) {
     return;
   }
   error_->Set(ui::Variant(reason));
+  if (notice_) {
+    notice_->Set(ui::Variant(std::string())); // as a page's own say() does: an older notice goes with it
+  }
   refresh();
   model_.Update();
   document_->UpdateDocument();

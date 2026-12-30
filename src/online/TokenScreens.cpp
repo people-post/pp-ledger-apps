@@ -548,17 +548,15 @@ void SignersScreen::willShow() {
         for (const auto &publicKey : wallet->publicKeys) {
           addCandidate(publicKey, true);
         }
-        auto known = knownOwnerKeys(session_.vault);
-        if (known) {
-          for (const auto &key : known.value()) {
-            addCandidate(key.publicKey, false);
-          }
+        const auto known = knownOwnerKeys(session_.vault);
+        for (const auto &key : known.keys) {
+          addCandidate(key.publicKey, false);
         }
         current_ = error.empty() ? std::to_string(wallet->minSignatures) + " of " +
                                        std::to_string(wallet->publicKeys.size()) + " sign"
                                  : "unknown";
         threshold_ = std::to_string(wallet->minSignatures == 0 ? 1 : wallet->minSignatures);
-        say(!error.empty() ? error + "." : known ? "" : known.error().message + ".");
+        say(!error.empty() ? error + "." : known.problem);
       });
 }
 

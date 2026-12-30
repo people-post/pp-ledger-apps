@@ -214,17 +214,12 @@ void RegistrarScreen::toggleVaultKeys(ui::DataModelHandle, ui::Event &, const ui
     return;
   }
   // The owner keys this person knows, as the token's signer page offers them (knownOwnerKeys).
-  auto known = knownOwnerKeys(session_.vault);
-  if (!known) {
-    choosing_ = false;
-    say(known.error().message + ".");
-    return;
-  }
-  for (const auto &key : known.value()) {
+  const auto known = knownOwnerKeys(session_.vault);
+  for (const auto &key : known.keys) {
     vaultKeys_.push_back({key.yours ? key.name + " (yours)" : key.name, op::fingerprint(key.publicKey)});
     knownKeys_.push_back({key.name, key.publicKey});
   }
-  say("");
+  say(known.problem);
 }
 
 void RegistrarScreen::addVaultKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {

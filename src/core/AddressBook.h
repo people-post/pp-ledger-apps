@@ -41,10 +41,17 @@ struct KnownOwnerKey {
   bool yours{false};
 };
 
+/** The owner keys a vault knows, and what of them could not be read. */
+struct KnownOwnerKeys {
+  std::vector<KnownOwnerKey> keys;
+  /** "" when all was read; else what was not (the vault's keys, or the names under Keys and people), as a sentence. */
+  std::string problem;
+};
+
 /**
  * The owner keys `vault` knows, as a picker offers them: its own owner keys, then the owner cards of its address
- * book, each key once (the vault's name wins). The error when either cannot be read: an empty list means none.
+ * book, each key once (the vault's name wins). What can be read is offered; what cannot is said, never taken for none.
  */
-pp::Roe<std::vector<KnownOwnerKey>> knownOwnerKeys(const Vault &vault);
+KnownOwnerKeys knownOwnerKeys(const Vault &vault);
 
 } // namespace apps

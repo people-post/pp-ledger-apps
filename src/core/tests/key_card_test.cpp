@@ -176,9 +176,9 @@ TEST(KeyCardTest, KnownOwnerKeysAreTheVaultsThenPeoplesEachOnce) {
   test::TempDir dir;
   Vault vault(dir / "vault", KdfLimits::minimum());
   ASSERT_TRUE(vault.create("correct horse battery"));
-  auto empty = knownOwnerKeys(vault);
-  ASSERT_TRUE(empty);
-  EXPECT_TRUE(empty.value().empty());
+  const auto empty = knownOwnerKeys(vault);
+  EXPECT_TRUE(empty.keys.empty());
+  EXPECT_EQ(empty.problem, "");
 
   const auto mine = vault.generateKey("savings", Role::Owner).value();
   ASSERT_TRUE(vault.generateKey("an admin key", Role::Admin));
@@ -190,16 +190,19 @@ TEST(KeyCardTest, KnownOwnerKeysAreTheVaultsThenPeoplesEachOnce) {
   book.put({"Me, as a card", Role::Owner, mine.publicKey});
   ASSERT_TRUE(book.save(vault));
 
-  auto known = knownOwnerKeys(vault);
-  ASSERT_TRUE(known);
-  ASSERT_EQ(known.value().size(), 2u);
-  EXPECT_EQ(known.value()[0].name, "savings");
-  EXPECT_EQ(known.value()[0].publicKey, mine.publicKey);
-  EXPECT_TRUE(known.value()[0].yours);
-  EXPECT_EQ(known.value()[1].name, "Kim");
-  EXPECT_FALSE(known.value()[1].yours);
+  const auto known = knownOwnerKeys(vault);
+  EXPECT_EQ(known.problem, "");
+  ASSERT_EQ(known.keys.size(), 2u);
+  EXPECT_EQ(known.keys[0].name, "savings");
+  EXPECT_EQ(known.keys[0].publicKey, mine.publicKey);
+  EXPECT_TRUE(known.keys[0].yours);
+  EXPECT_EQ(known.keys[1].name, "Kim");
+  EXPECT_FALSE(known.keys[1].yours);
 
-  // A book that cannot be read is said, not taken for an empty one.
+  // A book that cannot be read is said, not taken for an empty one; the vault's own keys are still offered.
   ASSERT_TRUE(vault.writeFile(AddressBook::kFileName, "not json"));
-  EXPECT_FALSE(knownOwnerKeys(vault));
+  const auto damaged = knownOwnerKeys(vault);
+  EXPECT_NE(damaged.problem.find("Keys and people"), std::string::npos) << damaged.problem;
+  ASSERT_EQ(damaged.keys.size(), 1u);
+  EXPECT_EQ(damaged.keys[0].publicKey, mine.publicKey);
 }

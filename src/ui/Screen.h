@@ -32,8 +32,8 @@ public:
    */
   virtual std::string acceptDroppedFiles(const std::vector<std::string> &) { return "This page does not take files."; }
   /**
-   * Say why a drop was refused in the page's own error line (its model's "error"), until the next action clears it,
-   * and scroll the page to that line.
+   * Say why a drop was refused in the page's own error line (its model's "error", its "notice" cleared), until the
+   * next action clears it, and scroll the page to that line.
    */
   void dropRefused(const std::string &reason);
 
@@ -54,8 +54,9 @@ protected:
 private:
   ui::ElementDocument *document_{nullptr};
   ui::DataModelHandle model_;
-  /** The model's "error", the page's error line; none when the model has none. */
+  /** The model's "error", the page's error line, and its "notice"; none when the model has none. */
   std::optional<ui::DataVariable> error_;
+  std::optional<ui::DataVariable> notice_;
 };
 
 } // namespace apps::ui_host
