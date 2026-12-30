@@ -49,9 +49,6 @@ std::string spanText(int64_t seconds);
 /** "5 s x 720 = 3600 s"; empty when either parameter is 0 (unknown). */
 std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch);
 
-/** A round trip as people read it: "84 ms", "1.2 s"; empty when negative (not measured). */
-std::string latencyText(int64_t millis);
-
 /** Seconds a tip may trail this computer's clock beyond the chain's own heartbeat: room for clock skew. */
 inline constexpr int64_t kClockSkewSeconds = 120;
 
@@ -426,8 +423,6 @@ struct NodeView {
   uint64_t behindBy{0};
   /** NoAnswer and Failed: why. */
   std::string error;
-  /** Milliseconds of one round trip to the node (a STATUS read); -1 when not measured. */
-  int64_t latencyMs{-1};
 };
 
 /** Each of `card`'s nodes asked for its tip, verified, one link each (blocking: off the UI thread). */

@@ -24,7 +24,6 @@ void bindNetworkView(ui::DataModelConstructor &model, NetworkView &view, Network
   if (auto row = model.RegisterStruct<NodeRow>()) {
     row.RegisterMember("address", &NodeRow::address);
     row.RegisterMember("state", &NodeRow::state);
-    row.RegisterMember("latency", &NodeRow::latency);
     row.RegisterMember("tone", &NodeRow::toneName);
     row.RegisterMember("current", &NodeRow::current);
     row.RegisterMember("added", &NodeRow::added);

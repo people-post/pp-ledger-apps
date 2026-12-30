@@ -28,7 +28,6 @@ int64_t now() {
 /** A node's row as its check came out. */
 views::NodeRow rowOf(const net::NodeView &v, bool current, bool added) {
   views::NodeRow row{v.address, "", views::NodeTone::NoAnswer, current, added};
-  row.latency = net::latencyText(v.latencyMs);
   switch (v.state) {
   case net::NodeState::Verified:
     row.state = "verified: " + tipText(*v.tip);

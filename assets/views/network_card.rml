@@ -29,8 +29,7 @@
         <div class="item" data-for="n : nodes">
           <span class="grow">
             <span class="mono">{{n.address}}</span><br/>
-            <span data-attr-class="'node-state tone-' + n.tone">{{n.state}}</span><br/>
-            <span class="muted" data-if="n.latency != ''">Round trip {{n.latency}}</span>
+            <span data-attr-class="'node-state tone-' + n.tone">{{n.state}}</span>
           </span>
           <span class="badge plain" data-if="n.current">asked</span>
           <span class="badge plain" data-if="n.added">added by you</span>

@@ -326,9 +326,3 @@ TEST(WalletChainTest, EpochLengthIsSlotTimesSlots) {
   EXPECT_EQ(epochLengthText(5, 0), "");
 }
 
-TEST(WalletChainTest, LatencyShowsMillisecondsThenSeconds) {
-  EXPECT_EQ(latencyText(-1), "");
-  EXPECT_EQ(latencyText(84), "84 ms");
-  EXPECT_EQ(latencyText(999), "999 ms");
-  EXPECT_EQ(latencyText(1'250), "1.3 s");
-}

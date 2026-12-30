@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <ctime>
 #include <limits>
 #include <set>
@@ -60,17 +59,6 @@ std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
   }
   return std::to_string(slotDuration) + " s x " + std::to_string(slotsPerEpoch) + " = " +
          std::to_string(slotDuration * slotsPerEpoch) + " s";
-}
-
-std::string latencyText(int64_t millis) {
-  if (millis < 0) {
-    return "";
-  }
-  if (millis < 1000) {
-    return std::to_string(millis) + " ms";
-  }
-  const int64_t tenths = (millis + 50) / 100;
-  return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " s";
 }
 
 bool clockBehind(int64_t timestamp, int64_t now) { return timestamp - now > kClockSkewSeconds; }
@@ -1070,12 +1058,6 @@ std::vector<NodeView> checkNodes(const pp::ledger::NetworkCard &card) {
     if (auto linked = link.connect(address); !linked) {
       view.error = linked.error().message;
     } else {
-      // One cheap read timed on its own: the check's later reads fetch blocks and proofs, which say little of distance.
-      const auto started = std::chrono::steady_clock::now();
-      if (link.signedTip()) {
-        view.latencyMs =
-            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
-      }
       Verifier verifier(card);
       auto tip = verifier.tip(link);
       if (tip) {

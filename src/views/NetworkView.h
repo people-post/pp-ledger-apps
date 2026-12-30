@@ -28,7 +28,6 @@ struct NodeRow {
   NodeTone tone{NodeTone::NotAsked};
   bool current{false}; ///< the node the app asks
   bool added{false};   ///< typed by the person (NetworkActions::addNode), not on the card
-  std::string latency; ///< round trip to the node, as read; empty when not measured
 
   /** The tone as the view's class suffix (tone-<name>); non-const for the data model's getter. */
   std::string toneName();
