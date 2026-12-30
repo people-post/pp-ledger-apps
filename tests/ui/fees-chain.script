@@ -76,13 +76,10 @@ idle
 wait 3
 expect #review-against
 shot @OUT@/fees-5-review.png
-answer @OUT@/payouts1.json
 click #sign
 wait 5
-answer @OUT@/payouts2.json
 click #sign
 wait 5
-answer @OUT@/payouts3.json
 click #sign
 wait 5
 click #submit

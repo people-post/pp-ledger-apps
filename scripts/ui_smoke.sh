@@ -24,13 +24,15 @@ run "$out/fresh" "$here/tests/ui/create.script"
 test -f "$out/fresh/vault/vault.bin" || { echo "FAIL: no vault created"; exit 1; }
 test "$(ls "$out/fresh/vault/keys" | wc -l)" -eq 1 || { echo "FAIL: no key made"; exit 1; }
 
-# 2. Signing: the copy saved carries the fixture's signature and ours.
+# 2. Signing: the copy exported carries the fixture's signature and ours.
 rm -rf "$out/fixture"
 "$fixture" "$out/fixture" "fixture passphrase" >/dev/null
 run "$out/fixture" "$here/tests/ui/sign.script" "$out/fixture/transfer.json"
 "$fixture" verify "$out/transfer.signed.json" 2 || { echo "FAIL: the signed copy is not 2 of 2"; exit 1; }
 
-# 3. Merging: Bob's copy added to Alice's makes 2 of 2.
+# 3. Merging: Bob's copy added to Alice's makes 2 of 2 (a fresh vault: the one above kept our signature on the transfer).
+rm -rf "$out/fixture"
+"$fixture" "$out/fixture" "fixture passphrase" >/dev/null
 run "$out/fixture" "$here/tests/ui/merge.script" "$out/fixture/transfer.json"
 "$fixture" verify "$out/transfer.merged.json" 2 || { echo "FAIL: the merged copy is not 2 of 2"; exit 1; }
 
@@ -52,4 +54,9 @@ run "$out/fixture" "$here/tests/ui/key-card.script" ||
 # 7. A key card dropped on the window is previewed like a chosen one; other drops are refused with a reason.
 run "$out/fixture" "$here/tests/ui/drop.script" ||
   { echo "FAIL: the dropped files were not handled"; exit 1; }
+# 8. The operations list: an imported file is listed, opened, and deleted after a second confirmation (a fresh vault).
+rm -rf "$out/fixture"
+"$fixture" "$out/fixture" "fixture passphrase" >/dev/null
+run "$out/fixture" "$here/tests/ui/operations.script" ||
+  { echo "FAIL: the operations list did not import, open and delete"; exit 1; }
 echo "UI smoke passed (screenshots in $out)"

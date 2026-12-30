@@ -1,0 +1,33 @@
+# The operations list: empty at first; an imported operation file appears, opens in Review, and is deleted after
+# a second confirmation.
+wait 5
+click #unlock-passphrase
+type fixture passphrase
+click #unlock
+idle
+wait 5
+expect #operations-empty
+answer @FIXTURE@/transfer.json
+click #import
+idle
+wait 5
+expect #operation-0
+expect-text #operation-status-0 partly signed
+shot @OUT@/operations.png
+click #operation-open-0
+idle
+wait 5
+expect #export
+click #nav-operations
+idle
+wait 5
+click #operation-delete-0
+wait 3
+expect #operation-delete-yes-0
+expect #operation-0
+click #operation-delete-yes-0
+idle
+wait 3
+expect #operations-empty
+expect-not #operation-0
+quit

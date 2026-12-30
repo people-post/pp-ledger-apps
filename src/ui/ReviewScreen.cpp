@@ -2,6 +2,7 @@
 
 #include "ui/UiApp.h"
 
+#include "core/OperationStore.h"
 #include "core/SharedFiles.h"
 #include "ledger/common/Utilities.h"
 
@@ -54,7 +55,6 @@ void ReviewScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("complete", &complete_);
   model.Bind("notes", &notes_);
   model.Bind("signable", &signable_);
-  model.Bind("unsaved", &unsaved_);
   model.Bind("can_submit", &canSubmit_);
   model.Bind("submitting", &submitting_);
   model.Bind("submit_status", &submitStatus_);
@@ -68,11 +68,23 @@ void ReviewScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("review_sign", &ReviewScreen::sign, this);
   model.BindEventCallback("review_close", &ReviewScreen::close, this);
   model.BindEventCallback("review_add_copies", &ReviewScreen::addCopies, this);
-  model.BindEventCallback("review_save", &ReviewScreen::saveMerged, this);
+  model.BindEventCallback("review_export", &ReviewScreen::exportMerged, this);
   model.BindEventCallback("review_submit", &ReviewScreen::submit, this);
 }
 
-void ReviewScreen::willShow() { show(); }
+void ReviewScreen::willShow() {
+  if (!pendingPath_.empty() && session_.vault.isUnlocked()) {
+    const std::string path = std::move(pendingPath_);
+    pendingPath_.clear();
+    importFiles({path});
+    return;
+  }
+  // Another screen may have changed or deleted the entry since.
+  if (!entryId_.empty() && !submitting_) {
+    load(entryId_);
+  }
+  show();
+}
 
 void ReviewScreen::say(const std::string &error, const std::string &notice) {
   error_ = error;
@@ -80,22 +92,103 @@ void ReviewScreen::say(const std::string &error, const std::string &notice) {
   refresh();
 }
 
-void ReviewScreen::open(const std::string &path) {
+pp::Roe<ReviewScreen::Imported> ReviewScreen::importFile(OperationStore &store, const std::string &path) {
   auto review = openOperation(path);
   if (!review) {
-    review_.reset();
-    show();
-    say(review.error().message);
+    return review.error();
+  }
+  const auto &operation = review.value().operation;
+  Imported imported;
+  imported.id = OperationStore::idOf(operation);
+  imported.isNew = !store.meta(imported.id);
+  if (auto added = store.add(operation, "Imported file"); !added) {
+    return added.error();
+  }
+  // Stored just now, the file is the original and adds nothing; otherwise it is a copy to attach.
+  auto gained = store.attachSignedCopy(imported.id, operation, "imported:" + std::filesystem::path(path).filename().string());
+  if (!gained) {
+    return gained.error();
+  }
+  imported.gained = gained.value();
+  return imported;
+}
+
+void ReviewScreen::open(const std::string &path) {
+  if (!session_.vault.isUnlocked()) {
+    pendingPath_ = path; // imported once the vault is unlocked
     return;
   }
+  importFiles({path});
+}
+
+void ReviewScreen::importFiles(const std::vector<std::string> &paths) {
+  OperationStore store(session_.vault);
+  std::string first;
+  size_t added = 0;
+  size_t gained = 0;
+  for (const auto &path : paths) {
+    auto imported = importFile(store, path);
+    if (!imported) {
+      if (!first.empty()) {
+        openEntry(first);
+      }
+      say(imported.error().message);
+      return;
+    }
+    first = first.empty() ? imported.value().id : first;
+    added += imported.value().isNew ? 1 : 0;
+    gained += imported.value().gained;
+  }
+  openEntry(first);
+  if (paths.size() > 1) {
+    say("", "Imported " + std::to_string(paths.size()) + " files: " + std::to_string(added) + " new operation(s), " +
+                std::to_string(gained) + " signature(s) added.");
+  } else if (added > 0) {
+    say("", "Added to your operations.");
+  } else {
+    say("", gained == 0 ? "No new signatures in that file." : "Added " + std::to_string(gained) + " signature(s).");
+  }
+}
+
+bool ReviewScreen::load(const std::string &id) {
+  OperationStore store(session_.vault);
+  auto review = store.open(id);
+  const auto meta = store.meta(id);
+  if (!review || !meta) {
+    review_.reset();
+    entryId_.clear();
+    error_ = review ? meta.error().message : review.error().message;
+    return false;
+  }
+  if (id != entryId_) {
+    submitStatus_.clear();
+    submitted_ = false;
+  }
   review_ = std::move(review.value());
-  path_ = path;
-  unsaved_ = false;
-  submitStatus_.clear();
-  submitted_ = false;
+  entryId_ = id;
+  file_ = meta.value().origin;
+  if (meta.value().status == OperationStatus::Submitted) {
+    submitted_ = true;
+    submitStatus_ = meta.value().block != 0 ? "Submitted, in block " + std::to_string(meta.value().block) + "."
+                                            : "Submitted.";
+  }
+  return true;
+}
+
+void ReviewScreen::openEntry(const std::string &id) {
   error_.clear();
   notice_.clear();
+  load(id);
   show();
+}
+
+void ReviewScreen::reloadAndSay(const std::string &notice) {
+  if (load(entryId_)) {
+    show();
+    say("", notice);
+  } else {
+    show();
+  }
 }
 
 void ReviewScreen::show() {
@@ -111,7 +204,6 @@ void ReviewScreen::show() {
   }
   const auto &summary = review_->summary;
   const auto &operation = review_->operation;
-  file_ = std::filesystem::path(path_).filename().string();
   title_ = summary.title;
   const auto vaultKeys = session_.vault.keys();
   const std::vector<KeyInfo> keys = vaultKeys ? vaultKeys.value() : std::vector<KeyInfo>{};
@@ -179,11 +271,11 @@ void ReviewScreen::show() {
     comparing_ = true;
     against_.clear();
     againstTitle_ = settings ? "What changes, against the chain now" : "Checked against your records";
-    const std::string comparedPath = path_;
-    session_.compare(operation, [this, comparedPath](std::vector<std::pair<std::string, std::string>> lines) {
+    const std::string comparedId = entryId_;
+    session_.compare(operation, [this, comparedId](std::vector<std::pair<std::string, std::string>> lines) {
       comparing_ = false;
-      if (comparedPath != path_) {
-        return; // another file was opened meanwhile
+      if (comparedId != entryId_) {
+        return; // another operation was opened meanwhile
       }
       against_.clear();
       for (auto &[label, value] : lines) {
@@ -197,15 +289,14 @@ void ReviewScreen::show() {
 void ReviewScreen::chooseFile(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(kOperationFiles, [this](std::optional<std::string> path) {
     if (path) {
-      open(*path);
+      importFiles({*path});
     }
   });
 }
 
 void ReviewScreen::close(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  unsaved_ = false;
   review_.reset();
-  path_.clear();
+  entryId_.clear();
   error_.clear();
   notice_.clear();
   show();
@@ -226,24 +317,13 @@ void ReviewScreen::sign(ui::DataModelHandle, ui::Event &, const ui::VariantList 
     say(signedIt.error().message);
     return;
   }
-  auto key = session_.vault.key(keyId);
-  const std::string suggested = signedCopyPath(path_, key ? key.value().publicKey : std::string());
-  app_->chooseFileToSave(kNewOperationFiles, suggested, [this, signedCopy](std::optional<std::string> path) {
-    if (!path) {
-      return;
-    }
-    if (auto saved = op::save(signedCopy, *path); !saved) {
-      say(saved.error().message);
-      return;
-    }
-    review_->operation = signedCopy;
-    review_->signatures = op::check(signedCopy);
-    path_ = *path;
-    unsaved_ = false;
-    show();
-    say("", "Signed. Send " + std::filesystem::path(*path).filename().string() +
-                " back to whoever collects the signatures.");
-  });
+  OperationStore store(session_.vault);
+  if (auto recorded = store.recordLocalSignature(entryId_, signedCopy, keyId); !recorded) {
+    say(recorded.error().message);
+    return;
+  }
+  reloadAndSay(op::check(signedCopy).complete() ? "Signed: it has enough signatures."
+                                                : "Signed. Export it to send to the other signers.");
 }
 
 void ReviewScreen::addCopies(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -261,16 +341,29 @@ void ReviewScreen::addCopyFiles(const std::vector<std::string> &paths) {
   if (!review_) {
     return;
   }
-  auto added = apps::addCopies(*review_, paths);
-  if (!added) {
-    say(added.error().message + ".");
+  OperationStore store(session_.vault);
+  size_t gained = 0;
+  std::string problem;
+  for (const auto &path : paths) {
+    auto copy = openOperation(path);
+    auto added = copy ? store.attachSignedCopy(entryId_, copy.value().operation,
+                                               "imported:" + std::filesystem::path(path).filename().string())
+                      : pp::Roe<size_t>(copy.error());
+    if (!added) {
+      problem = added.error().message + ".";
+      break;
+    }
+    gained += added.value();
+  }
+  if (!problem.empty()) {
+    if (load(entryId_)) {
+      show();
+    }
+    say(problem);
     return;
   }
-  const size_t gained = added.value();
-  unsaved_ = gained > 0;
-  show();
-  say("", gained == 0 ? "No new signatures in those copies."
-                      : "Added " + std::to_string(gained) + " signature(s). Save the merged operation.");
+  reloadAndSay(gained == 0 ? "No new signatures in those copies."
+                           : "Added " + std::to_string(gained) + " signature(s).");
 }
 
 std::string ReviewScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
@@ -279,42 +372,26 @@ std::string ReviewScreen::acceptDroppedFiles(const std::vector<std::string> &pat
       return "Drop operation files (.ppop, or the .json ones saved before).";
     }
   }
-  if (review_) { // an operation is open: the files are copies of it, signed apart
-    if (paths.size() == 1) {
-      auto other = openOperation(paths.front());
-      if (other && !op::merge({review_->operation, other.value().operation})) {
-        return "That is another operation. Close this operation to open another.";
-      }
-    }
-    addCopyFiles(paths);
-  } else if (paths.size() == 1) {
-    open(paths.front());
-  } else {
-    return "Drop one operation file to open it.";
-  }
+  importFiles(paths);
   return "";
 }
 
-void ReviewScreen::saveMerged(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+void ReviewScreen::exportMerged(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   if (!review_) {
     return;
   }
-  std::filesystem::path suggested(path_);
-  suggested.replace_filename(suggested.stem().string() + ".merged." + kOperationExtension);
-  app_->chooseFileToSave(kNewOperationFiles, suggested.string(), [this](std::optional<std::string> path) {
-    if (!path || !review_) {
+  const std::string id = entryId_;
+  const std::string suggested = "operation-" + id.substr(0, 8) + "." + kOperationExtension;
+  app_->chooseFileToSave(kNewOperationFiles, suggested, [this, id](std::optional<std::string> path) {
+    if (!path) {
       return;
     }
-    if (auto saved = op::save(review_->operation, *path); !saved) {
+    OperationStore store(session_.vault);
+    if (auto saved = store.exportTo(id, *path, ExportWhich::Merged); !saved) {
       say(saved.error().message);
       return;
     }
-    path_ = *path;
-    unsaved_ = false;
-    show();
-    say("", review_->signatures.complete()
-                ? "Saved " + std::filesystem::path(*path).filename().string() + ": complete, ready to submit."
-                : "Saved " + std::filesystem::path(*path).filename().string() + ".");
+    say("", "Saved " + std::filesystem::path(*path).filename().string() + ".");
   });
 }
 
@@ -326,11 +403,18 @@ void ReviewScreen::submit(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   submitted_ = false;
   submitStatus_ = "Sending…";
   say("", "");
-  session_.submit(review_->operation, [this](const Session::SubmitProgress &progress) {
+  const std::string id = entryId_;
+  session_.submit(review_->operation, [this, id](const Session::SubmitProgress &progress) {
     submitStatus_ = progress.status;
     if (progress.done || progress.failed) {
       submitting_ = false;
       submitted_ = progress.done;
+    }
+    if (progress.done) {
+      OperationStore store(session_.vault);
+      if (auto marked = store.markSubmitted(id, progress.block); !marked) {
+        error_ = "Submitted, but not recorded: " + marked.error().message;
+      }
     }
     refresh();
   });

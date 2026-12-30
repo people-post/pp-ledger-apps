@@ -7,6 +7,8 @@ add_library(apps_ui STATIC
     KeysScreen.h
     Nav.cpp
     Nav.h
+    OperationsScreen.cpp
+    OperationsScreen.h
     ReviewScreen.cpp
     ReviewScreen.h
     Screen.cpp

@@ -35,13 +35,10 @@ answer @OUT@/account.json
 click #registrar-make
 idle
 wait 5
-answer @OUT@/account1.json
 click #sign
 wait 5
-answer @OUT@/account2.json
 click #sign
 wait 5
-answer @OUT@/account3.json
 click #sign
 wait 5
 click #submit

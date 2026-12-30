@@ -1,8 +1,9 @@
-// pp-ledger-signer: every key holder's app. Opens an operation, shows what it does, signs it with a
-// key from the vault — offline. Usage: pp-ledger-signer [operation file]
+// pp-ledger-signer: every key holder's app. Keeps the vault's operations, shows what each does, signs it
+// with a key from the vault — offline. Usage: pp-ledger-signer [operation file]
 #include "ui/IdleLock.h"
 #include "ui/KeysScreen.h"
 #include "ui/Nav.h"
+#include "ui/OperationsScreen.h"
 #include "ui/ReviewScreen.h"
 #include "ui/UiApp.h"
 #include "ui/VaultScreen.h"
@@ -26,21 +27,29 @@ int main(int argc, char **argv) {
   Session session(Vault::defaultDir());
   Nav nav(session);
   VaultScreen vault(session);
+  OperationsScreen operations(session);
   ReviewScreen review(session);
   KeysScreen keys(session);
-  if (!nav.build(app.context(), "Signer", {{"review", "Review and sign"}, {"keys", "Keys and people"}}) || !vault.build(app) || !review.build(app) || !keys.build(app)) {
+  if (!nav.build(app.context(), "Signer", {{"operations", "Operations"}, {"review", "Review and sign"}, {"keys", "Keys and people"}}) || !vault.build(app) || !operations.build(app) || !review.build(app) || !keys.build(app)) {
     return 1;
   }
+  operations.onOpen = [&](const std::string &id) {
+    review.openEntry(id);
+    session.navigate("review");
+  };
   session.navigate = [&](const std::string &screen) {
     if (!session.vault.isUnlocked() || screen == "vault") {
       app.show(vault);
       return;
     }
-    // Unlocking asks for "" (the first screen): Review and sign, which the bar marks too.
-    const std::string shown = screen == "keys" ? "keys" : "review";
+    // Unlocking asks for "" (the first screen): the open operation if there is one, else the list.
+    const bool toReview = screen == "review" || (screen.empty() && review.active());
+    const std::string shown = screen == "keys" ? "keys" : toReview ? "review" : "operations";
     nav.select(shown);
     if (shown == "keys") {
       app.show(keys);
+    } else if (shown == "operations") {
+      app.show(operations);
     } else {
       app.show(review);
     }

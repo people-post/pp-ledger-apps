@@ -6,7 +6,9 @@ click #unlock
 idle
 wait 5
 shot @OUT@/genesis-review.png
-answer @OUT@/genesis.signed.json
 click #sign
+wait 5
+answer @OUT@/genesis.signed.json
+click #export
 wait 5
 quit

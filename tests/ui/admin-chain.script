@@ -30,13 +30,10 @@ wait 5
 idle
 wait 5
 shot @OUT@/6-config-review.png
-answer @OUT@/config1.json
 click #sign
 wait 5
-answer @OUT@/config2.json
 click #sign
 wait 5
-answer @OUT@/config3.json
 click #sign
 wait 5
 click #submit
@@ -54,13 +51,10 @@ answer @OUT@/mint.json
 click #mint-make
 idle
 wait 5
-answer @OUT@/mint1.json
 click #sign
 wait 5
-answer @OUT@/mint2.json
 click #sign
 wait 5
-answer @OUT@/mint3.json
 click #sign
 wait 5
 click #submit
@@ -83,13 +77,10 @@ idle
 wait 5
 idle
 wait 5
-answer @OUT@/admins1.json
 click #sign
 wait 5
-answer @OUT@/admins2.json
 click #sign
 wait 5
-answer @OUT@/admins3.json
 click #sign
 wait 5
 click #submit

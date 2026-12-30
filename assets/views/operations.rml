@@ -1,0 +1,45 @@
+<rml>
+<head>
+  <title>Operations</title>
+  <link type="text/template" href="frame.rml"/>
+</head>
+<body template="frame">
+  <div class="page" data-model="operations">
+    <p class="error" data-if="error != ''">{{error}}</p>
+    <p class="notice" data-if="notice != ''">{{notice}}</p>
+    <div class="card">
+      <div class="row">
+        <h2 class="grow">Operations</h2>
+        <button id="import" class="primary" data-event-click="operations_import()">Import…</button>
+      </div>
+      <p id="operations-empty" class="muted" data-if="rows.size == 0">No operations yet. Operations an app makes, and
+        the files you import or drop here, are kept in your vault.</p>
+      <div class="operation" data-for="row : rows" data-attr-id="'operation-' + it_index" style="padding: 12dp 0; border-top: 1dp #e5e7eb;">
+        <div class="row">
+          <div class="grow">
+            <p><strong>{{row.title}}</strong></p>
+            <p class="sub">{{row.kind}} · {{row.origin}} · {{row.created}} · {{row.progress}} signed</p>
+          </div>
+          <span class="badge" data-attr-id="'operation-status-' + it_index" data-class-checked="row.tone == 'checked'" data-class-attention="row.tone == 'attention'" data-class-alarm="row.tone == 'alarm'" data-class-plain="row.tone == 'plain'">{{row.status}}</span>
+        </div>
+        <div class="row" style="margin-top: 8dp;">
+          <button class="small" data-attr-id="'operation-open-' + it_index" data-event-click="operations_open(it_index)">Open</button>
+          <button class="small" data-attr-id="'operation-export-' + it_index" data-event-click="operations_export(it_index)">Export…</button>
+          <button class="small" data-if="!row.confirming" data-attr-id="'operation-delete-' + it_index" data-event-click="operations_delete(it_index)">Delete</button>
+          <span class="muted" data-if="row.confirming">Delete it, with its copies? This cannot be undone.</span>
+          <button class="small primary" data-if="row.confirming" data-attr-id="'operation-delete-yes-' + it_index" data-event-click="operations_delete_yes(it_index)">Yes, delete</button>
+          <button class="small" data-if="row.confirming" data-attr-id="'operation-delete-no-' + it_index" data-event-click="operations_delete_no(it_index)">Cancel</button>
+          <span class="grow"></span>
+          <button class="link" data-if="row.copies.size &gt; 0" data-attr-id="'operation-copies-' + it_index" data-event-click="operations_toggle(it_index)">{{row.expanded ? 'Hide copies' : 'Copies'}}</button>
+        </div>
+        <div data-if="row.expanded">
+          <div class="item" data-for="copy : row.copies">
+            <span class="grow" data-style-margin-left="copy.indent">{{copy.label}}</span>
+            <span class="muted">{{copy.signers}}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</rml>

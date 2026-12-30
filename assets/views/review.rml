@@ -8,10 +8,10 @@
     <div data-if="!loaded">
       <div class="card">
         <h1>Review an operation</h1>
-        <p class="muted">Open the operation file you were sent. You will see what it does, who has
-          signed it, and whether one of your keys is asked to sign.</p>
+        <p class="muted">Import the operation file you were sent: it is kept in your vault. You will see what it
+          does, who has signed it, and whether one of your keys is asked to sign.</p>
         <div class="actions">
-          <button id="open" class="primary big" data-event-click="review_open()">Open an operation file…</button>
+          <button id="open" class="primary big" data-event-click="review_open()">Import an operation file…</button>
         </div>
       </div>
       <p class="error" data-if="error != ''">{{error}}</p>
@@ -53,17 +53,16 @@
         </div>
         <p class="notice" data-if="complete">Enough signatures: it can be submitted.</p>
         <div class="actions">
-          <button id="sign" class="primary big" data-for="key : signable" data-if="!expired" data-event-click="review_sign(it_index)">Sign with {{key.label}} and save a copy…</button>
+          <button id="sign" class="primary big" data-for="key : signable" data-if="!expired" data-event-click="review_sign(it_index)">Sign with {{key.label}}</button>
           <button id="submit" class="primary big" data-if="can_submit &amp;&amp; !submitted" data-event-click="review_submit()" data-attrif-disabled="submitting">Submit to the chain</button>
           <button id="add-copies" class="big" data-event-click="review_add_copies()">Add signed copies…</button>
-          <button id="save-merged" class="primary big" data-if="unsaved" data-event-click="review_save()">Save the merged operation…</button>
+          <button id="export" class="big" data-event-click="review_export()">Export…</button>
           <span class="grow"></span>
-          <button class="link" data-event-click="review_open()">Open another…</button>
+          <button class="link" data-event-click="review_open()">Import another…</button>
           <button class="link" data-event-click="review_close()">Close</button>
         </div>
         <p class="sub" data-if="can_submit &amp;&amp; submit_status != '' &amp;&amp; !submitted">{{submit_status}}</p>
         <p id="submit-done" class="done-text" data-if="can_submit &amp;&amp; submitted">{{submit_status}}</p>
-        <p class="warning" data-if="unsaved">Merged signatures are not saved yet.</p>
         <p class="sub" data-if="signable.size == 0">None of your keys is asked to sign this, or they have signed it.</p>
         <p class="notice" data-if="notice != ''">{{notice}}</p>
         <p class="error" data-if="error != ''">{{error}}</p>
@@ -85,8 +84,8 @@
               <span class="k"><span class="badge checked" data-if="signer.done">Signed</span><span class="badge plain" data-if="!signer.done">Not yet</span></span>
               <span class="v">{{signer.name}}</span>
             </div>
-            <p class="muted">Each signer signs their own copy; add theirs here (Add signed copies) to collect the signatures in
-              one file.</p>
+            <p class="muted">Signers who sign elsewhere send back their copy; add it here (Add signed copies) to collect the
+              signatures. They are kept with the operation.</p>
           </div>
         </div>
       </div>
