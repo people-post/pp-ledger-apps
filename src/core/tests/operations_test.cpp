@@ -129,6 +129,40 @@ TEST(OperationsTest, SignersAreNamedFromTheAddressBookThenTheVault) {
   EXPECT_EQ(signerName(stranger, book, bobKeys), op::fingerprint(stranger));
 }
 
+// A key both in the address book and in the vault takes one name; every mention is named, none inside a name.
+TEST(OperationsTest, TextNamesEachMentionOfAKeyOnce) {
+  Holders h;
+  AddressBook book;
+  book.put({"Bob B.", Role::Reserve, h.bobKey.publicKey});
+  book.put({"Alice A.", Role::Reserve, h.aliceKey.publicKey});
+  const auto names = keyNames(book, h.bob.keys().value());
+  const std::string bob = op::fingerprint(h.bobKey.publicKey);
+  const std::string alice = op::fingerprint(h.aliceKey.publicKey);
+  const std::string carol = op::fingerprint(h.carolKey.publicKey);
+  ASSERT_EQ(names.size(), 3u) << "Bob's key is a card and a vault key: one name";
+  EXPECT_EQ(namedIn("From " + bob + " to " + alice + ", again " + bob, names),
+            "From Bob B. (" + bob + ") to Alice A. (" + alice + "), again Bob B. (" + bob + ")");
+  EXPECT_EQ(namedIn("Signed by " + carol, names), "Signed by Carol (not a signer), your key (" + carol + ")");
+  EXPECT_EQ(namedIn("Nothing known here", names), "Nothing known here");
+  EXPECT_EQ(namedIn("", names), "");
+}
+
+// A copy that differs from an operation only in what no signature covers says which field; any other is another.
+TEST(OperationsTest, ACopyDifferingOnlyInUnsignedFieldsSaysWhich) {
+  Holders h;
+  const auto operation = op::load(h.transferFile("t.ppop")).value();
+  EXPECT_TRUE(unsignedDifferences(operation, operation).empty()) << "one operation";
+  auto copy = operation;
+  copy.program = 7;
+  EXPECT_EQ(unsignedDifferences(operation, copy), (std::vector<std::string>{"program"}));
+  copy.configBefore = "{}";
+  EXPECT_EQ(unsignedDifferences(operation, copy), (std::vector<std::string>{"program", "configBefore"}));
+  copy.program = operation.program;
+  EXPECT_EQ(unsignedDifferences(operation, copy), (std::vector<std::string>{"configBefore"}));
+  copy.notes += " (edited)";
+  EXPECT_TRUE(unsignedDifferences(operation, copy).empty()) << "it differs in more: another operation";
+}
+
 // A screen folds only what the summary marks, and nothing when a mark points past its lines.
 TEST(OperationsTest, OnlyTheLinesTheSummaryMarksMayFold) {
   op::Summary summary;

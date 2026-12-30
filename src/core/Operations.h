@@ -8,6 +8,7 @@
 #include "ledger/operation/Operation.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace apps {
@@ -43,6 +44,28 @@ pp::Roe<void> signWithVault(const Vault &vault, const std::string &id, pp::ledge
  * its fingerprint; with the fingerprint, which is what people compare.
  */
 std::string signerName(const std::string &publicKey, const AddressBook &book, const std::vector<KeyInfo> &vaultKeys);
+
+/** Names for keys in text, one per fingerprint: (fingerprint, name). */
+using KeyNames = std::vector<std::pair<std::string, std::string>>;
+
+/**
+ * The names `namedIn` puts in, ordered as `signerName` chooses: the address book's name for a key, else the vault's
+ * label ("Savings, your key"). One name per key, even when a card and a vault key are the same key.
+ */
+KeyNames keyNames(const AddressBook &book, const std::vector<KeyInfo> &vaultKeys);
+
+/**
+ * `text` with every mention of a key in `names` named: "a1b2-…" becomes "Alice Chen (a1b2-…)". Mentions are found
+ * in `text` as given, never inside a name put in.
+ */
+std::string namedIn(const std::string &text, const KeyNames &names);
+
+/**
+ * The unsigned fields ("program", "configBefore") `copy` differs from `operation` in, when nothing else differs: what a
+ * tool that does not save them leaves out. None when the two are one operation, or differ in more than these.
+ */
+std::vector<std::string> unsignedDifferences(const pp::ledger::operation::Operation &operation,
+                                             const pp::ledger::operation::Operation &copy);
 
 /**
  * Which of `summary.lines` a screen may fold, one flag per line: those the summary marks as detail (nothing a signer
