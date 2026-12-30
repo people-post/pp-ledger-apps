@@ -1357,6 +1357,11 @@ void WalletAction::present(pp::ledger::operation::Operation operation, std::opti
     lines_.push_back({"What", summary.value().title});
     if (facts) {
       facts->money = net::moneyOf(operation);
+      // A batch's rows are restated only for the one its builder says moves everything; any other keeps the
+      // library's own lines.
+      if (facts->money.batch && !facts->everything) {
+        facts->money.known = false;
+      }
     }
     if (facts && facts->money.known) {
       facts->payer = facts->money.from ? accountText(*facts->money.from, "") : "";
@@ -1375,7 +1380,7 @@ void WalletAction::present(pp::ledger::operation::Operation operation, std::opti
     // which is safe; do not tighten this into a silent drop.
     // The record's own From, Account and Funded by lines stay, so a payer or receiver that differs would show; a
     // batch's lines list every transfer.
-    const bool restated = facts && facts->money.known && !facts->money.everything;
+    const bool restated = facts && facts->money.known && !facts->everything;
     for (const auto &[label, value] : summary.value().lines) {
       const bool same = label == "To" || label == "Amount" || label == "Fee";
       if (!(restated && same)) {
@@ -1947,6 +1952,7 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
         if (!target.value().exists) {
           return "Account " + formatAmount(toId) + " does not exist (proven)";
         }
+        facts->everything = true; // makeMoveAll below: one transfer per token, all to toId
         facts->payerNative = facts->payerToken = native(account.value().wallet);
         facts->payeeDomain = target.value().wallet.domain;
         facts->payeeToken = native(target.value().wallet);

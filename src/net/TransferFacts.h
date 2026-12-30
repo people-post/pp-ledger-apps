@@ -46,9 +46,10 @@ struct Money {
   /** The receiving account is created by this operation. */
   bool newAccount{false};
   uint64_t token{0};
-  /** None when everything the account holds goes (a batch) or nothing is sent. */
+  /** None when nothing is sent, or for a batch (what a batch moves is its builder's word: TransferFacts::everything). */
   std::optional<uint64_t> amount;
-  bool everything{false};
+  /** Several transfers, every one from `from` to `to`; a batch with another shape is not `known`. */
+  bool batch{false};
   /** The chain's fee, all records together. */
   uint64_t fee{0};
   /** The operation is one of the shapes above; false for any other kind. */
@@ -71,8 +72,14 @@ struct TransferFacts {
   std::optional<uint64_t> payerToken;
   std::optional<uint64_t> payerNative;
   std::optional<uint64_t> payeeToken;
-  /** The paying account issues the token it sends: it holds none of it, and its balance of it is not read. */
+  /**
+   * The paying account issues the token it sends: it holds none of it, and its balance of it is not read. The
+   * genesis account, which issues the native token, is never a payer here (it mints in the Admin app), so a native
+   * send never counts as issued.
+   */
   bool issues{false};
+  /** The builder moves everything the account holds (a batch it made for that); not read from the operation. */
+  bool everything{false};
   uint32_t needed{0};
   uint32_t keys{0};
   uint32_t held{0};

@@ -4,6 +4,8 @@
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/ledger/Ledger.h"
 
+#include <limits>
+
 #include <gtest/gtest.h>
 
 using namespace apps::net;
@@ -142,7 +144,8 @@ TEST(TransferFactsTest, AKeyReplacementOnlyPaysTheFee) {
 
 TEST(TransferFactsTest, MovingEverythingLeavesNothing) {
   TransferFacts f = nativeSend();
-  f.money.everything = true;
+  f.everything = true;
+  f.money.batch = true;
   f.money.amount.reset();
   EXPECT_EQ(rowOf(f, "Amount"), "everything the account holds");
   EXPECT_EQ(rowOf(f, "Paying account balance after"), "nothing left");
@@ -194,7 +197,41 @@ TEST(TransferFactsTest, MoneyNamesThePayerTheRecordNames) {
   extra.data = pp::ledger::utl::binaryPack(second);
   batch.moreRecords.push_back(extra);
   batch.kind = op::kindOf(batch);
-  const auto all = moneyOf(batch);
-  EXPECT_TRUE(all.everything);
+  // A batch is any transfers from one account: one whose transfers go to two payees is not summed as one move.
+  EXPECT_FALSE(moneyOf(batch).known) << "a second payee";
+
+  Ledger::TxDefault sameWay = transfer;
+  sameWay.tokenId = 1'048'600;
+  op::Operation moveAll = operationOf(Ledger::T_DEFAULT, pp::ledger::utl::binaryPack(transfer));
+  extra.data = pp::ledger::utl::binaryPack(sameWay);
+  moveAll.moreRecords.push_back(extra);
+  moveAll.kind = op::kindOf(moveAll);
+  const auto all = moneyOf(moveAll);
+  EXPECT_TRUE(all.known);
+  EXPECT_TRUE(all.batch);
   EXPECT_EQ(all.from, std::optional<uint64_t>(11));
+  EXPECT_FALSE(all.amount.has_value()) << "what a batch moves is its builder's word, not the record's";
+  EXPECT_EQ(all.fee, transfer.fee + sameWay.fee);
+
+  // Fees that add past any balance are not summed.
+  Ledger::TxDefault huge = transfer;
+  huge.fee = std::numeric_limits<uint64_t>::max();
+  op::Operation overflowing = moveAll;
+  overflowing.moreRecords[0].data = pp::ledger::utl::binaryPack(huge);
+  EXPECT_FALSE(moneyOf(overflowing).known) << "the fees wrap";
+}
+
+TEST(TransferFactsTest, SumsPastAnyBalanceSayTheChainWouldRefuse) {
+  TransferFacts f = nativeSend();
+  f.money.amount = std::numeric_limits<uint64_t>::max();
+  f.money.fee = std::numeric_limits<uint64_t>::max();
+  f.payerNative = std::numeric_limits<uint64_t>::max();
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "more than any account can hold: the chain would refuse it");
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "not enough: the chain would refuse it");
+  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "more than any account can hold: the chain would refuse it");
+
+  f.money.amount = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+  f.money.fee = 1;
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "more than any account can hold: the chain would refuse it")
+      << "one past the most a balance can be";
 }

@@ -6,6 +6,7 @@
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/ledger/Ledger.h"
 
+#include <limits>
 #include <set>
 
 namespace apps::net {
@@ -18,6 +19,19 @@ using pp::ledger::Ledger;
 constexpr const char *kNative = "native";
 
 std::string money(uint64_t amount, const std::string &unit) { return formatAmount(amount) + " " + unit; }
+
+/** The most a balance can be on the chain (balances are signed 64-bit). */
+constexpr uint64_t kMostBalance = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+
+/** a + b, or none past what any balance can hold (the chain refuses such a transfer). */
+std::optional<uint64_t> plus(uint64_t a, uint64_t b) {
+  if (a > kMostBalance || b > kMostBalance - a) {
+    return std::nullopt;
+  }
+  return a + b;
+}
+
+constexpr const char *kTooMuch = "more than any account can hold: the chain would refuse it";
 
 } // namespace
 
@@ -93,20 +107,23 @@ Money moneyOf(const pp::ledger::operation::Operation &operation) {
     break;
   }
   case op::Kind::Batch: {
+    // A batch is several transfers from one account, to any payees, of any amounts. It is summed here only when every
+    // transfer goes from the same account to the same one; what it amounts to is its builder's word.
     auto first = pp::ledger::utl::binaryUnpack<Ledger::TxDefault>(operation.record.data);
     if (first) {
       m.known = true;
-      m.everything = true;
+      m.batch = true;
       m.from = first.value().fromWalletId;
       m.to = first.value().toWalletId;
       m.fee = first.value().fee;
       for (const auto &extra : operation.moreRecords) {
         auto tx = pp::ledger::utl::binaryUnpack<Ledger::TxDefault>(extra.data);
-        if (!tx) {
+        auto fee = tx ? plus(m.fee, tx.value().fee) : std::nullopt;
+        if (!tx || tx.value().fromWalletId != *m.from || tx.value().toWalletId != *m.to || !fee) {
           m.known = false;
           break;
         }
-        m.fee += tx.value().fee;
+        m.fee = *fee;
       }
     }
     break;
@@ -128,15 +145,17 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
   rows.emplace_back("Paying account", f.payer);
   rows.emplace_back("Receiving account", m.newAccount ? f.payee + " (new account)"
                                          : f.payee.empty() ? "none: nothing goes to another account" : f.payee);
-  if (sends || m.everything) {
-    rows.emplace_back("Token", m.everything ? "every token the account holds" : unit);
-    rows.emplace_back("Amount", m.everything ? "everything the account holds" : money(*m.amount, unit));
+  const bool everything = f.everything;
+  if (sends || everything) {
+    rows.emplace_back("Token", everything ? "every token the account holds" : unit);
+    rows.emplace_back("Amount", everything ? "everything the account holds" : money(*m.amount, unit));
   }
   rows.emplace_back("Fee (the chain's minimum, not selectable)", money(m.fee, nativeUnit));
-  if (m.everything) {
+  if (everything) {
     rows.emplace_back("Total taken from the paying account", "everything the account holds, the fees included");
   } else if (sends && native) {
-    rows.emplace_back("Total taken from the paying account", money(*m.amount + m.fee, unit));
+    const auto total = plus(*m.amount, m.fee);
+    rows.emplace_back("Total taken from the paying account", total ? money(*total, unit) : kTooMuch);
   } else if (sends) {
     rows.emplace_back("Total taken from the paying account", money(*m.amount, unit) + "; " + money(m.fee, nativeUnit));
   } else {
@@ -146,7 +165,7 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
   // The paying account: the token it sends (when not the native one), then the native balance the fee comes from.
   const bool tokenSeparate = sends && !native;
   auto payerSide = [&](bool after) -> std::string {
-    if (after && m.everything) {
+    if (after && everything) {
       return "nothing left";
     }
     // An issuer's own token is not drawn from a balance: only the native balance (the fee) can fall short.
@@ -154,9 +173,9 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     if (!f.payerNative || (drawsToken && !f.payerToken)) {
       return "unknown";
     }
-    const uint64_t spentNative = after ? (native && sends ? *m.amount : 0) + m.fee : 0;
+    const auto spent = after ? plus(native && sends ? *m.amount : 0, m.fee) : std::optional<uint64_t>(0);
     const uint64_t spentToken = after && tokenSeparate ? *m.amount : 0;
-    if (spentNative > *f.payerNative || (drawsToken && spentToken > *f.payerToken)) {
+    if (!spent || *spent > *f.payerNative || (drawsToken && spentToken > *f.payerToken)) {
       return "not enough: the chain would refuse it";
     }
     std::string text;
@@ -165,7 +184,7 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     } else if (tokenSeparate) {
       text = unit + ": issued by this account; ";
     }
-    return text + money(*f.payerNative - spentNative, nativeUnit);
+    return text + money(*f.payerNative - *spent, nativeUnit);
   };
   rows.emplace_back("Paying account balance before", payerSide(false));
   rows.emplace_back("Paying account balance after", payerSide(true));
@@ -179,7 +198,8 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     } else if (f.payeeToken) {
       before = money(*f.payeeToken, unit);
       if (sends) {
-        after = money(*f.payeeToken + *m.amount, unit);
+        const auto sum = plus(*f.payeeToken, *m.amount);
+        after = sum ? money(*sum, unit) : kTooMuch;
       }
     }
     rows.emplace_back("Receiving account balance before", before);
