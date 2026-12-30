@@ -1371,6 +1371,8 @@ void WalletAction::present(pp::ledger::operation::Operation operation, std::opti
         lines_.push_back({label, value});
       }
     }
+    // The summary's own To, Amount and Fee lines are dropped by label: if the library renames them they show twice,
+    // which is safe; do not tighten this into a silent drop.
     // The record's own From, Account and Funded by lines stay, so a payer or receiver that differs would show; a
     // batch's lines list every transfer.
     const bool restated = facts && facts->money.known && !facts->money.everything;
@@ -1480,8 +1482,9 @@ void WalletSendScreen::willShow() {
   payAgain_ = false;
   balance_.clear();
   token_ = "0";
+  const bool chosen = fromAccount().has_value(); // may pick the wallet's only account, which the options need
   offerTokens();
-  if (fromAccount()) {
+  if (chosen) {
     say("", "Who it goes to, and how much: the wallet checks both against the chain, proven, before you send.");
   }
 }
@@ -1490,11 +1493,11 @@ void WalletSendScreen::offerTokens() {
   const auto from = desk_.selected;
   const WalletDesk::Proven *proven = from ? desk_.proven(*from) : nullptr;
   if (proven && proven->read) {
-    tokenOptions_ = net::tokenOptions(proven->balances, proven->symbols);
+    tokenOptions_ = net::tokenOptions(proven->balances, proven->symbols, from);
     tokenNote_.clear();
   } else {
     tokenOptions_ = net::tokenOptions({}, {});
-    tokenNote_ = !from ? "Choose the account under Accounts." : !proven
+    tokenNote_ = !from ? "Choose the account it is sent from, above." : !proven
                          ? "Only the native token is offered: the account's balances have not been read yet (open Accounts)."
                          : "Only the native token is offered: the account's balances could not be read (" + proven->why +
                                ").";
@@ -1556,6 +1559,7 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
         *balance = formatAmount(native(source.value().wallet));
         facts->payerNative = native(source.value().wallet);
         facts->payerToken = held(source.value().wallet, token);
+        facts->issues = token != pp::ledger::AccountIds::ID_GENESIS && net::issuesToken(fromId, token);
         auto target = verifier->account(link, toId.value());
         if (!target) {
           return "The account it goes to could not be proven: " + target.error().message;

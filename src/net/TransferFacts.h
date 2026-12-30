@@ -19,12 +19,17 @@ struct TokenOption {
   std::string label;
 };
 
+/** The account issues the token (the chain's rule): it sends it without holding it, so its balance goes negative. */
+bool issuesToken(uint64_t account, uint64_t token);
+
 /**
- * The native token first, then each other token with a non-zero positive balance, by number. `symbols` maps a token
- * to its issuer's domain; a token with none is named by its number.
+ * The native token first, then each other token with a positive balance, by number, and the token `account` issues
+ * (offered though its balance is not positive). `symbols` maps a token to its issuer's domain; a token with none is
+ * named by its number.
  */
 std::vector<TokenOption> tokenOptions(const std::map<uint64_t, int64_t> &balances,
-                                      const std::map<uint64_t, std::string> &symbols);
+                                      const std::map<uint64_t, std::string> &symbols,
+                                      std::optional<uint64_t> account = std::nullopt);
 
 /** A token as people read it: its symbol, else "token N" ("native" for the native token). */
 std::string tokenName(uint64_t token, const std::string &symbol);
@@ -63,6 +68,8 @@ struct TransferFacts {
   std::optional<uint64_t> payerToken;
   std::optional<uint64_t> payerNative;
   std::optional<uint64_t> payeeToken;
+  /** The paying account issues the token it sends: it holds none of it, and its balance of it is not read. */
+  bool issues{false};
   uint32_t needed{0};
   uint32_t keys{0};
   uint32_t held{0};

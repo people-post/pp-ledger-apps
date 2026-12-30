@@ -56,6 +56,30 @@ TEST(TransferFactsTest, TokenOptionsOfNothingOfferTheNativeToken) {
   EXPECT_EQ(options[0].label, "PP");
 }
 
+TEST(TransferFactsTest, AnIssuerIsOfferedItsOwnTokenThoughItHoldsNone) {
+  const uint64_t issuer = 1'048'600;
+  const auto options = tokenOptions({{0, 10}, {issuer, -40}, {1'048'900, 9}}, {{issuer, "ABCD"}}, issuer);
+  ASSERT_EQ(options.size(), 3u);
+  EXPECT_EQ(options[1].value, "1048600");
+  EXPECT_EQ(options[1].label, "ABCD");
+  EXPECT_EQ(options[2].value, "1048900");
+  // A user account issues nothing: its negative or zero balances stay out.
+  const uint64_t user = 1ULL << 30;
+  EXPECT_EQ(tokenOptions({{user, -1}}, {}, user).size(), 1u);
+}
+
+TEST(TransferFactsTest, AnIssuersOwnTokenSendNeedsOnlyTheFee) {
+  TransferFacts f = nativeSend();
+  f.money.token = 1'048'600;
+  f.symbol = "ABCD";
+  f.issues = true;
+  f.payerToken = 0;
+  EXPECT_EQ(rowOf(f, "Paying account balance before"), "ABCD: issued by this account; 1,000 native");
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "ABCD: issued by this account; 997 native");
+  f.payerNative = 2;
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "not enough: the chain would refuse it");
+}
+
 TEST(TransferFactsTest, NativeSendTakesAmountAndFeeFromOneBalance) {
   const TransferFacts f = nativeSend();
   EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "103 native");
