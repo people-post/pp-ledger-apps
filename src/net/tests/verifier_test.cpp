@@ -1,7 +1,6 @@
 // The Verifier on pp-ledger's in-process test chain: real signed tips and proofs, and what it refuses.
 #include "net/WalletChain.h"
 
-#include "ledger/chain/Genesis.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/operation/Operation.h"
@@ -751,7 +750,7 @@ TEST_F(VerifierTest, ActivityTakesAReplyThatSaysItReadToTheEndAsTheStretchListed
   EXPECT_EQ(read.rows.size(), honest.rows.size()) << "what it listed is checked; what it left out is its choice";
 }
 
-TEST_F(VerifierTest, AListingFullerThanAReadHoldsIsListedAgainSmallerThenRefused) {
+TEST_F(VerifierTest, AListingFullerThanAStretchHoldsIsListedAgainSmallerAndItsFirstFalseRowEndsTheRead) {
   Verifier verifier(card());
   const uint64_t payee = chain->accounts().at(1).id;
   sealOne(*chain, link, 1);
@@ -764,21 +763,33 @@ TEST_F(VerifierTest, AListingFullerThanAReadHoldsIsListedAgainSmallerThenRefused
                      pp::ledger::Client::TransferTo made;
                      made.height = asked.fromHeight;
                      made.finalAt = 1;
-                     // More than a stretch holds, and more than the chain lets one block hold: each a place of its
-                     // own in the block (a repeated one is taken once).
+                     // More than a stretch holds, and more than a block of the default size could: each a place of
+                     // its own in the block (a repeated one is taken once).
                      reply.transfers.clear();
-                     for (uint64_t i = 0; i <= pp::ledger::chain_genesis::defaults::kMaxTransactionsPerBlock; ++i) {
+                     for (uint64_t i = 0; i <= 10'240; ++i) {
                        made.index = i;
                        reply.transfers.push_back(made);
                      }
                    }),
                "a node that fills every reply");
   auto read = verifier.activity(full, payee);
-  ASSERT_FALSE(read);
-  EXPECT_EQ(read.error().code, kAnswerDoesNotCheck) << read.error().message;
-  EXPECT_NE(read.error().message.find("more than a block holds"), std::string::npos) << read.error().message;
+  // One block is one reply, bounded by the wire: no count of the wallet's own there (a chain may set no record limit).
+  ASSERT_TRUE(read) << read.error().message;
+  EXPECT_EQ(read.value().stretchBlocks, 1u);
   EXPECT_GT(asks, 1u) << "listed again at half the size first";
   EXPECT_LE(asks, 12u) << "halved down to one block: about log2 of a stretch";
+  EXPECT_EQ(read.value().pendingTo.size(), 10'241u);
+  // Its rows are checked lowest first: the first that is not in the block ends the read, a step or two in.
+  size_t calls = 0;
+  pp::Roe<bool> walked = false;
+  do {
+    walked = verifier.walk(full, read.value());
+    ++calls;
+  } while (walked && !walked.value() && calls < 100);
+  ASSERT_FALSE(walked);
+  EXPECT_EQ(walked.error().code, kAnswerDoesNotCheck) << walked.error().message;
+  EXPECT_LE(calls, 3u);
+  EXPECT_TRUE(read.value().rows.empty() || read.value().rows.size() < kActivityChecksPerStep);
 }
 
 TEST_F(VerifierTest, ABlockWithMoreTransfersThanAStretchHoldsStillReadsAndTheStretchGrowsBack) {

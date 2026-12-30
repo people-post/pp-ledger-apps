@@ -4,7 +4,6 @@
 #include "ledger/chain/AccountBuffer.h"
 #include "ledger/chain/ClientVerify.h"
 #include "ledger/chain/Domains.h"
-#include "ledger/chain/Genesis.h"
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
@@ -678,18 +677,19 @@ bool newerFirst(const ActivityRow &a, const ActivityRow &b) {
  * transfers or kActivityScanPages are listed; `read.listedFrom` moves down to the lowest block listed. What is listed
  * waits in `read.pendingTo` and `read.pendingFrom` for its blocks (Verifier::walk). A reply's rows are kept only from
  * the block it was asked from to the one it says it read up to, and below where the read stood (the rows above were
- * taken already). A stretch that lists more than kActivityMaxRows is listed again at half the size, and the smaller
- * size is kept: what the wallet holds is bounded here, not by what a node sends.
+ * taken already). A stretch that lists more than kActivityMaxRows is listed again at half the size, down to one
+ * block; the size doubles back after a stretch under half the bound. What the wallet holds is bounded here, not by
+ * what a node sends.
+ *
+ * One block is listed in one reply: the first reply's nextHeight is past the block, or it is refused. That reply is
+ * bounded by the wire (rpc::kMaxMessageBytes, which AmpLedgerTransport refuses a response above), so a one-block
+ * stretch takes what it lists with no count of the wallet's own: a chain's maxTransactionsPerBlock may be 0 (no
+ * limit), or lower now than when an older block was made. Each row is checked in the block, lowest first; the first
+ * that is not there ends the read.
  */
 pp::Roe<void> listDown(ChainLink &link, ActivityRead &read) {
   const uint64_t asked = std::clamp<uint64_t>(read.pageBlocks, 1, kActivityPageBlocks);
   uint64_t page = std::clamp<uint64_t>(read.stretchBlocks == 0 ? asked : read.stretchBlocks, 1, asked);
-  // One block holds at most as many records as the chain lets it (the config in force, checked back to block 0; the
-  // default if that is lower): a listing of one block is bounded by that, and each row is checked in it.
-  const size_t oneBlock = static_cast<size_t>(
-      std::max<uint64_t>(read.trail ? read.trail->config().maxTransactionsPerBlock : 0,
-                         pp::ledger::chain_genesis::defaults::kMaxTransactionsPerBlock));
-  const size_t oneBlockRows = std::max(oneBlock, kActivityMaxRows);
   for (uint64_t pages = 0; read.listedFrom > 0 && pages < kActivityScanPages && !read.waiting(); ++pages) {
     const uint64_t top = read.listedFrom;
     uint64_t start = 0;
@@ -740,16 +740,11 @@ pp::Roe<void> listDown(ChainLink &link, ActivityRead &read) {
             from.push_back(t);
           }
         }
-        over = to.size() + from.size() > (top - start == 1 ? oneBlockRows : kActivityMaxRows);
+        over = top - start > 1 && to.size() + from.size() > kActivityMaxRows; // one block: one reply, see above
         cursor = end;
       }
       if (!over) {
         break;
-      }
-      if (top - start == 1) {
-        return pp::Error(kAnswerDoesNotCheck, "The node lists more than " + std::to_string(oneBlockRows) +
-                                                  " transfers of account " + std::to_string(read.accountId) +
-                                                  " in block " + std::to_string(start) + ": more than a block holds");
       }
       page = std::max<uint64_t>((top - start) / 2, 1);
     }
