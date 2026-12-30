@@ -15,29 +15,32 @@
       <div class="facts">
         <div class="item">
           <span class="label"><strong>Setting</strong></span>
-          <span style="width: 110dp;"><strong>Current</strong></span>
-          <span style="width: 200dp;"><strong>New</strong></span>
+          <span class="w-110"><strong>Current</strong></span>
+          <span class="w-200"><strong>New</strong></span>
           <span class="grow"><strong>What it is for</strong></span>
         </div>
         <div class="item" data-for="row : rows">
           <span class="label">{{row.title}}</span>
-          <span style="width: 110dp;">{{row.current}}</span>
-          <input class="field" style="width: 200dp; margin: 0;" type="text" data-attr-id="'config-' + row.name" data-value="row.next" data-class-changed="row.changed" data-event-change="config_edited()" data-attrif-disabled="busy"/>
+          <span class="w-110">{{row.current}}</span>
+          <input class="field w-200" type="text" data-attr-id="'config-' + row.name" data-value="row.next" data-class-changed="row.changed" data-event-change="config_edited()" data-attrif-disabled="busy"/>
           <span class="grow muted">{{row.purpose}}</span>
         </div>
       </div>
       <div class="row">
         <div class="grow">
-          <label>Hours the signers have</label>
-          <input id="form-hours" class="field" type="text" data-value="valid_hours" data-attrif-disabled="busy"/>
+          <label>Signing deadline (hours)</label>
+          <input id="form-hours" class="field" type="text" data-value="valid_hours" data-event-change="hours_edited()" data-attrif-disabled="busy"/>
         </div>
         <div class="grow">
-          <label>Notes for the signers (optional, shown as yours)</label>
+          <label>Text the signers see</label>
           <input id="form-notes" class="field" type="text" data-value="notes" data-attrif-disabled="busy"/>
         </div>
       </div>
-      <button id="config-make" class="primary" data-event-click="config_make()" data-attrif-disabled="busy || !any_changed">Make the update…</button>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <p class="muted">The deadline is how long this file can be signed, up to the chain's longest. The text is optional and shown as yours.</p>
+      <p class="warning" data-if="hours_warning != ''">{{hours_warning}}</p>
+      <div class="actions"><button id="config-make" class="primary" data-event-click="config_make()" data-attrif-disabled="busy || !any_changed">Make the update…</button></div>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
   </div>

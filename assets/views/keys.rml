@@ -5,22 +5,21 @@
 </head>
 <body template="frame">
   <div class="page" data-model="keys">
-    <p id="keys-error" class="error" data-if="error != ''">{{error}}</p>
-    <p class="notice" data-if="notice != ''">{{notice}}</p>
+    <p id="keys-error" class="error" data-if="error != '' &amp;&amp; where == ''">{{error}}</p>
     <div class="card">
       <h2>Your keys</h2>
       <p class="muted" data-if="keys.size == 0">No keys yet. Make one below, or import one made with pp-client.</p>
       <div class="item" data-for="key : keys">
         <span class="grow"><strong>{{key.label}}</strong> · {{key.role}}</span>
         <span class="mono fp">{{key.fingerprint}}</span>
-        <button class="small" data-event-click="keys_export_card(it_index)">Save key card…</button>
-        <button class="small" data-attr-id="'key-backup-' + it_index" data-event-click="keys_export_backup(it_index)" data-attrif-disabled="busy">Save key backup…</button>
+        <button class="small neutral" data-event-click="keys_export_card(it_index)">Save key card…</button>
+        <button class="small neutral" data-attr-id="'key-backup-' + it_index" data-event-click="keys_export_backup(it_index)" data-attrif-disabled="busy">Save key backup…</button>
       </div>
       <h3>Add a key</h3>
       <label class="muted">Its name (whose key, what for) and its role</label>
       <div class="row">
         <input id="new-label" class="field grow" type="text" data-value="new_label"/>
-        <select class="field" style="width: 160dp;" data-value="new_role">
+        <select class="field w-160" data-value="new_role">
           <option value="admin">Admin</option>
           <option value="recovery">Recovery</option>
           <option value="reserve">Reserve</option>
@@ -30,11 +29,15 @@
           <option value="owner">Account owner</option>
         </select>
       </div>
-      <div class="row">
+      <div class="actions hint-host">
         <button id="generate" class="primary" data-event-click="keys_generate()">Make a new key</button>
         <button data-event-click="keys_import()">Import a key file…</button>
         <button id="keys-import-backup" data-event-click="keys_import_backup()" data-attrif-disabled="busy">Import a key backup…</button>
+        <span class="hint">Make a key here, or bring one in from a pp-client key file or from a key backup.</span>
       </div>
+      <div class="busy" data-if="busy &amp;&amp; where == 'keys'"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'keys'">{{notice}}</p>
+      <p class="error" data-if="error != '' &amp;&amp; where == 'keys'">{{error}}</p>
     </div>
     <div class="card">
       <h2>People</h2>
@@ -42,9 +45,11 @@
       <div class="item" data-for="card : cards" data-attr-id="'card-' + it_index">
         <span class="grow"><strong>{{card.name}}</strong> · {{card.role}}</span>
         <span class="mono fp" data-attr-id="'card-fp-' + it_index">{{card.fingerprint}}</span>
-        <button class="small" data-event-click="keys_remove_card(it_index)">Remove</button>
+        <button class="small danger" data-event-click="keys_remove_card(it_index)">Remove</button>
       </div>
-      <button id="keys-add-card" data-event-click="keys_add_card()" data-if="!previewing">Add a key card…</button>
+      <div class="actions" data-if="!previewing">
+        <button id="keys-add-card" data-event-click="keys_add_card()">Add a key card…</button>
+      </div>
       <div id="card-preview" data-if="previewing">
         <h3>{{preview_name}}</h3>
         <div class="item" data-for="line : preview_lines">
@@ -54,11 +59,14 @@
         <p class="muted" data-if="preview_can_add">Compare the fingerprint with {{preview_name}}, by phone or in person,
           before you add it: the card proves its key signed it, not who handed it to you.</p>
         <p class="error" data-if="!preview_can_add">{{preview_problem}}</p>
-        <div class="row">
+        <div class="actions">
           <button id="card-preview-add" class="primary" data-event-click="keys_confirm_card()" data-attrif-disabled="!preview_can_add">Add to people</button>
-          <button id="card-preview-cancel" data-event-click="keys_cancel_card()">Cancel</button>
+          <button id="card-preview-cancel" class="neutral" data-event-click="keys_cancel_card()">Cancel</button>
         </div>
       </div>
+      <div class="busy" data-if="busy &amp;&amp; where == 'people'"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'people'">{{notice}}</p>
+      <p class="error" data-if="error != '' &amp;&amp; where == 'people'">{{error}}</p>
     </div>
     <div class="card">
       <h2>Backup</h2>
@@ -69,10 +77,14 @@
         digits, symbols, spaces). Opening an existing backup accepts any passphrase.</p>
       <label>Backup passphrase</label>
       <input id="backup-passphrase" class="field" type="password" data-value="backup_passphrase" data-attrif-disabled="busy"/>
-      <div class="row">
+      <div class="actions hint-host">
         <button class="primary" data-event-click="keys_backup()" data-attrif-disabled="busy">Write a backup…</button>
         <button data-event-click="keys_restore()" data-attrif-disabled="busy">Restore from a backup…</button>
+        <span class="hint">Write every key in this vault to one file under the passphrase above, or read such a file back in.</span>
       </div>
+      <div class="busy" data-if="busy &amp;&amp; where == 'backup'"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'backup'">{{notice}}</p>
+      <p class="error" data-if="error != '' &amp;&amp; where == 'backup'">{{error}}</p>
       <p class="error" data-if="backup_problem != ''">{{backup_problem}}</p>
     </div>
   </div>

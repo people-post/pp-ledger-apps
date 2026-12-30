@@ -783,6 +783,7 @@ void PayoutsScreen::willShow() {
   round.report = *book.draft;
   round.rules = *book.rules;
   title_ = "Round " + std::to_string(round.number) + ": blocks " + blocksText(round.report.period);
+  busy_ = true;
   say("", "Working the payouts out…");
   auto shared = std::make_shared<fees::Round>(round);
   online_.withChain(
@@ -804,6 +805,7 @@ void PayoutsScreen::willShow() {
         return "";
       },
       [this, shared](const std::string &error) {
+        busy_ = false;
         if (!error.empty()) {
           say(error + ".");
           return;

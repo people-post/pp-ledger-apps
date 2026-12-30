@@ -22,7 +22,7 @@
       <p class="sub">If someone opened it for you and you did not ask for this, don't put money in it: ask them for a
         new account, opened for your key alone.</p>
       <div class="actions">
-        <button id="check-keep" class="small" data-event-click="accounts_keep_checked()">I chose this, keep it</button>
+        <button id="check-keep" class="small risky" data-event-click="accounts_keep_checked()">I chose this, keep it</button>
         <button id="check-remove" class="small primary" data-event-click="accounts_remove_checked()">Remove it from this
           wallet</button>
       </div>
@@ -35,19 +35,28 @@
             <p class="figure money" id="home-total" data-if="total.amount != ''">{{total.amount}} <span class="unit">{{total.unit}}</span></p>
             <p class="sub" id="home-total-line" data-if="total_line != ''">{{total_line}}</p>
           </div>
-          <div class="actions">
+          <div class="actions hint-host">
             <button id="home-send" class="big primary" data-event-click="accounts_send()" data-attrif-disabled="!can_send">Send</button>
             <button id="home-receive" class="big" data-event-click="accounts_receive()" data-attrif-disabled="!can_receive">Receive</button>
+            <span class="hint end">Send pays from an account this wallet holds keys for; Receive shows the number to be paid on.</span>
           </div>
         </div>
-        <p class="notice" data-if="notice != ''">{{notice}}</p>
+        <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+        <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
         <p class="error" data-if="error != ''">{{error}}</p>
       </div>
       <div class="card">
         <div class="card-head">
           <h2>Your accounts</h2>
-          <button id="accounts-refresh" class="small link" data-event-click="accounts_read_again()" data-attrif-disabled="busy">Read again</button>
+          <span class="spinner" id="accounts-reading" data-if="busy"></span>
+          <button id="accounts-refresh" class="small neutral" data-event-click="accounts_read_again()" data-attrif-disabled="busy">Read again</button>
         </div>
+        <div class="tip-facts" id="accounts-tip" data-if="tip.block != ''">
+          <div class="tip-fact"><p class="k">Tip block</p><p class="v">{{tip.block}}</p></div>
+          <div class="tip-fact"><p class="k">Age</p><p class="v" data-class-stale="tip.stale">{{tip.age}}</p></div>
+          <div class="tip-fact"><p class="k">Proof</p><p class="v" data-class-proven="tip.proven" data-class-unproven="!tip.proven">{{tip.proof}}</p></div>
+        </div>
+        <p class="warning" id="accounts-tip-note" data-if="tip.note != ''">{{tip.note}}</p>
         <p class="sub" data-if="tip_line != ''">{{tip_line}}</p>
         <p class="sub" data-if="yours.size == 0">No accounts yet: add your account's number below.</p>
         <div data-for="r : yours">
@@ -82,7 +91,9 @@
             </div>
             <div class="actions">
               <button id="accounts-add" class="primary" data-event-click="accounts_add()">Add</button>
+              <span class="spinner" data-if="busy"></span>
             </div>
+            <p class="error" id="accounts-add-error" data-if="add_error != ''">{{add_error}}</p>
           </div>
         </div>
       </div>

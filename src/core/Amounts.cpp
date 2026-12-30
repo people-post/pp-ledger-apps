@@ -79,4 +79,16 @@ pp::Roe<uint64_t> parseAmount(const std::string &text) {
 
 std::string formatAmount(uint64_t amount) { return pp::ledger::operation::groupDigits(amount); }
 
+std::string hoursOverLimit(const std::string &typed, uint64_t longestSeconds) {
+  const auto hours = parseAmount(typed);
+  if (!hours || longestSeconds == 0 || hours.value() <= longestSeconds / 3600) {
+    return "";
+  }
+  return "The chain lets an operation wait at most " + formatAmount(longestSeconds / 3600) + " hours.";
+}
+
+bool olderThanEpoch(int64_t tipTime, int64_t now, uint64_t epochSeconds) {
+  return epochSeconds > 0 && now > tipTime && static_cast<uint64_t>(now - tipTime) > epochSeconds;
+}
+
 } // namespace apps

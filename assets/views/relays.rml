@@ -12,9 +12,9 @@
         CSV of "relay,uptime" lines.</p>
       <div class="item" data-for="r : rows">
         <span class="grow"><strong>{{r.name}}</strong> · account {{r.account}}</span>
-        <span class="mono" style="width: 200dp;">{{r.peer_id}}</span>
-        <input class="field" style="width: 110dp; margin: 0;" type="text" data-attr-id="'relay-uptime-' + it_index" data-value="r.uptime" data-attrif-disabled="!has_draft"/>
-        <button class="small" data-event-click="relays_remove(it_index)">Remove</button>
+        <span class="mono w-200">{{r.peer_id}}</span>
+        <input class="field w-110" type="text" data-attr-id="'relay-uptime-' + it_index" data-value="r.uptime" data-attrif-disabled="!has_draft"/>
+        <button class="small danger" data-event-click="relays_remove(it_index)">Remove</button>
       </div>
       <p class="muted" data-if="rows.size == 0">No relays yet.</p>
       <div class="row">
@@ -27,7 +27,7 @@
           <input id="relays-source" class="field" type="text" data-value="source" data-attrif-disabled="!has_draft"/>
         </div>
       </div>
-      <div class="row">
+      <div class="actions">
         <button id="relays-keep" class="primary" data-event-click="relays_keep()">Keep them</button>
         <button id="relays-import" data-event-click="relays_import()" data-attrif-disabled="!has_draft">Import uptime (CSV)…</button>
       </div>
@@ -50,7 +50,7 @@
           <input id="relay-account" class="field" type="text" data-value="new_account"/>
         </div>
       </div>
-      <button id="relay-add" data-event-click="relays_add()">Add</button>
+      <div class="actions"><button id="relay-add" data-event-click="relays_add()">Add</button></div>
     </div>
   </div>
 </body>

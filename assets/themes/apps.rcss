@@ -22,10 +22,24 @@
    green-700 #047857  done (a finished step)
    checked   #15803d  a node whose answer checks back to block 0 (authentic, never "final")
    green-50  #ecfdf5  notice background
-   red-700   #b91c1c  error text; a node whose answer does not check
+   red-700   #b91c1c  error text; a node whose answer does not check; a destructive button (Remove, Delete)
+   red-800   #991b1b  a destructive button under the pointer
    red-50    #fef2f2  error background
-   amber-800 #92400e  warning text; a node behind the others
+   amber-800 #92400e  warning text; a node behind the others; a risky button under the pointer
+   amber-700 #b45309  a risky button (it changes who holds an account, or moves all of it); a risky menu item
    amber-50  #fffbeb  warning background
+
+   Components (markup conventions; each is written once, here):
+   - Spacing: a block carries its own vertical margin and adjacent margins collapse to the larger, so a page never
+     styles the gap between two blocks. Buttons go in a .row (a field with a button), .actions (buttons only) or
+     .item; inside them the container's gap spaces them and a button has no margin. No style="margin..." in a view.
+   - Button colour is meaning: .primary the main action; .risky changes who holds an account or moves all of it
+     (Evacuate, Recovery); .danger removes or deletes; .neutral a read-only helper (Copy number, Read again).
+   - Hover hint (RmlUi has no title): put class "hint-host" on the control or group, and as its last child
+     <span class="hint">One short sentence.</span>; it shows while the pointer is over the host. A group hint says what
+     the group is for, not what each button is called.
+   - Busy: <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>, and the notice
+     itself data-if="notice != '' &amp;&amp; !busy". A spinner alone is <span class="spinner"></span>.
 */
 
 body, div, p, h1, h2, h3, section, header, form, ul, li, label { display: block; }
@@ -43,9 +57,9 @@ body {
 }
 
 h1 { font-size: 26dp; margin: 0 0 12dp 0; color: #111827; }
-h2 { font-size: 20dp; margin: 0 0 10dp 0; color: #111827; }
+h2 { font-size: 20dp; margin: 20dp 0 10dp 0; color: #111827; }
 h3 { font-size: 16dp; margin: 16dp 0 8dp 0; color: #374151; }
-p { margin: 0 0 8dp 0; line-height: 1.4; }
+p { margin: 8dp 0; line-height: 1.4; }
 strong { font-weight: bold; }
 
 .muted { color: #6b7280; font-size: 14dp; }
@@ -57,9 +71,11 @@ strong { font-weight: bold; }
 .fp:hover { background-color: #eff6ff; }
 .copied-tip { position: absolute; z-index: 10; font-size: 13dp; padding: 2dp 8dp; border-radius: 4dp;
   background-color: #ecfdf5; color: #065f46; }
-.error { color: #b91c1c; background-color: #fef2f2; padding: 8dp 12dp; border-radius: 6dp; margin: 8dp 0; }
-.notice { color: #065f46; background-color: #ecfdf5; padding: 8dp 12dp; border-radius: 6dp; margin: 8dp 0; }
-.warning { color: #92400e; background-color: #fffbeb; padding: 8dp 12dp; border-radius: 6dp; margin: 8dp 0; }
+.drop-tip { position: absolute; z-index: 10; top: 12dp; right: 12dp; max-width: 420dp; font-size: 14dp; padding: 8dp 12dp;
+  border-radius: 6dp; background-color: #fef2f2; color: #b91c1c; }
+.error { color: #b91c1c; background-color: #fef2f2; padding: 8dp 12dp; border-radius: 6dp; margin: 12dp 0; }
+.notice { color: #065f46; background-color: #ecfdf5; padding: 8dp 12dp; border-radius: 6dp; margin: 12dp 0; }
+.warning { color: #92400e; background-color: #fffbeb; padding: 8dp 12dp; border-radius: 6dp; margin: 12dp 0; }
 
 /* Top bar. It wraps rather than overflow: in a narrow window, or with a long status, the tabs and Lock go on a second
    line and never leave the window (Lock is how a person leaves keys locked). */
@@ -104,6 +120,8 @@ strong { font-weight: bold; }
 .menu-item { display: block; padding: 9dp 16dp; color: #1f2937; cursor: pointer; white-space: nowrap; }
 .menu-item:hover { background-color: #f3f4f6; }
 .menu-item.current { color: #1d4ed8; }
+.menu-item.risky { color: #b45309; }
+.menu-item.danger { color: #b91c1c; }
 .bar .status { color: #9ca3af; font-size: 14dp; margin-right: 8dp; white-space: nowrap; }
 
 .page { padding: 28dp 40dp; max-width: 880dp; margin: 0 auto; }
@@ -111,13 +129,32 @@ strong { font-weight: bold; }
   background-color: #ffffff;
   border-radius: 10dp;
   padding: 20dp 24dp;
-  margin-bottom: 16dp;
+  margin: 0 0 16dp 0;
   border-width: 1dp;
   border-color: #e5e7eb;
 }
+/* The card's padding is its edge: the first and last block add no margin of their own. */
+.card > *:first-child { margin-top: 0; }
+.card > *:last-child { margin-bottom: 0; }
+/* A notice or error at the top of a page sits from the first card as the cards sit from each other. */
+.page > .error, .page > .notice, .page > .warning { margin: 0 0 16dp 0; }
+/* Cards inside a card: a bordered block, tinted by state. */
+.subcard { background-color: #ffffff; border-width: 1dp; border-color: #e5e7eb; border-radius: 8dp; padding: 12dp 16dp;
+  margin: 10dp 0; }
+.subcard.ok { background-color: #ecfdf5; }
+.subcard.warn { background-color: #fffbeb; }
+.subcard.bad { background-color: #fef2f2; }
+.subcard .title { font-size: 17dp; font-weight: bold; color: #111827; margin-bottom: 4dp; }
 
-.row { display: flex; flex-direction: row; align-items: center; gap: 10dp; }
+.row { display: flex; flex-direction: row; align-items: center; gap: 10dp; margin: 12dp 0; }
 .grow { flex: 1; }
+/* A label sits over its field; in a row the row carries the margin, and a field has none so a button beside it lines
+   up. Put the label outside the row, or in a .grow column with its field. */
+label { margin: 12dp 0 4dp 0; }
+.row label, .item label { margin: 0 0 4dp 0; }
+.row .field, .item .field { margin: 0; }
+label + .row { margin-top: 0; }
+.row > h2, .row > h3 { margin: 0; }
 
 .field {
   display: block;
@@ -127,7 +164,7 @@ strong { font-weight: bold; }
   font-family: LatoLatin;
   font-size: 16dp;
   padding: 8dp 12dp;
-  margin: 4dp 0 12dp 0;
+  margin: 0 0 12dp 0;
   border-width: 1dp;
   border-color: #d1d5db;
   border-radius: 6dp;
@@ -151,13 +188,23 @@ button, .btn {
   background-color: #e5e7eb;
   color: #111827;
   text-align: center;
+  margin: 4dp 10dp 4dp 0;
 }
+/* In a row, an item or a button group the container's gap spaces its buttons. */
+.row > button, .actions > button, .item > button, .group > button, .hint-host > button { margin: 0; }
 button:hover { background-color: #d1d5db; }
 button.primary { background-color: #2563eb; color: #ffffff; }
 button.primary:hover { background-color: #1d4ed8; }
+button.risky { background-color: #b45309; color: #ffffff; }
+button.risky:hover { background-color: #92400e; }
+button.danger { background-color: #b91c1c; color: #ffffff; }
+button.danger:hover { background-color: #991b1b; }
+button.neutral { background-color: #f3f4f6; color: #4b5563; }
+button.neutral:hover { background-color: #e5e7eb; }
 button.small { font-size: 13dp; padding: 4dp 10dp; }
 /* A button is not a form control here: its disabled attribute is what marks it off (UiApp stops its clicks). */
-button:disabled, button[disabled], button.primary[disabled]:hover, button[disabled]:hover {
+button:disabled, button[disabled], button.primary[disabled]:hover, button.risky[disabled]:hover,
+button.danger[disabled]:hover, button.neutral[disabled]:hover, button[disabled]:hover {
   background-color: #e5e7eb; color: #9ca3af; cursor: default; }
 
 /* Lists */
@@ -170,6 +217,7 @@ button:disabled, button[disabled], button.primary[disabled]:hover, button[disabl
   border-bottom-width: 1dp;
   border-bottom-color: #f3f4f6;
 }
+.facts { margin: 12dp 0; }
 .facts .item .label { width: 180dp; color: #6b7280; }
 .facts .item .value { flex: 1; color: #111827; }
 .status-done { color: #047857; width: 90dp; }
@@ -210,7 +258,10 @@ input.checkbox:checked { background-color: #2563eb; border-color: #2563eb; }
 .figure { font-size: 34dp; color: #111827; line-height: 1.2; }
 .title { font-size: 24dp; color: #111827; line-height: 1.25; }
 .sub { font-size: 14dp; color: #6b7280; margin-top: 6dp; }
-.actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12dp; margin-top: 18dp; align-items: center; }
+.actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12dp; margin: 12dp 0; align-items: center; }
+.summary .actions { margin-top: 18dp; }
+/* Buttons that belong together inside .actions (everyday, advanced, list management): one hint says what the group is for. */
+.group { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12dp; align-items: center; }
 button.big { font-size: 17dp; padding: 12dp 26dp; border-radius: 8dp; }
 button.full { display: block; width: 100%; box-sizing: border-box; }
 /* An action that is not the page's main one: reads as a link. */
@@ -220,7 +271,7 @@ button.full { display: block; width: 100%; box-sizing: border-box; }
 button.link, button.link:hover { background-color: transparent; padding: 0; color: #2563eb; }
 button.link:hover { color: #1d4ed8; }
 /* A quiet note under a row, inset as the warnings beside it are. */
-.note { color: #6b7280; padding: 8dp 12dp; margin: 8dp 0; }
+.note { color: #6b7280; padding: 8dp 12dp; margin: 12dp 0; }
 .warning h3 { margin: 0 0 4dp 0; color: #92400e; }
 .note h3 { margin: 0 0 4dp 0; }
 
@@ -289,7 +340,7 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .unit { font-size: 0.55em; color: #4b5563; }
 .figure.money { font-size: 44dp; }
 .hero { display: flex; flex-direction: row; align-items: center; gap: 20dp; }
-.hero .actions { margin-top: 0; flex-shrink: 0; }
+.hero .actions { margin: 0; flex-shrink: 0; }
 .card-head { display: flex; flex-direction: row; align-items: center; margin-bottom: 4dp; }
 .card-head h2 { flex: 1; margin: 0; }
 .avatar { width: 38dp; height: 38dp; border-radius: 19dp; background-color: #eff6ff; color: #2563eb; font-size: 15dp;
@@ -298,7 +349,7 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .list-row .sums { text-align: right; flex-shrink: 0; }
 .list-row .unit { font-size: 0.65em; }
 .list-row .extra { font-size: 14dp; color: #6b7280; text-align: right; }
-.facts-line { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10dp; margin-top: 14dp; }
+.facts-line { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10dp; margin: 14dp 0 0 0; }
 .back { margin-bottom: 14dp; }
 .centred { text-align: center; }
 /* A page's eyebrow over a person's or an account's name: in capitals, so the name below it reads as the heading. */
@@ -323,7 +374,8 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .drop .btn.big { font-size: 17dp; padding: 12dp 26dp; border-radius: 8dp; }
 .drop label.btn { display: flex; flex-direction: row; align-items: center; gap: 6dp; }
 .drop .chev { font-size: 18dp; transform: rotate(90deg); }
-.choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8dp; justify-content: center; margin-top: 14dp; }
+.choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8dp; justify-content: center; margin: 14dp 0 0 0; }
+.choices > button { margin: 0; }
 button.chosen { background-color: #eff6ff; color: #1d4ed8; }
 /* An Activity row: like a list row, but it opens nothing. */
 .activity-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
@@ -339,3 +391,42 @@ button.chosen { background-color: #eff6ff; color: #1d4ed8; }
 #activity-line { margin-top: 10dp; }
 #activity-caveat { margin-top: 2dp; }
 #activity-note { padding: 0; margin: 8dp 0 0 0; }
+
+/* Busy: a spinner and what is being done (the screen's notice while busy). The spinner is a ring with one coloured
+   edge turned by an animation; it keeps its size in a flex row. */
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.spinner { display: inline-block; flex-shrink: 0; width: 18dp; height: 18dp; box-sizing: border-box; border-width: 3dp;
+  border-color: #d1d5db; border-top-color: #2563eb; border-radius: 9dp; animation: 0.9s linear infinite spin; }
+.busy { display: flex; flex-direction: row; align-items: center; gap: 10dp; margin: 12dp 0; color: #374151;
+  font-size: 15dp; }
+.busy p { margin: 0; }
+
+/* Hover hint: shown under its host while the pointer is over it. */
+.hint-host { position: relative; }
+.hint { display: none; position: absolute; top: 100%; left: 0; margin-top: 6dp; width: 280dp; z-index: 20;
+  padding: 8dp 12dp; border-radius: 6dp; background-color: #1f2937; color: #f9fafb; font-size: 13dp; line-height: 1.35;
+  text-align: left; }
+.hint-host:hover > .hint { display: block; }
+.hint.end { left: auto; right: 0; }
+.drop input.fold-toggle:checked ~ .hint { display: none; }
+
+/* The tip the page was proven at: block, age and proof as three figures; the age is amber (and says so) once the tip
+   is older than an epoch. */
+.tip-facts { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6dp 28dp; margin: 6dp 0 12dp 0; }
+.tip-fact { display: block; }
+.tip-fact .k { font-size: 13dp; color: #6b7280; margin: 0; }
+.tip-fact .v { font-size: 18dp; color: #111827; margin: 0; }
+.tip-fact .v.proven { color: #15803d; }
+.tip-fact .v.stale { color: #92400e; }
+.tip-fact .v.unproven { color: #b91c1c; }
+
+/* Fixed widths for a field or a column in a row. */
+.w-60 { width: 60dp; }
+.w-110 { width: 110dp; }
+.w-120 { width: 120dp; }
+.w-140 { width: 140dp; }
+.w-160 { width: 160dp; }
+.w-180 { width: 180dp; }
+.w-200 { width: 200dp; }
+.w-220 { width: 220dp; }
+.w-320 { width: 320dp; }

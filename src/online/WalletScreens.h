@@ -131,6 +131,8 @@ private:
   /** The page from the desk's last reads. */
   void show();
   void say(const std::string &error, const std::string &notice = "");
+  /** An error of the add form, shown under its button. */
+  void sayAdd(const std::string &error);
   /** The first account waiting for the person's answer, on the page that stands in for the lists. */
   void showCheck();
 
@@ -138,8 +140,10 @@ private:
   ui_host::Session &session_;
   WalletDesk &desk_;
   views::AccountsView view_;
-  /** The tip the last read checked, as shown; "" before any. */
-  std::string tip_;
+  /** The tip the last read checked, as shown; no block before any. */
+  views::TipFacts tip_;
+  /** Why the last read has no tip to show; "" when it has one. */
+  std::string tipLine_;
   /** Accounts that break the wallet's rule in a shape the person has not accepted, each until they answer. */
   struct Waiting {
     uint64_t id{0};
@@ -515,6 +519,8 @@ private:
   void addCard(ChosenKeys &into);
   void read();
 
+  /** The section the last action belongs to ("set", "new", "change"; "" for the page): its error shows under its buttons. */
+  std::string where_;
   /** The account chosen under Accounts (none: only acting as a recovery set is offered). */
   bool hasChosen_{false};
   std::string chosen_;

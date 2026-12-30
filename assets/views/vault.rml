@@ -13,7 +13,7 @@
         <input id="unlock-passphrase" class="field" type="password" data-value="passphrase"
                data-event-change="vault_submit()" data-attrif-disabled="busy"/>
         <button id="unlock" class="primary big full" data-event-click="vault_unlock()" data-attrif-disabled="busy">Unlock</button>
-        <p class="sub" data-if="busy">Unlocking… this takes a few seconds.</p>
+        <div class="busy" data-if="busy"><span class="spinner"></span><span>Unlocking… this takes a few seconds.</span></div>
         <p id="vault-error" class="error" data-if="error != ''">{{error}}</p>
         <div class="fold-group">
           <input type="checkbox" id="fold-vault" class="fold-toggle"/>
@@ -39,7 +39,7 @@
         <input id="create-confirm" class="field" type="password" data-value="confirm"
                data-event-change="vault_submit()" data-attrif-disabled="busy"/>
         <button id="create" class="primary big full" data-event-click="vault_create()" data-attrif-disabled="busy">Create the vault</button>
-        <p class="sub" data-if="busy">Creating… this takes a few seconds.</p>
+        <div class="busy" data-if="busy"><span class="spinner"></span><span>Creating… this takes a few seconds.</span></div>
         <p class="error" data-if="error != ''">{{error}}</p>
         <p class="sub">Vault: {{dir}}</p>
       </div>

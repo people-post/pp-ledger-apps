@@ -72,6 +72,7 @@ void KeysScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("new_role", &newRole_);
   model.Bind("backup_passphrase", &backupPassphrase_);
   model.Bind("backup_problem", &backupProblem_);
+  model.Bind("where", &where_);
   model.Bind("error", &error_);
   model.Bind("notice", &notice_);
   model.Bind("busy", &busy_);
@@ -103,6 +104,7 @@ void KeysScreen::reload() {
       keys_.push_back({key.id, key.label, roleTitle(key.role), pp::ledger::operation::fingerprint(key.publicKey)});
     }
   } else {
+    where_ = "keys";
     error_ = keys.error().message;
   }
   if (auto book = AddressBook::load(session_.vault)) {
@@ -111,6 +113,7 @@ void KeysScreen::reload() {
       cardKeys_.push_back(card.publicKey);
     }
   } else {
+    where_ = "people";
     error_ = book.error().message;
   }
   refresh();
@@ -124,6 +127,7 @@ void KeysScreen::say(const std::string &error, const std::string &notice) {
 }
 
 void KeysScreen::generate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "keys";
   const auto role = roleFromName(newRole_);
   if (newLabel_.empty() || !role) {
     say("Name the key (whose it is, what for) and choose its role.");
@@ -155,6 +159,7 @@ bool KeysScreen::keyImportReady(Role &role) {
 }
 
 void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "keys";
   Role role = Role::Admin;
   if (!keyImportReady(role)) {
     return;
@@ -167,6 +172,7 @@ void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantLi
 }
 
 void KeysScreen::importKeyFile(const std::string &path, Role role) {
+  where_ = "keys";
   // pp-client keygen -o <name> writes <name>.key and <name>.pub side by side.
   const std::filesystem::path keyPath(path);
   const std::filesystem::path pubPath = std::filesystem::path(keyPath).replace_extension(".pub");
@@ -196,6 +202,7 @@ void KeysScreen::importKeyFile(const std::string &path, Role role) {
 }
 
 void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "keys";
   const int index = indexArg(args);
   if (index < 0 || index >= static_cast<int>(keys_.size())) {
     return;
@@ -229,6 +236,7 @@ void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
 }
 
 void KeysScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "people";
   app_->chooseFileToOpen(kKeyCardFiles, [this](std::optional<std::string> path) {
     if (path) {
       addCardFile(*path);
@@ -237,6 +245,7 @@ void KeysScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList
 }
 
 void KeysScreen::addCardFile(const std::string &path) {
+  where_ = "people";
   auto text = readFile(path);
   auto preview = text ? previewKeyCard(text.value(), nowMs()) : pp::Roe<KeyCardPreview>(text.error());
   if (!preview) {
@@ -257,6 +266,7 @@ void KeysScreen::addCardFile(const std::string &path) {
 }
 
 void KeysScreen::confirmCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "people";
   if (!previewKey_) {
     return;
   }
@@ -277,6 +287,7 @@ void KeysScreen::confirmCard(ui::DataModelHandle, ui::Event &, const ui::Variant
 }
 
 void KeysScreen::cancelCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "people";
   clearPreview();
   refresh();
 }
@@ -291,6 +302,7 @@ void KeysScreen::clearPreview() {
 }
 
 void KeysScreen::removeCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "people";
   const int index = indexArg(args);
   if (index < 0 || index >= static_cast<int>(cardKeys_.size())) {
     return;
@@ -309,6 +321,7 @@ void KeysScreen::removeCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
 }
 
 void KeysScreen::backup(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "backup";
   if (auto problem = Vault::passphraseProblem(backupPassphrase_); !problem.empty()) {
     say("");
     backupProblem_ = problem + ".";
@@ -340,6 +353,7 @@ void KeysScreen::backup(ui::DataModelHandle, ui::Event &, const ui::VariantList 
 }
 
 void KeysScreen::exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "keys";
   const int index = indexArg(args);
   if (index < 0 || index >= static_cast<int>(keys_.size())) {
     return;
@@ -393,6 +407,7 @@ bool KeysScreen::keyBackupImportReady(Role &role) {
 }
 
 void KeysScreen::importKeyBackup(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "keys";
   Role role = Role::Admin;
   if (!keyBackupImportReady(role)) {
     return;
@@ -405,6 +420,7 @@ void KeysScreen::importKeyBackup(ui::DataModelHandle, ui::Event &, const ui::Var
 }
 
 void KeysScreen::importKeyBackupFile(const std::string &path, Role role) {
+  where_ = "keys";
   auto text = readFile(path);
   if (!text) {
     say(text.error().message);
@@ -437,6 +453,7 @@ bool KeysScreen::restoreReady() {
 }
 
 void KeysScreen::restore(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "backup";
   if (!restoreReady()) {
     return;
   }
@@ -448,6 +465,7 @@ void KeysScreen::restore(ui::DataModelHandle, ui::Event &, const ui::VariantList
 }
 
 void KeysScreen::restoreFile(const std::string &path) {
+  where_ = "backup";
   busy_ = true;
   say("", "Reading the backup…");
   auto passphrase = std::make_shared<std::string>(backupPassphrase_);

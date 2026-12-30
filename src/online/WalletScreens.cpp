@@ -45,6 +45,29 @@ int64_t now() {
 
 
 
+/** The tip's figures for the home page: green when proven at a fresh tip, amber when it is older than an epoch. */
+views::TipFacts tipFacts(const net::VerifiedTip &tip) {
+  views::TipFacts f;
+  f.block = formatAmount(tip.height);
+  f.age = ago(tip.timestamp);
+  uint64_t epoch = 0;
+  if (tip.slotDuration != 0 && tip.slotsPerEpoch <= std::numeric_limits<uint64_t>::max() / tip.slotDuration) {
+    epoch = tip.slotDuration * tip.slotsPerEpoch;
+  }
+  f.stale = !tip.fresh || olderThanEpoch(tip.timestamp, now(), epoch);
+  f.proven = tip.fresh;
+  f.proof = tip.fresh ? "proven" : "proven, but not current";
+  if (!tip.fresh && net::clockBehind(tip.timestamp, now())) {
+    f.note = "This tip is ahead of this computer's clock: the clock is behind the chain's. Set the clock.";
+  } else if (!tip.fresh) {
+    f.note = "This tip is older than the chain allows: the node is behind, or this computer's clock is wrong. Choose "
+             "another node.";
+  } else if (f.stale) {
+    f.note = "This tip is more than one epoch old: what is shown may be behind the chain.";
+  }
+  return f;
+}
+
 /** Where an account's proof stands, and, under a tip that is not fresh, that its balance may be old. */
 std::string provenText(const std::string &what, const net::VerifiedAccount &account) {
   return what + " " + net::provenWhere(account.provenAtBlock, account.tip) +
@@ -468,6 +491,7 @@ void AccountsScreen::say(const std::string &error, const std::string &notice) {
 void AccountsScreen::willShow() {
   show();
   if (!desk_.verifier()) {
+    view_.tip = {};
     view_.tipLine = "No network pinned.";
     say("Pin your network first (Network): the wallet shows nothing it cannot check.");
     return;
@@ -481,7 +505,8 @@ void AccountsScreen::show() {
   view_.watching.clear();
   view_.canSend = false;
   view_.canReceive = false;
-  view_.tipLine = tip_;
+  view_.tip = tip_;
+  view_.tipLine = tipLine_;
   uint64_t total = 0;
   // Sums of numbers a network gives stop at their type's most instead of wrapping, and the page says "at least".
   bool totalCapped = false;
@@ -602,7 +627,8 @@ void AccountsScreen::read() {
           }
           return;
         }
-        tip_ = *tip ? "Tip: " + tipText(**tip) + "." : "Tip not verified: " + (tipError->empty() ? error : *tipError) + ".";
+        tip_ = *tip ? tipFacts(**tip) : views::TipFacts{};
+        tipLine_ = *tip ? std::string() : "Tip not verified: " + (tipError->empty() ? error : *tipError) + ".";
         const auto held = heldKeys(session_);
         for (const auto &[token, symbol] : *symbols) {
           desk_.seen.symbols[token] = symbol;
@@ -698,22 +724,28 @@ void AccountsScreen::removeChecked() {
   say("", "Removed account " + std::to_string(id) + " from this wallet. The account itself is unchanged on the chain.");
 }
 
+void AccountsScreen::sayAdd(const std::string &error) {
+  view_.addError = error;
+  refresh();
+}
+
 void AccountsScreen::add() {
+  view_.addError.clear();
   const std::string typed = trimmed(view_.newNumber);
   if (typed.empty()) {
-    say("Type the account's number, or its domain (an issuer's symbol).");
+    sayAdd("Type the account's number, or its domain (an issuer's symbol).");
     return;
   }
   auto follow = [this](uint64_t id) {
     auto &accounts = desk_.book().accounts;
     if (std::any_of(accounts.begin(), accounts.end(), [&](const wallet::FollowedAccount &a) { return a.id == id; })) {
-      say("That account is listed already.");
+      sayAdd("That account is listed already.");
       return;
     }
     accounts.push_back({id, trimmed(view_.newName)});
     if (auto saved = desk_.save(); !saved) {
       accounts.pop_back();
-      say(saved.error().message);
+      sayAdd(saved.error().message);
       return;
     }
     view_.newNumber.clear();
@@ -748,7 +780,7 @@ void AccountsScreen::add() {
           return; // the id is the old network's
         }
         if (!error.empty()) {
-          say(error + ".");
+          sayAdd(error + ".");
           return;
         }
         follow(*found);
@@ -823,7 +855,7 @@ void AccountScreen::show() {
   view_.balance = f.exists ? f.balance : views::Amount{};
   view_.tokens = f.tokens;
   view_.badge = f.badge;
-  view_.proofLine = it == desk_.seen.reads.end() ? "Reading…" : f.proofLine;
+  view_.proofLine = it == desk_.seen.reads.end() ? "" : f.proofLine; // until read, the page shows a spinner (busy)
   view_.howProven = f.howProven;
   view_.keysLine = f.keysLine;
   view_.renewalLine = f.renewal;
@@ -2333,6 +2365,7 @@ void AccountRecoveryScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("change_keys", &changeKeys_.rows);
   model.Bind("change_needed", &changeNeeded_);
   model.Bind("change_days", &changeDays_);
+  model.Bind("where", &where_);
   model.BindEventCallback("recov_set_card", &AccountRecoveryScreen::addSetCard, this);
   model.BindEventCallback("recov_set_drop", &AccountRecoveryScreen::dropSetKey, this);
   model.BindEventCallback("recov_set", &AccountRecoveryScreen::setIt, this);
@@ -2348,6 +2381,7 @@ void AccountRecoveryScreen::bind(ui::DataModelConstructor &model) {
 }
 
 void AccountRecoveryScreen::willShow() {
+  where_.clear();
   clearPending();
   actedOn_.reset();
   now_.clear();
@@ -2445,14 +2479,16 @@ void AccountRecoveryScreen::addCard(ChosenKeys &into) {
   });
 }
 
-void AccountRecoveryScreen::addSetCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { addCard(setKeys_); }
+void AccountRecoveryScreen::addSetCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { where_ = "set"; addCard(setKeys_); }
 
 void AccountRecoveryScreen::dropSetKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "set";
   setKeys_.drop(indexArg(args));
   refresh();
 }
 
 void AccountRecoveryScreen::setIt(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "set";
   const auto from = fromAccount();
   auto needed = parseAmount(setNeeded_);
   auto days = parseAmount(days_);
@@ -2524,9 +2560,10 @@ void AccountRecoveryScreen::bySet(
   });
 }
 
-void AccountRecoveryScreen::addNewCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { addCard(newKeys_); }
+void AccountRecoveryScreen::addNewCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { where_ = "new"; addCard(newKeys_); }
 
 void AccountRecoveryScreen::makeNewKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "new";
   auto id = parseAmount(target_);
   if (!id) {
     say("Type the number of the account to recover first.");
@@ -2541,11 +2578,13 @@ void AccountRecoveryScreen::makeNewKey(ui::DataModelHandle, ui::Event &, const u
 }
 
 void AccountRecoveryScreen::dropNewKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "new";
   newKeys_.drop(indexArg(args));
   refresh();
 }
 
 void AccountRecoveryScreen::announce(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "new";
   auto needed = parseAmount(newNeeded_);
   if (newKeys_.keys.empty()) {
     say("Add its new keys: the owner's key card, or a new key made here.");
@@ -2572,6 +2611,7 @@ void AccountRecoveryScreen::announce(ui::DataModelHandle, ui::Event &, const ui:
 }
 
 void AccountRecoveryScreen::withdraw(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "new";
   bySet(
       "Proving the account, and making the withdrawal…",
       [](uint64_t target, const pp::ledger::UserAccount &state, const net::ChainInfo &chain) {
@@ -2583,15 +2623,18 @@ void AccountRecoveryScreen::withdraw(ui::DataModelHandle, ui::Event &, const ui:
 }
 
 void AccountRecoveryScreen::addChangeCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "change";
   addCard(changeKeys_);
 }
 
 void AccountRecoveryScreen::dropChangeKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "change";
   changeKeys_.drop(indexArg(args));
   refresh();
 }
 
 void AccountRecoveryScreen::change(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "change";
   auto needed = parseAmount(changeNeeded_);
   auto days = parseAmount(changeDays_);
   if (changeKeys_.keys.empty()) {
@@ -2625,6 +2668,7 @@ void AccountRecoveryScreen::change(ui::DataModelHandle, ui::Event &, const ui::V
 }
 
 void AccountRecoveryScreen::remove(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "change";
   bySet(
       "Proving the account, and making the removal…",
       [](uint64_t target, const pp::ledger::UserAccount &state, const net::ChainInfo &chain) {

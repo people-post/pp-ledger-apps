@@ -9,7 +9,7 @@
       <h1 id="send-title">Send from {{from}}</h1>
       <div class="row" data-if="choices.size &gt; 1 &amp;&amp; !has_pending">
         <label class="grow">From account</label>
-        <select id="from-pick" class="field" style="width: 320dp;" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
+        <select id="from-pick" class="field w-320" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
           <option value="">Choose an account</option>
           <option data-for="c : choices" data-attr-value="c.id">{{c.label}}</option>
         </select>
@@ -18,7 +18,7 @@
       <div data-if="!has_pending">
         <label>Pay a request: paste it (it starts pp-pay-v1:)</label>
         <input id="pay-request" class="field" type="text" data-value="request" data-attrif-disabled="busy"/>
-        <button id="pay-read" class="primary" data-event-click="pay_read()" data-attrif-disabled="busy">Read and prepare</button>
+        <div class="actions"><button id="pay-read" class="primary" data-event-click="pay_read()" data-attrif-disabled="busy">Read and prepare</button></div>
         <h2>Or send</h2>
         <label>To account (its number, or its domain)</label>
         <input id="send-to" class="field" type="text" data-value="to" data-attrif-disabled="busy"/>
@@ -35,7 +35,7 @@
           </div>
         </div>
         <p class="muted" id="send-token-note" data-if="token_note != ''">{{token_note}}</p>
-        <button id="send-prepare" class="primary" data-event-click="send_prepare()" data-attrif-disabled="busy">Check and prepare</button>
+        <div class="actions"><button id="send-prepare" class="primary" data-event-click="send_prepare()" data-attrif-disabled="busy">Check and prepare</button></div>
       </div>
       <div data-if="has_pending">
         <h2>Check it</h2>
@@ -47,14 +47,16 @@
           </div>
         </div>
         <p class="muted">{{signers}}</p>
-        <div class="row">
+        <div class="actions hint-host">
           <button id="action-send" class="primary" data-if="can_send &amp;&amp; !pay_again" data-event-click="action_send()" data-attrif-disabled="busy">Sign and send</button>
-          <button id="action-pay-again" data-if="can_send &amp;&amp; pay_again" data-event-click="action_send()" data-attrif-disabled="busy">Pay it again</button>
+          <button id="action-pay-again" class="risky" data-if="can_send &amp;&amp; pay_again" data-event-click="action_send()" data-attrif-disabled="busy">Pay it again</button>
           <button id="action-file" data-event-click="action_file()" data-attrif-disabled="busy">Save as an operation file…</button>
-          <button id="action-cancel" data-event-click="action_cancel()" data-attrif-disabled="busy">Cancel</button>
+          <button id="action-cancel" class="neutral" data-event-click="action_cancel()" data-attrif-disabled="busy">Cancel</button>
+          <span class="hint">Sign and send signs with this wallet's keys and submits it; Save as an operation file hands it to other signers instead.</span>
         </div>
       </div>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
   </div>

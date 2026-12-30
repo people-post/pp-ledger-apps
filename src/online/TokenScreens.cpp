@@ -123,6 +123,7 @@ void TokenOverviewScreen::willShow() {
     return;
   }
   account_ = std::to_string(*account);
+  busy_ = true;
   say("", "Reading the account…");
   auto overview = std::make_shared<net::TokenOverview>();
   // The epoch's length and the epoch now, by the chain's clock: when an announced recovery applies.
@@ -149,6 +150,7 @@ void TokenOverviewScreen::willShow() {
         return "";
       },
       [this, overview, epochs](const std::string &error) {
+        busy_ = false;
         if (!error.empty()) {
           say(error + ".");
           return;
@@ -516,6 +518,7 @@ void SignersScreen::willShow() {
     say(kNoIssuer);
     return;
   }
+  busy_ = true;
   say("", "Reading the keys in force…");
   auto wallet = std::make_shared<pp::ledger::Wallet>();
   // The epoch's length and the epoch now, by the chain's clock: when an announced recovery applies.
@@ -534,6 +537,7 @@ void SignersScreen::willShow() {
         return "";
       },
       [this, wallet, epochs](const std::string &error) {
+        busy_ = false;
         const auto &r = wallet->recovery;
         hasRecovery_ = r.hasSet();
         isAnnounced_ = r.pending;
