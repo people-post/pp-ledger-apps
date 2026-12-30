@@ -52,24 +52,6 @@ public:
   std::shared_ptr<net::Verifier> verifier() const { return online_.verifier(); }
   /** The account the person chose (its page, or an action's picker). */
   std::optional<uint64_t> selected;
-  /**
-   * Accounts the last read proved the vault cannot act for: absent, someone else's, or nobody can sign for them. A
-   * hint for which accounts an action offers to act from; each action proves its account again before it signs.
-   */
-  std::set<uint64_t> cannotAct;
-  /**
-   * The last read of each account, for a page to show at once before it reads again; and each token's symbol (the
-   * domain of the account that issues it, proven). Shown, never acted on: every action proves its account afresh.
-   */
-  std::map<uint64_t, AccountRead> reads;
-  std::map<uint64_t, std::string> symbols;
-  /** The wallet's name for account `id`, or "" when it has none or does not list it. */
-  std::string nameOf(uint64_t id) const;
-  /** The wallet's entry for account `id`, or null when it does not list it. */
-  const wallet::FollowedAccount *followed(uint64_t id) const;
-  /** Take account `id` off the wallet's list (the ledger is unchanged); "" or what is wrong. */
-  std::string remove(uint64_t id);
-
   /** What the last read of an account proved, for the screens that offer its tokens. */
   struct Proven {
     /** The read succeeded and the account exists; else `why` says what is missing. */
@@ -79,18 +61,45 @@ public:
     /** Token → its issuer's domain, for the tokens the read looked up. */
     std::map<uint64_t, std::string> symbols;
   };
-  void remember(uint64_t id, Proven proven) { proven_[id] = std::move(proven); }
-  /** None when the account has not been read since the wallet started. */
+  /** What was read from the pinned network. Replaced whole when another network is pinned: nothing read from one
+   * network is shown for another. */
+  struct Seen {
+    /**
+     * Accounts the last read proved the vault cannot act for: absent, someone else's, or nobody can sign for them.
+     * A hint for which accounts an action offers to act from; each action proves its account again before it signs.
+     */
+    std::set<uint64_t> cannotAct;
+    /**
+     * The last read of each account, for a page to show at once before it reads again; and each token's symbol (the
+     * domain of the account that issues it, proven). Shown, never acted on: every action proves its account afresh.
+     */
+    std::map<uint64_t, AccountRead> reads;
+    std::map<uint64_t, std::string> symbols;
+    /** What the last read of each account proved, for the screens that offer its tokens. */
+    std::map<uint64_t, Proven> proven;
+  };
+  Seen seen;
+  void remember(uint64_t id, Proven proven) { seen.proven[id] = std::move(proven); }
+  /** None when the account has not been read on this network since the wallet started. */
   const Proven *proven(uint64_t id) const {
-    const auto it = proven_.find(id);
-    return it == proven_.end() ? nullptr : &it->second;
+    const auto it = seen.proven.find(id);
+    return it == seen.proven.end() ? nullptr : &it->second;
   }
+  /** The wallet's name for account `id`, or "" when it has none or does not list it. */
+  std::string nameOf(uint64_t id) const;
+  /** The wallet's entry for account `id`, or null when it does not list it. */
+  const wallet::FollowedAccount *followed(uint64_t id) const;
+  /** Take account `id` off the wallet's list (the ledger is unchanged); "" or what is wrong. */
+  std::string remove(uint64_t id);
 
 private:
+  /** Forget what was read (and the chosen account) when `next` is another network (another genesis hash). */
+  void forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &previous,
+                                   const std::optional<pp::ledger::NetworkCard> &next);
+
   Online &online_;
   ui_host::Session &session_;
   wallet::WalletBook book_;
-  std::map<uint64_t, Proven> proven_;
 };
 
 /**
@@ -200,6 +209,8 @@ private:
     bool more{false};
   };
   std::optional<ShownActivity> shownActivity_;
+  /** The verifier (the network) the activity read and shown is of. */
+  std::shared_ptr<net::Verifier> activityVerifier_;
   /** Bumped by each new read and by a change of account: a step of an older one is dropped when it ends. */
   uint64_t activityRound_{0};
   std::string activityError_;
@@ -239,6 +250,8 @@ private:
   uint64_t id_{0};
   /** The balances watching started from, proven; none until a first read proves them. */
   std::optional<std::map<uint64_t, int64_t>> from_;
+  /** The block the baseline state was proven in: a later read counts only when proven in a higher block. */
+  uint64_t fromHeight_{0};
   bool busy_{false};
   /** Bumped when watching starts or stops, or another account is picked: a read in flight for an older one is dropped. */
   uint64_t round_{0};

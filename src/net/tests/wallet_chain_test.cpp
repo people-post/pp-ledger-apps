@@ -311,6 +311,53 @@ TEST(WalletChainTest, TheAdminSetIsReadFromOneState) {
   EXPECT_TRUE(checkAdminSnapshot({blockAt(42, 3), blockAt(41, 3, {pp::ledger::Ledger::T_CONFIG})}, admin, admin));
 }
 
+// A watch for arrivals takes a baseline or a comparison only from a fresh tip, and a comparison only from a block
+// above the baseline's: a node behind, or the baseline's own block again, says nothing arrived or left.
+TEST(WalletChainTest, AWatchTakesOnlyFreshReadsAboveItsBaseline) {
+  const int64_t now = 1'800'000'000;
+  VerifiedTip tip;
+  tip.freshForSeconds = 240;
+  tip.timestamp = now - 60;
+  tip.fresh = true;
+  EXPECT_EQ(watchTake(tip, 10, std::nullopt, now).kind, WatchTake::Kind::Baseline);
+  EXPECT_EQ(watchTake(tip, 11, 10, now).kind, WatchTake::Kind::Compare);
+  EXPECT_EQ(watchTake(tip, 10, 10, now).kind, WatchTake::Kind::NotNewer) << "the baseline's own block";
+  EXPECT_EQ(watchTake(tip, 9, 10, now).kind, WatchTake::Kind::NotNewer) << "a node behind the baseline";
+
+  VerifiedTip old = tip;
+  old.timestamp = now - 241;
+  for (const auto baseline : {std::optional<uint64_t>{}, std::optional<uint64_t>{10}}) {
+    const auto take = watchTake(old, 11, baseline, now);
+    EXPECT_EQ(take.kind, WatchTake::Kind::NotFresh);
+    EXPECT_NE(take.why.find("this node is behind"), std::string::npos) << take.why;
+  }
+
+  VerifiedTip ahead = tip;
+  ahead.timestamp = now + kClockSkewSeconds + 60;
+  EXPECT_EQ(watchTake(ahead, 11, 10, now).kind, WatchTake::Kind::NotFresh) << "this computer's clock is behind";
+
+  VerifiedTip notWhenRead = tip;
+  notWhenRead.fresh = false; // not fresh when read, and it would be now: the clock was set since
+  const auto take = watchTake(notWhenRead, 11, 10, now);
+  EXPECT_EQ(take.kind, WatchTake::Kind::NotFresh);
+  EXPECT_EQ(take.why.find("(Accounts)"), std::string::npos) << "the watch reads again itself: " << take.why;
+}
+
+// What was read from one network is never shown for another: one network is one genesis hash.
+TEST(WalletChainTest, OneNetworkIsOneGenesisHash) {
+  pp::ledger::NetworkCard a;
+  a.genesisHash = "aa";
+  pp::ledger::NetworkCard aOtherNodes = a;
+  aOtherNodes.nodes = {"another node"};
+  pp::ledger::NetworkCard b;
+  b.genesisHash = "bb";
+  EXPECT_TRUE(sameNetwork(a, aOtherNodes)) << "other nodes of the same chain";
+  EXPECT_FALSE(sameNetwork(a, b));
+  EXPECT_FALSE(sameNetwork(std::nullopt, a)) << "a card pinned where none was";
+  EXPECT_FALSE(sameNetwork(a, std::nullopt));
+  EXPECT_TRUE(sameNetwork(std::nullopt, std::nullopt));
+}
+
 TEST(WalletChainTest, SpansReadAsPeopleReadThem) {
   EXPECT_EQ(spanText(-5), "0 s");
   EXPECT_EQ(spanText(119), "119 s");

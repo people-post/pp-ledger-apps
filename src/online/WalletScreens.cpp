@@ -125,9 +125,20 @@ std::vector<views::CheckLine> checkLines(const net::RuleCheck &c) {
 
 // ---- WalletDesk ----
 
+void WalletDesk::forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &previous,
+                                             const std::optional<pp::ledger::NetworkCard> &next) {
+  if (net::sameNetwork(previous, next)) {
+    return;
+  }
+  seen = {};
+  selected.reset();
+}
+
 std::string WalletDesk::load() {
   auto book = wallet::WalletBook::load(session_.vault);
-  book_ = book ? std::move(book.value()) : wallet::WalletBook{};
+  wallet::WalletBook loaded = book ? std::move(book.value()) : wallet::WalletBook{};
+  forgetReadsIfNetworkChanges(book_.card, loaded.card);
+  book_ = std::move(loaded);
   online_.useCard(book_.card);
   return book ? "" : book.error().message;
 }
@@ -138,10 +149,13 @@ pp::Roe<void> WalletDesk::pinCard(const pp::ledger::NetworkCard &card) {
   if (card.nodes.empty()) {
     return pp::Error("The card names no node to ask");
   }
+  const auto previous = book_.card;
   book_.card = card;
   if (auto saved = save(); !saved) {
+    book_.card = previous;
     return saved;
   }
+  forgetReadsIfNetworkChanges(previous, card);
   online_.useCard(card);
   return online_.saveAddress(card.nodes.front());
 }
@@ -432,8 +446,9 @@ std::string WalletDesk::remove(uint64_t id) {
     accounts = before;
     return saved.error().message;
   }
-  reads.erase(id);
-  cannotAct.erase(id);
+  seen.reads.erase(id);
+  seen.cannotAct.erase(id);
+  seen.proven.erase(id);
   if (selected == id) {
     selected.reset();
   }
@@ -479,14 +494,14 @@ void AccountsScreen::show() {
     row.number = std::to_string(a.id);
     row.name = a.label.empty() ? "Account" : a.label;
     row.initial = initialOf(row.name);
-    const auto it = desk_.reads.find(a.id);
-    if (it == desk_.reads.end()) {
+    const auto it = desk_.seen.reads.find(a.id);
+    if (it == desk_.seen.reads.end()) {
       row.badgeText = "reading";
       ++unknown;
       view_.yours.push_back(std::move(row));
       continue;
     }
-    const AccountFacts f = factsOf(it->second, held, desk_.symbols, &a);
+    const AccountFacts f = factsOf(it->second, held, desk_.seen.symbols, &a);
     row.domain = f.domain;
     row.keysLine = f.keysRow;
     row.balance = f.exists ? f.balance : views::Amount{};
@@ -519,7 +534,7 @@ void AccountsScreen::show() {
     view_.canSend = view_.canSend || f.canAct;
     view_.yours.push_back(std::move(row));
   }
-  const std::string unit = unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.symbols);
+  const std::string unit = unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.seen.symbols);
   if (unknown > 0) {
     view_.total = {};
     view_.totalLine = std::string(unknown == 1 ? "An account is" : std::to_string(unknown) + " accounts are") +
@@ -537,7 +552,7 @@ void AccountsScreen::show() {
       }
       if (++shown == 1) {
         line += std::string(", and ") + (tokensCapped.count(token) ? "at least " : "") + signedAmount(amount) + " " +
-                unitOf(token, desk_.symbols);
+                unitOf(token, desk_.seen.symbols);
       }
     }
     if (shown > 1) {
@@ -577,28 +592,36 @@ void AccountsScreen::read() {
         readSymbols(*verifier, link, *reads, *symbols);
         return "";
       },
-      [this, ids, reads, tip, tipError, symbols](const std::string &error) {
+      [this, verifier, ids, reads, tip, tipError, symbols](const std::string &error) {
         view_.busy = false;
+        if (verifier != desk_.verifier()) {
+          // Another network was pinned meanwhile: this read is of the old one. A show while it ran found the page
+          // busy and read nothing, so the new network is read now.
+          if (app_->shown() == this) {
+            read();
+          }
+          return;
+        }
         tip_ = *tip ? "Tip: " + tipText(**tip) + "." : "Tip not verified: " + (tipError->empty() ? error : *tipError) + ".";
         const auto held = heldKeys(session_);
         for (const auto &[token, symbol] : *symbols) {
-          desk_.symbols[token] = symbol;
+          desk_.seen.symbols[token] = symbol;
         }
-        desk_.cannotAct.clear();
+        desk_.seen.cannotAct.clear();
         for (size_t i = 0; i < ids.size(); ++i) {
           AccountRead r = i < reads->size() ? (*reads)[i] : AccountRead{ids[i], std::nullopt, error, false, "", 0};
-          const AccountFacts f = factsOf(r, held, desk_.symbols, desk_.followed(ids[i]));
+          const AccountFacts f = factsOf(r, held, desk_.seen.symbols, desk_.followed(ids[i]));
           WalletDesk::Proven kept;
           if (r.account && r.account->exists) {
-            kept = {true, "", r.account->wallet.mBalances, desk_.symbols};
+            kept = {true, "", r.account->wallet.mBalances, desk_.seen.symbols};
           } else {
             kept.why = !r.account ? r.error : "the account does not exist (proven)";
           }
           desk_.remember(ids[i], std::move(kept));
           if (f.proven && !f.canAct) {
-            desk_.cannotAct.insert(ids[i]);
+            desk_.seen.cannotAct.insert(ids[i]);
           }
-          desk_.reads[ids[i]] = std::move(r);
+          desk_.seen.reads[ids[i]] = std::move(r);
         }
         // WL015: every account proven with a key of the wallet's, against its own rule; one that breaks it is asked
         // about unless the person accepted it as it is.
@@ -647,11 +670,11 @@ void AccountsScreen::keepChecked() {
     return;
   }
   waiting_.erase(waiting_.begin());
-  if (const auto it = desk_.reads.find(id); it != desk_.reads.end()) {
+  if (const auto it = desk_.seen.reads.find(id); it != desk_.seen.reads.end()) {
     // Kept: what the vault can sign for decides again what the pages offer (WL016).
-    const AccountFacts f = factsOf(it->second, heldKeys(session_), desk_.symbols, desk_.followed(id));
+    const AccountFacts f = factsOf(it->second, heldKeys(session_), desk_.seen.symbols, desk_.followed(id));
     if (f.canAct) {
-      desk_.cannotAct.erase(id);
+      desk_.seen.cannotAct.erase(id);
     }
   }
   showCheck();
@@ -718,8 +741,12 @@ void AccountsScreen::add() {
         *found = id.value();
         return "";
       },
-      [this, found, follow](const std::string &error) {
+      [this, verifier, found, follow](const std::string &error) {
         view_.busy = false;
+        if (verifier != desk_.verifier()) {
+          say("Another network was pinned meanwhile: type the domain again.");
+          return; // the id is the old network's
+        }
         if (!error.empty()) {
           say(error + ".");
           return;
@@ -764,8 +791,10 @@ void AccountScreen::willShow() {
     session_.navigate("accounts");
     return;
   }
-  if (id_ != *desk_.selected) {
-    ++activityRound_; // another account's steps end with their round
+  if (id_ != *desk_.selected || activityVerifier_ != desk_.verifier()) {
+    // Another account, or another network pinned since: the steps of the old one end with their round.
+    activityVerifier_ = desk_.verifier();
+    ++activityRound_;
     activity_.reset();
     shownActivity_.reset();
     activityError_.clear();
@@ -788,13 +817,13 @@ void AccountScreen::show() {
   const std::string name = desk_.nameOf(id_);
   view_.number = std::to_string(id_);
   view_.name = name.empty() ? "Account" : name;
-  const auto it = desk_.reads.find(id_);
-  const AccountFacts f = it == desk_.reads.end() ? AccountFacts{} : factsOf(it->second, heldKeys(session_), desk_.symbols, desk_.followed(id_));
+  const auto it = desk_.seen.reads.find(id_);
+  const AccountFacts f = it == desk_.seen.reads.end() ? AccountFacts{} : factsOf(it->second, heldKeys(session_), desk_.seen.symbols, desk_.followed(id_));
   view_.domain = f.domain;
   view_.balance = f.exists ? f.balance : views::Amount{};
   view_.tokens = f.tokens;
   view_.badge = f.badge;
-  view_.proofLine = it == desk_.reads.end() ? "Reading…" : f.proofLine;
+  view_.proofLine = it == desk_.seen.reads.end() ? "Reading…" : f.proofLine;
   view_.howProven = f.howProven;
   view_.keysLine = f.keysLine;
   view_.renewalLine = f.renewal;
@@ -826,21 +855,28 @@ void AccountScreen::read() {
         readSymbols(*verifier, link, {*r}, *symbols);
         return "";
       },
-      [this, r, symbols, id](const std::string &error) {
+      [this, verifier, r, symbols, id](const std::string &error) {
         view_.busy = false;
+        if (verifier != desk_.verifier()) {
+          // Another network was pinned meanwhile: this read is of the old one, and a show while it ran read nothing.
+          if (app_->shown() == this) {
+            read();
+          }
+          return;
+        }
         if (!error.empty() && r->error.empty() && !r->account) {
           r->error = error;
         }
         for (const auto &[token, symbol] : *symbols) {
-          desk_.symbols[token] = symbol;
+          desk_.seen.symbols[token] = symbol;
         }
-        const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.symbols, desk_.followed(id));
+        const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.seen.symbols, desk_.followed(id));
         if (f.proven && !f.canAct) {
-          desk_.cannotAct.insert(id);
+          desk_.seen.cannotAct.insert(id);
         } else if (f.proven) {
-          desk_.cannotAct.erase(id);
+          desk_.seen.cannotAct.erase(id);
         }
-        desk_.reads[id] = std::move(*r);
+        desk_.seen.reads[id] = std::move(*r);
         if (id == id_) {
           show();
         }
@@ -995,7 +1031,7 @@ void AccountScreen::showActivity() {
       const std::string name = desk_.nameOf(id);
       return name.empty() ? std::to_string(id) : name + " (" + std::to_string(id) + ")";
     };
-    const std::string nativeUnit = unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.symbols);
+    const std::string nativeUnit = unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.seen.symbols);
     for (const auto &row : r->rows) {
       views::ActivityRow v;
       v.key = std::to_string(row.height) + "-" + std::to_string(row.index);
@@ -1004,7 +1040,7 @@ void AccountScreen::showActivity() {
       const bool opened = row.type == pp::ledger::Ledger::T_NEW_USER;
       v.counterpart = row.incoming ? (opened ? "opened by " : "from ") + named(row.counterpart)
                                    : (opened ? "opened " : "to ") + named(row.counterpart);
-      v.amount = {formatAmount(row.amount), unitOf(row.tokenId, desk_.symbols), ""};
+      v.amount = {formatAmount(row.amount), unitOf(row.tokenId, desk_.seen.symbols), ""};
       const std::string words = transferNote(row.meta);
       if (row.incoming) {
         v.note = words;
@@ -1063,12 +1099,12 @@ void ReceiveScreen::willShow() {
   const auto held = heldKeys(session_);
   size_t unproven = 0;
   for (const auto &a : desk_.book().accounts) {
-    const auto it = desk_.reads.find(a.id);
-    if (it == desk_.reads.end() || !it->second.account) {
+    const auto it = desk_.seen.reads.find(a.id);
+    if (it == desk_.seen.reads.end() || !it->second.account) {
       ++unproven;
       continue;
     }
-    if (!factsOf(it->second, held, desk_.symbols, &a).canReceive) {
+    if (!factsOf(it->second, held, desk_.seen.symbols, &a).canReceive) {
       continue;
     }
     view_.choices.push_back({std::to_string(a.id), a.label.empty() ? std::to_string(a.id) : a.label});
@@ -1117,7 +1153,7 @@ void ReceiveScreen::pick(const std::string &number) {
   view_.arrived.clear();
   view_.error.clear();
   view_.proofLine.clear();
-  if (const auto it = desk_.reads.find(id_); it != desk_.reads.end() && it->second.account) {
+  if (const auto it = desk_.seen.reads.find(id_); it != desk_.seen.reads.end() && it->second.account) {
     view_.domain = it->second.account->wallet.domain;
   }
   refresh();
@@ -1141,6 +1177,7 @@ void ReceiveScreen::watch() {
   view_.error.clear();
   since_ = now();
   from_.reset();
+  fromHeight_ = 0;
   refresh();
   read();
 }
@@ -1195,13 +1232,13 @@ void ReceiveScreen::read() {
         readSymbols(*verifier, link, {*r}, *symbols);
         return "";
       },
-      [this, r, symbols, round, id](const std::string &error) {
+      [this, verifier, r, symbols, round, id](const std::string &error) {
         busy_ = false;
-        if (round != round_ || !view_.watching) {
+        if (round != round_ || !view_.watching || verifier != desk_.verifier()) {
           return;
         }
         for (const auto &[token, symbol] : *symbols) {
-          desk_.symbols[token] = symbol;
+          desk_.seen.symbols[token] = symbol;
         }
         if (!r->account || !r->account->exists) {
           // Not proven this time: say so, and try again; nothing is said to have arrived.
@@ -1213,20 +1250,35 @@ void ReceiveScreen::read() {
           return;
         }
         const auto &a = *r->account;
-        if (const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.symbols, desk_.followed(id)); !f.canReceive) {
+        // A baseline or a comparison is taken only from a fresh tip, a comparison only from a block above the
+        // baseline's (net::watchTake).
+        const auto take = net::watchTake(a.tip, a.provenAtBlock,
+                                         from_ ? std::optional<uint64_t>(fromHeight_) : std::nullopt, now());
+        if (take.kind == net::WatchTake::Kind::NotFresh) {
+          view_.proofLine = "Not taken this time. " + take.why + ". Trying again.";
+          refresh();
+          again();
+          return;
+        }
+        if (take.kind == net::WatchTake::Kind::NotNewer) {
+          again();
+          return;
+        }
+        if (const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.seen.symbols, desk_.followed(id)); !f.canReceive) {
           view_.watching = false;
           view_.proofLine.clear();
           view_.error = f.waits ? "This account is asked about on Accounts: answer there before receiving into it."
                                 : "Not an account to receive into now: its page says why.";
-          desk_.reads[id] = *r;
+          desk_.seen.reads[id] = *r;
           refresh();
           return;
         }
         const auto &balances = a.wallet.mBalances;
         if (!from_) { // the first proven read: what arrives is counted from here
           from_ = balances;
+          fromHeight_ = a.provenAtBlock;
           view_.proofLine = "Watching from " + formatAmount(native(a.wallet)) + " " +
-                            unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.symbols) + ", " +
+                            unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.seen.symbols) + ", " +
                             provenText("proven", a) + ".";
         } else {
           std::vector<std::string> grew;
@@ -1234,7 +1286,7 @@ void ReceiveScreen::read() {
             const auto was = from_->find(token);
             const int64_t before = was == from_->end() ? 0 : was->second;
             if (amount > before) {
-              const std::string unit = unitOf(token, desk_.symbols);
+              const std::string unit = unitOf(token, desk_.seen.symbols);
               // amount > before, so the difference fits a uint64 even where amount - before would not fit an int64.
               const uint64_t more = static_cast<uint64_t>(amount) - static_cast<uint64_t>(before);
               grew.push_back("+" + formatAmount(more) + (unit.empty() ? "" : " " + unit));
@@ -1249,7 +1301,7 @@ void ReceiveScreen::read() {
             view_.watching = false; // done: something came
           }
         }
-        desk_.reads[id] = *r;
+        desk_.seen.reads[id] = *r;
         refresh();
         if (view_.watching) {
           again();
@@ -1295,7 +1347,7 @@ void WalletAction::say(const std::string &error, const std::string &notice) {
 std::optional<uint64_t> WalletAction::fromAccount() {
   choices_.clear();
   for (const auto &a : desk_.book().accounts) {
-    if (!desk_.cannotAct.count(a.id)) {
+    if (!desk_.seen.cannotAct.count(a.id)) {
       choices_.push_back({std::to_string(a.id), a.label.empty() ? formatAmount(a.id)
                                                                 : a.label + " (" + formatAmount(a.id) + ")"});
     }
@@ -1813,10 +1865,14 @@ void WalletSendScreen::afterSent() {
         *proven = account.value();
         return "";
       },
-      [this, proven, id](const std::string &error) {
+      [this, verifier, proven, id](const std::string &error) {
         if (!error.empty() || !*proven) {
           say("", "Sent and in a block. Reading it back, proven, failed for now: " + error + ".");
           return;
+        }
+        if (verifier != desk_.verifier()) {
+          say("", "Sent and in a block, on the network pinned before this one.");
+          return; // its balances are of the old network: nothing is kept from them
         }
         balance_ = formatAmount(native((*proven)->wallet));
         if (const auto *earlier = desk_.proven(id)) {

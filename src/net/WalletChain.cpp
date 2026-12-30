@@ -112,6 +112,30 @@ pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now) {
                    "may be old: choose another node (Network), or set the clock");
 }
 
+WatchTake watchTake(const VerifiedTip &tip, uint64_t provenAtBlock, std::optional<uint64_t> baselineHeight,
+                    int64_t now) {
+  if (auto fresh = requireFresh(tip, now); !fresh) {
+    if (!tip.fresh && tipFresh(tip.timestamp, now, tip.freshForSeconds)) {
+      // The clock was set since the read: the next read is judged on it.
+      return {WatchTake::Kind::NotFresh, "The node's latest block did not look fresh on this computer's clock when "
+                                         "this was read"};
+    }
+    return {WatchTake::Kind::NotFresh, fresh.error().message};
+  }
+  if (!baselineHeight) {
+    return {WatchTake::Kind::Baseline, ""};
+  }
+  return {provenAtBlock > *baselineHeight ? WatchTake::Kind::Compare : WatchTake::Kind::NotNewer, ""};
+}
+
+bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
+                 const std::optional<pp::ledger::NetworkCard> &next) {
+  if (!previous || !next) {
+    return !previous && !next;
+  }
+  return previous->genesisHash == next->genesisHash;
+}
+
 std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
   const std::string at = "at block " + pp::ledger::operation::groupDigits(provenAtBlock);
   if (provenAtBlock >= tip.height) {

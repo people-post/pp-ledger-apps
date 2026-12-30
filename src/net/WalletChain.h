@@ -80,6 +80,35 @@ bool clockBehind(int64_t timestamp, int64_t now);
  */
 pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now);
 
+/** How a watch for arrivals takes one proven read of the account it watches (watchTake). */
+struct WatchTake {
+  enum class Kind {
+    /** The first read taken: what arrives is counted from its balances. */
+    Baseline,
+    /** A read proven in a block above the baseline's: its balances are compared with the baseline's. */
+    Compare,
+    /** Not above the baseline's block: it can show nothing new, and a node behind would show less. */
+    NotNewer,
+    /** The tip was not fresh: nothing is taken from it. */
+    NotFresh,
+  };
+  Kind kind{Kind::NotFresh};
+  /** For NotFresh: why, as a sentence. */
+  std::string why;
+};
+
+/**
+ * A read proven at `provenAtBlock` under `tip`, `now` on this computer's clock, by a watch whose baseline was proven at
+ * `baselineHeight` (none before the first). Only a fresh tip gives a baseline or a comparison, and a comparison only
+ * from a block above the baseline's.
+ */
+WatchTake watchTake(const VerifiedTip &tip, uint64_t provenAtBlock, std::optional<uint64_t> baselineHeight,
+                    int64_t now);
+
+/** `previous` and `next` are cards of one network (the same genesis hash), or both none. */
+bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
+                 const std::optional<pp::ledger::NetworkCard> &next);
+
 /** An account proven at a verified tip, or at most kProofLagBlocks under it. */
 struct VerifiedAccount {
   uint64_t id{0};
