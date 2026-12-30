@@ -1,0 +1,71 @@
+<rml>
+<head>
+  <title>Account</title>
+  <link type="text/template" href="frame.rml"/>
+</head>
+<body template="frame">
+  <!-- One account (views::AccountView): what it holds and how that is proven, what the vault can do with it, then its
+       keys, recovery and proof in folds. An action the vault cannot sign for is off; the notes say why. -->
+  <div class="page" data-model="account">
+    <button id="account-back" class="link back" data-event-click="account_back()">&#x2039; Accounts</button>
+    <div class="card summary">
+      <p class="eyebrow caps">{{name}}<span data-if="domain != ''"> · {{domain}}</span></p>
+      <p class="figure money" id="account-balance" data-if="balance.amount != ''">{{balance.amount}} <span class="unit">{{balance.unit}}</span></p>
+      <div data-for="t : tokens">
+        <p class="sub" data-attr-id="'account-token-' + it_index">{{t.amount}} {{t.unit}}<span data-if="t.note != ''">, {{t.note}}</span></p>
+      </div>
+      <div class="facts-line">
+        <span class="id" id="account-number">{{number}}</span>
+        <button id="account-copy" class="small" data-event-click="account_copy()">Copy number</button>
+        <span id="account-proof" data-attr-class="'badge badge-' + badge + (watching ? ' watched' : '')" data-if="proof_line != ''">{{proof_line}}</span>
+      </div>
+      <div class="warning" id="account-alert" data-if="alert != ''">{{alert}}</div>
+      <div data-for="n : notes">
+        <div class="warning" data-if="n.danger" data-attr-id="'account-note-' + it_index">{{n.text}}</div>
+        <div class="note" data-if="!n.danger" data-attr-id="'account-note-' + it_index">{{n.text}}</div>
+      </div>
+      <div class="actions">
+        <button id="account-send" class="big primary" data-event-click="account_send()" data-attrif-disabled="!can_send">Send</button>
+        <button id="account-receive" class="big" data-event-click="account_receive()" data-attrif-disabled="!can_receive">Receive</button>
+        <button id="account-open-for" class="big" data-event-click="account_open_for()" data-attrif-disabled="!can_open_for">+ Open an account for someone</button>
+        <span class="drop">
+          <input type="checkbox" id="account-more-open" class="fold-toggle"/>
+          <label for="account-more-open" id="account-more" class="btn big"><span>More</span><span class="chev">&#x203A;</span></label>
+          <div class="menu">
+            <label for="account-more-open" id="account-evacuate" class="menu-item" data-if="can_evacuate" data-event-click="account_evacuate()">Move everything out (evacuate)…</label>
+            <label for="account-more-open" id="account-recovery" class="menu-item" data-if="can_recover" data-event-click="account_recovery()">Recovery…</label>
+            <label for="account-more-open" id="account-remove" class="menu-item" data-event-click="account_remove()">Remove from this wallet</label>
+          </div>
+        </span>
+      </div>
+      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <p class="error" data-if="error != ''">{{error}}</p>
+    </div>
+    <div class="card">
+      <div class="fold-group">
+        <input type="checkbox" id="fold-account-keys" class="fold-toggle"/>
+        <label for="fold-account-keys" class="fold"><span class="grow">Keys<span data-if="keys_line != ''"> · {{keys_line}}</span></span><span class="chev">&#x203A;</span></label>
+        <div class="fold-body">
+          <p class="sub" data-if="renewal_line != ''">{{renewal_line}}</p>
+        </div>
+      </div>
+      <div class="fold-group">
+        <input type="checkbox" id="fold-account-recovery" class="fold-toggle"/>
+        <label for="fold-account-recovery" class="fold"><span class="grow">Recovery · <span data-if="recovery_line != ''">{{recovery_line}}</span><span data-if="recovery_line == ''">none named</span></span><span class="chev">&#x203A;</span></label>
+        <div class="fold-body">
+          <p class="sub">Who can take this account back if its keys are lost, and how long they wait.</p>
+          <button id="account-recovery-open" class="small" data-event-click="account_recovery()" data-attrif-disabled="!can_recover">Recovery…</button>
+        </div>
+      </div>
+      <div class="fold-group">
+        <input type="checkbox" id="fold-account-proof" class="fold-toggle"/>
+        <label for="fold-account-proof" class="fold"><span class="grow">How it is proven</span><span class="chev">&#x203A;</span></label>
+        <div class="fold-body">
+          <p class="sub" data-for="l : how_proven">{{l}}</p>
+          <button id="account-refresh" class="small" data-event-click="account_read_again()" data-attrif-disabled="busy">Read again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</rml>

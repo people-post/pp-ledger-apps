@@ -11,9 +11,12 @@ idle
 wait 5
 idle
 wait 5
-expect #account-proven-0
-click #account-row-0
-click #account-recovery-0
+expect-text #account-badge-@ACCOUNT@ proven
+click #account-row-@ACCOUNT@
+idle
+wait 3
+click #account-more
+click #account-recovery
 idle
 wait 5
 idle

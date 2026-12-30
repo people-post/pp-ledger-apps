@@ -16,6 +16,7 @@ wait 3
 click #nav-accounts
 idle
 wait 3
+click #accounts-add-open
 click #account-number
 type @FRIEND@
 click #account-label
@@ -36,6 +37,6 @@ click #check-remove
 idle
 wait 2
 expect-not #account-check
-expect-not #account-row-0
+expect-not #account-row-@FRIEND@
 shot @OUT@/wallet-18-removed.png
 quit

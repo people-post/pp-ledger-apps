@@ -1,6 +1,7 @@
 #pragma once
 // The wallet's screens (projects/wallet-app/DESIGN.md § What it does): the network it pinned and what
-// each node says; the person's accounts, each proven from the pinned genesis hash (WL003).
+// each node says; the person's accounts, each proven from the pinned genesis hash (WL003), each on its own page;
+// receiving; and the actions made from an account.
 
 #include "online/NetworkCardScreen.h"
 #include "online/Online.h"
@@ -8,13 +9,30 @@
 #include "net/WalletChain.h"
 #include "net/WalletBook.h"
 #include "ui/Screen.h"
+#include "views/AccountView.h"
+#include "views/AccountsView.h"
+#include "views/ReceiveView.h"
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <vector>
 
 namespace apps::online {
+
+/** One account read through a node: proven (or why not), and what the wallet reads around it. */
+struct AccountRead {
+  uint64_t id{0};
+  std::optional<net::VerifiedAccount> account;
+  /** Why it is not proven; "" when it is. */
+  std::string error;
+  /** A node answered and the answer does not check (net::kAnswerDoesNotCheck): not merely no answer. */
+  bool doesNotCheck{false};
+  /** The renewal fee, as the node says it ("" when not known). */
+  std::string renewal;
+  uint64_t epochSeconds{0};
+};
 
 /** The wallet's records, shared by its screens; its card is handed to Online (useCard), whose verifier checks
     every read. */
@@ -31,14 +49,25 @@ public:
   pp::Roe<void> pinCard(const pp::ledger::NetworkCard &card) override;
   /** The verifier for the pinned card; none until one is pinned. Use it inside Online::withChain only. */
   std::shared_ptr<net::Verifier> verifier() const { return online_.verifier(); }
-  /** The account the person chose to send from or evacuate (Accounts). */
+  /** The account the person chose (its page, or an action's picker). */
   std::optional<uint64_t> selected;
   /**
-   * Accounts the last read of Accounts proved the vault cannot act for: absent, someone else's, or nobody can sign
-   * for them. A hint for which accounts an action offers to act from; each action proves its account again before
-   * it signs.
+   * Accounts the last read proved the vault cannot act for: absent, someone else's, or nobody can sign for them. A
+   * hint for which accounts an action offers to act from; each action proves its account again before it signs.
    */
   std::set<uint64_t> cannotAct;
+  /**
+   * The last read of each account, for a page to show at once before it reads again; and each token's symbol (the
+   * domain of the account that issues it, proven). Shown, never acted on: every action proves its account afresh.
+   */
+  std::map<uint64_t, AccountRead> reads;
+  std::map<uint64_t, std::string> symbols;
+  /** The wallet's name for account `id`, or "" when it has none or does not list it. */
+  std::string nameOf(uint64_t id) const;
+  /** The wallet's entry for account `id`, or null when it does not list it. */
+  const wallet::FollowedAccount *followed(uint64_t id) const;
+  /** Take account `id` off the wallet's list (the ledger is unchanged); "" or what is wrong. */
+  std::string remove(uint64_t id);
 
 private:
   Online &online_;
@@ -46,98 +75,133 @@ private:
   wallet::WalletBook book_;
 };
 
-class AccountsScreen : public ui_host::Screen {
+/**
+ * The wallet's home (views::AccountsView): the person's money across the accounts its keys act for, those accounts,
+ * the ones it only watches, and adding one. An account opens on its own page (AccountScreen).
+ */
+class AccountsScreen : public ui_host::Screen, private views::AccountsActions {
 public:
   AccountsScreen(Online &online, ui_host::Session &session, WalletDesk &desk)
       : online_(online), session_(session), desk_(desk) {}
   void willShow() override;
 
-  struct Row {
-    std::string label;
-    std::string account;
-    std::string balance;
-    std::string tokens;
-    std::string keys;
-    std::string renewal;
-    std::string state;
-    /** Its recovery set, or "" (none). */
-    std::string recovery;
-    /** A recovery announced: what and when, for the owner to cancel if not theirs. */
-    std::string alert;
-    /** Its domain (its token's symbol), proven; "" when none. */
-    std::string domain;
-    bool proven{false};
-    /** Proven absent: no account has the number (yet). */
-    bool absent{false};
-    /** It exists, and this wallet holds none of its keys: someone else's. */
-    bool notMine{false};
-    /**
-     * What the vault can do for it, from its proven keys against the vault's (WL016): act for it (send, open one,
-     * evacuate), and act on its recovery (its keys, or its recovery set's). Both false until it is proven.
-     */
-    bool canAct{false};
-    bool canRecover{false};
-    /** Said when the vault holds some of its keys but not enough to sign alone, or nobody can sign; "" when not. */
-    std::string signing;
-    /** Said when the vault holds none of its keys but keys of its recovery set; "" when not. */
-    std::string recoveryHeld;
-  };
-
-  /** What an account has that the wallet's own rule would not give it (WL015), and what that means. */
-  struct CheckLine {
-    std::string title;
-    std::string text;
-    /** Someone else can spend from it or take it over. */
-    bool danger{false};
-  };
-
 protected:
-  std::string modelName() const override { return "accounts"; }
-  std::string viewName() const override { return "accounts.rml"; }
+  std::string modelName() const override { return views::kAccountsModel; }
+  std::string viewName() const override { return views::kAccountsViewFile; }
   void bind(ui::DataModelConstructor &model) override;
 
 private:
-  void add(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void remove(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
-  void refreshAll(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void sendFrom(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
-  void evacuate(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
-  void recovery(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
-  /** Open an account for someone, paid from this one. */
-  void openFor(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
-  /** Copy the account's number, plain digits. */
-  void copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
-  void choose(const ui::VariantList &args, const std::string &screen);
-  void read();
-  void say(const std::string &error, const std::string &notice = "");
+  void select(const std::string &number) override;
+  void send() override;
+  void receive() override;
+  void add() override;
+  void readAgain() override { read(); }
   /** The account asked about first: accepted as it is (I chose this), or removed from the wallet's list. */
-  void keepChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void removeChecked(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  /** The first account waiting for the person's answer, on the page that stands in for the list. */
+  void keepChecked() override;
+  void removeChecked() override;
+
+  void read();
+  /** The page from the desk's last reads. */
+  void show();
+  void say(const std::string &error, const std::string &notice = "");
+  /** The first account waiting for the person's answer, on the page that stands in for the lists. */
   void showCheck();
 
   Online &online_;
   ui_host::Session &session_;
   WalletDesk &desk_;
+  views::AccountsView view_;
+  /** The tip the last read checked, as shown; "" before any. */
   std::string tip_;
-  std::vector<Row> rows_;
   /** Accounts that break the wallet's rule in a shape the person has not accepted, each until they answer. */
   struct Waiting {
     uint64_t id{0};
     std::string name;
     /** net::accountShape of what the page shows: what "I chose this" accepts. */
     std::string shape;
-    std::vector<CheckLine> lines;
+    std::vector<views::CheckLine> lines;
   };
   std::vector<Waiting> waiting_;
-  bool checking_{false};
-  std::string checkName_;
-  std::vector<CheckLine> checkLines_;
-  std::string newAccount_;
-  std::string newLabel_;
-  std::string error_;
-  std::string notice_;
+};
+
+/**
+ * One of the wallet's accounts (views::AccountView): what it holds and how that is proven, what the vault's keys can
+ * do with it (WL016), and the way to each action. Shown from the desk's last read, then read again.
+ */
+class AccountScreen : public ui_host::Screen, private views::AccountActions {
+public:
+  AccountScreen(Online &online, ui_host::Session &session, WalletDesk &desk)
+      : online_(online), session_(session), desk_(desk) {}
+  void willShow() override;
+
+protected:
+  std::string modelName() const override { return views::kAccountModel; }
+  std::string viewName() const override { return views::kAccountViewFile; }
+  void bind(ui::DataModelConstructor &model) override;
+
+private:
+  void back() override;
+  void readAgain() override { read(); }
+  void send() override { go("send", view_.canSend); }
+  void receive() override { go("receive", view_.canReceive); }
+  void openFor() override { go("open", view_.canOpenFor); }
+  void evacuate() override { go("evacuate", view_.canEvacuate); }
+  void recovery() override { go("recovery", view_.canRecover); }
+  void remove() override;
+  void copyNumber() override;
+
+  /** To `screen`, for this account, when the vault's keys allow it; a click that reaches here otherwise does nothing. */
+  void go(const std::string &screen, bool allowed);
+  void read();
+  /** The page from the desk's last read of the account. */
+  void show();
+
+  Online &online_;
+  ui_host::Session &session_;
+  WalletDesk &desk_;
+  views::AccountView view_;
+  uint64_t id_{0};
+};
+
+/**
+ * Receiving into one of the wallet's accounts (views::ReceiveView): its number to give the payer, and watching it:
+ * read again every few seconds, proven, until a balance grows; what arrived is said with the block that proves it.
+ */
+class ReceiveScreen : public ui_host::Screen, private views::ReceiveActions {
+public:
+  ReceiveScreen(Online &online, ui_host::Session &session, WalletDesk &desk)
+      : online_(online), session_(session), desk_(desk) {}
+  void willShow() override;
+
+protected:
+  std::string modelName() const override { return views::kReceiveModel; }
+  std::string viewName() const override { return views::kReceiveViewFile; }
+  void bind(ui::DataModelConstructor &model) override;
+
+private:
+  void back() override;
+  void pick(const std::string &number) override;
+  void copyNumber() override;
+  void watch() override;
+  void stopWatching() override;
+
+  /** Prove the account picked: the first proven read is where watching starts, a later one is compared with it. */
+  void read();
+  /** The next read after a pause, while watching and this page is shown. */
+  void again();
+
+  Online &online_;
+  ui_host::Session &session_;
+  WalletDesk &desk_;
+  views::ReceiveView view_;
+  uint64_t id_{0};
+  /** The balances watching started from, proven; none until a first read proves them. */
+  std::optional<std::map<uint64_t, int64_t>> from_;
   bool busy_{false};
+  /** Bumped when watching starts or stops, or another account is picked: a read in flight for an older one is dropped. */
+  uint64_t round_{0};
+  /** When watching began (this computer's clock), to stop after a while. */
+  int64_t since_{0};
 };
 
 /**
