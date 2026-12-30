@@ -112,6 +112,8 @@ private:
   std::string notice_;
   /** Seconds per slot, from the chain's config at the last read; 0 until then (the days are left out). */
   uint64_t slotSeconds_{0};
+  /** The idle chain's heartbeat, in slots, from the same read (0: no empty blocks). */
+  uint64_t heartbeatSlots_{0};
   bool busy_{false};
 };
 

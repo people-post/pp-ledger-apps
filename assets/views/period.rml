@@ -11,7 +11,7 @@
         The chain says who produced them, the fees in them, and the misses (a missed block is charged to the miner who was due to produce it).</p>
       <div class="row">
         <div class="grow">
-          <label>From block (the previous round's end; the first round starts at 1)</label>
+          <label>From block (where the last round ended; 1 for the first round)</label>
           <input id="period-from" class="field" type="text" data-value="from" data-attrif-disabled="busy"/>
         </div>
         <div class="grow">

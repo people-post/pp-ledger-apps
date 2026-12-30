@@ -52,18 +52,20 @@ views::NodeRow rowOf(const net::NodeView &v, bool current, bool added) {
 
 } // namespace
 
-std::string ago(int64_t timestamp) {
-  const int64_t seconds = std::max<int64_t>(0, now() - timestamp);
+std::string durationText(uint64_t seconds) {
   if (seconds < 120) {
-    return std::to_string(seconds) + " s ago";
+    return std::to_string(seconds) + " s";
   }
   if (seconds < 7200) {
-    return std::to_string(seconds / 60) + " min ago";
+    return std::to_string(seconds / 60) + " min";
   }
   if (seconds < 172800) {
-    return std::to_string(seconds / 3600) + " h ago";
+    return std::to_string(seconds / 3600) + " h";
   }
-  return std::to_string(seconds / 86400) + " days ago";
+  return std::to_string(seconds / 86400) + " days";
+}
+std::string ago(int64_t timestamp) {
+  return durationText(static_cast<uint64_t>(std::max<int64_t>(0, now() - timestamp))) + " ago";
 }
 std::string tipText(const net::VerifiedTip &tip) {
   return "block " + formatAmount(tip.height) + ", signed by the beacon (generation " + std::to_string(tip.generation) +

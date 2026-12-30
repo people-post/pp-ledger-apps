@@ -3,11 +3,11 @@
 #include "net/FeeOperations.h"
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
+#include "online/NetworkCardScreen.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
 
-#include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
@@ -240,26 +240,30 @@ void PeriodScreen::willShow() {
     show(*desk_.book().draft);
     say("", "Read so far; read again to bring it up to date.");
   } else {
-    say("", "Choose where the period ends, and read the chain. Reading only looks; it sends no transaction.");
+    say("", "Choose where the period ends, and read the chain.");
   }
 }
 
 void PeriodScreen::show(const fees::Report &report) {
   std::string slots = formatAmount(report.period.firstSlot) + " to " + formatAmount(report.period.lastSlot);
   if (slotSeconds_ > 0 && report.period.lastSlot >= report.period.firstSlot && report.period.lastSlot > 0) {
-    const double days =
-        static_cast<double>(report.period.lastSlot - report.period.firstSlot + 1) * slotSeconds_ / 86400.0;
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%.1f", days);
-    slots += " (about " + std::string(buf) + " days)";
+    slots += " (about " + durationText((report.period.lastSlot - report.period.firstSlot + 1) * slotSeconds_) + ")";
   }
+  // A block is made only when there is something to record, or as an idle chain's heartbeat: the config says how
+  // often (heartbeatSlots, 0 for never), known once the chain was read in this run.
+  std::string quiet = "A block is made only when there is something to record";
+  if (slotSeconds_ > 0) {
+    quiet += heartbeatSlots_ == 0 ? ": this chain makes no empty blocks"
+                                  : ", or as an empty heartbeat block about every " +
+                                        durationText(heartbeatSlots_ * slotSeconds_) + " when the chain is idle";
+  }
+  quiet += ", so a range can hold far fewer blocks than slots.";
   facts_ = {{"Blocks", blocksText(report.period) + " (" + formatAmount(report.blocks) + " blocks)", ""},
-            {"Slots", slots,
-             "An idle chain makes one heartbeat block per epoch, so a long range can hold few blocks."},
+            {"Slots", slots, quiet},
             {"Fees in them", formatAmount(report.fees), "The fees paid in the blocks of this range only."},
             {"Fee account balance", formatAmount(report.feeBalance),
-             "What the fee account holds now: cumulative, and it includes income from outside this range, "
-             "so it need not match the fees above."}};
+             "What the fee account holds now: all that reached it, inside this range or not, less what earlier "
+             "rounds paid out, so it need not match the fees above."}};
   miners_.clear();
   for (const auto &m : report.miners) {
     miners_.push_back({formatAmount(m.account), formatAmount(m.blocks), formatAmount(m.fees), formatAmount(m.misses),
@@ -296,14 +300,14 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
   say("", "Reading the chain…");
   auto report = std::make_shared<fees::Report>();
   const uint64_t start = from.value();
-  auto slotSeconds = std::make_shared<uint64_t>(0);
+  auto timing = std::make_shared<std::pair<uint64_t, uint64_t>>(0, 0); // slot seconds, heartbeat slots
   online_.withChain(
-      [this, report, slotSeconds, start, endsAt, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
+      [this, report, timing, start, endsAt, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
         auto chain = provenChain(link, verifier);
         if (!chain) {
           return chain.error().message;
         }
-        *slotSeconds = chain.value().meta.config.slotDuration;
+        *timing = {chain.value().meta.config.slotDuration, chain.value().meta.config.heartbeatSlots};
         uint64_t to = chain.value().nextBlockId;
         if (endsAt) {
           auto at = net::blockAt(link, chain.value(), *endsAt);
@@ -324,13 +328,14 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
         *report = std::move(read.value());
         return "";
       },
-      [this, report, slotSeconds, warning](const std::string &error) {
+      [this, report, timing, warning](const std::string &error) {
         busy_ = false;
         if (!error.empty()) {
           say(error + ".");
           return;
         }
-        slotSeconds_ = *slotSeconds;
+        slotSeconds_ = timing->first;
+        heartbeatSlots_ = timing->second;
         // The relays from the list, with the measures already entered for them.
         auto &book = desk_.book();
         std::map<std::string, uint32_t> entered;
