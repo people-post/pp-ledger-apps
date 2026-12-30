@@ -3,6 +3,7 @@
 
 #include "common/Error.h"
 
+#include <cstddef>
 #include <string>
 
 namespace apps {
@@ -13,5 +14,7 @@ pp::Roe<void> writeFileAtomic(const std::string &path, const std::string &data);
 pp::Roe<void> writeNewFile(const std::string &path, const std::string &data);
 /** A whole file's bytes. */
 pp::Roe<std::string> readFile(const std::string &path);
+/** A file's first `maxBytes` bytes at most: a longer file is not read past them. */
+pp::Roe<std::string> readFileHead(const std::string &path, size_t maxBytes);
 
 } // namespace apps

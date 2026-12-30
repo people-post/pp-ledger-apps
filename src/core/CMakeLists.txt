@@ -17,6 +17,8 @@ add_library(apps_core STATIC
     KeyBackups.h
     NoteText.cpp
     NoteText.h
+    OperationStore.cpp
+    OperationStore.h
     Operations.cpp
     Operations.h
     Roles.cpp
