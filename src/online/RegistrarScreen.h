@@ -46,9 +46,14 @@ private:
   std::string id_;
   std::vector<OwnerKey> keys_;
   std::vector<std::string> keyBytes_;
-  /** The vault's owner keys on offer (public halves only), shown while `choosing_`. */
+  /** The owner keys on offer (public halves only): this vault's, then people's cards; shown while `choosing_`. */
   std::vector<OwnerKey> vaultKeys_;
-  std::vector<std::string> vaultKeyBytes_;
+  /** Each key on offer: its name as known (no "(yours)") and its public key. */
+  struct KnownKey {
+    std::string name;
+    std::string publicKey;
+  };
+  std::vector<KnownKey> knownKeys_;
   bool choosing_{false};
   std::string minSignatures_{"1"};
   std::string amount_;

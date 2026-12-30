@@ -25,14 +25,15 @@
         <button class="small" data-event-click="registrar_remove_key(it_index)">Remove</button>
       </div>
       <div class="row" style="margin: 8dp 0 12dp 0;">
-        <button id="registrar-vault" data-event-click="registrar_vault_keys()" data-attrif-disabled="busy">Choose from this vault's keys</button>
+        <button id="registrar-vault" data-event-click="registrar_vault_keys()" data-attrif-disabled="busy">Choose from Keys and people</button>
         <button id="registrar-card" data-event-click="registrar_add_card()" data-attrif-disabled="busy">Add a key card…</button>
         <button id="registrar-pub" data-event-click="registrar_add_pub()" data-attrif-disabled="busy">Add a .pub file…</button>
       </div>
       <div data-if="choosing" style="margin-bottom: 12dp;">
+        <p class="muted" data-if="vault_keys.size == 0">No owner keys yet: add them under Keys and people.</p>
         <div class="item" data-for="key : vault_keys">
           <span class="grow">{{key.name}} (<span class="fp">{{key.fingerprint}}</span>)</span>
-          <button class="small" data-event-click="registrar_add_vault_key(it_index)">Add</button>
+          <button class="small" data-attr-id="'registrar-key-' + key.fingerprint" data-event-click="registrar_add_vault_key(it_index)">Add</button>
         </div>
       </div>
       <label>It starts with</label>

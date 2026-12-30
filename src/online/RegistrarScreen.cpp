@@ -2,6 +2,7 @@
 
 #include "net/AdminOperations.h"
 #include "ledger/chain/Domains.h"
+#include "core/AddressBook.h"
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
 #include "core/KeyCard.h"
@@ -97,7 +98,7 @@ void RegistrarScreen::clearForm() {
   keys_.clear();
   keyBytes_.clear();
   vaultKeys_.clear();
-  vaultKeyBytes_.clear();
+  knownKeys_.clear();
   choosing_ = false;
   minSignatures_ = "1";
   amount_.clear();
@@ -204,23 +205,37 @@ void RegistrarScreen::addPub(ui::DataModelHandle, ui::Event &, const ui::Variant
 void RegistrarScreen::toggleVaultKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   choosing_ = !choosing_;
   vaultKeys_.clear();
-  vaultKeyBytes_.clear();
+  knownKeys_.clear();
   if (!choosing_) {
     return;
   }
+  // The owner keys this person knows, as the token's signer page offers them: the vault's own, then people's cards.
   auto keys = session_.vault.keys();
   if (!keys) {
     choosing_ = false;
     say(keys.error().message);
     return;
   }
+  const auto offer = [this](const std::string &name, const std::string &publicKey, const std::string &shown) {
+    const auto known = [&](const KnownKey &k) { return k.publicKey == publicKey; };
+    if (std::none_of(knownKeys_.begin(), knownKeys_.end(), known)) {
+      vaultKeys_.push_back({shown, op::fingerprint(publicKey)});
+      knownKeys_.push_back({name, publicKey});
+    }
+  };
   for (const auto &key : keys.value()) {
     if (key.role == Role::Owner) {
-      vaultKeys_.push_back({key.label, op::fingerprint(key.publicKey)});
-      vaultKeyBytes_.push_back(key.publicKey);
+      offer(key.label, key.publicKey, key.label + " (yours)");
     }
   }
-  say(vaultKeys_.empty() ? "This vault has no owner keys: make one on the Keys page." : "");
+  if (auto book = AddressBook::load(session_.vault)) {
+    for (const auto &card : book.value().cards()) {
+      if (card.role == Role::Owner) {
+        offer(card.name, card.publicKey, card.name);
+      }
+    }
+  }
+  say("");
 }
 
 void RegistrarScreen::addVaultKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
@@ -228,12 +243,11 @@ void RegistrarScreen::addVaultKey(ui::DataModelHandle, ui::Event &, const ui::Va
   if (index < 0 || index >= static_cast<int>(vaultKeys_.size())) {
     return;
   }
-  const std::string name = vaultKeys_[index].name;
-  const std::string publicKey = vaultKeyBytes_[index];
+  const KnownKey chosen = knownKeys_[index];
   choosing_ = false;
   vaultKeys_.clear();
-  vaultKeyBytes_.clear();
-  addKey(publicKey, name);
+  knownKeys_.clear();
+  addKey(chosen.publicKey, chosen.name);
 }
 
 void RegistrarScreen::removeKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
