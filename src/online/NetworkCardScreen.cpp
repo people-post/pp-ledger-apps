@@ -117,17 +117,31 @@ void NetworkCardScreen::pin(const pp::ledger::NetworkCard &card, const std::stri
 
 void NetworkCardScreen::importCard() {
   app_->chooseFileToOpen(kCards, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      importCardFile(*path);
     }
-    auto text = readFile(*path);
-    auto card = text ? wallet::readNetworkCard(text.value()) : pp::Roe<pp::ledger::NetworkCard>(text.error());
-    if (!card) {
-      say(card.error().message + ".");
-      return;
-    }
-    pin(card.value(), "from the card");
   });
+}
+
+void NetworkCardScreen::importCardFile(const std::string &path) {
+  auto text = readFile(path);
+  auto card = text ? wallet::readNetworkCard(text.value()) : pp::Roe<pp::ledger::NetworkCard>(text.error());
+  if (!card) {
+    say(card.error().message + ".");
+    return;
+  }
+  pin(card.value(), "from the card");
+}
+
+std::string NetworkCardScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return "Drop one network card.";
+  }
+  if (!ui_host::matchesFilters(paths.front(), kCards)) {
+    return "Drop a network card (.json).";
+  }
+  importCardFile(paths.front());
+  return "";
 }
 
 void NetworkCardScreen::pinTyped() {

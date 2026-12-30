@@ -17,6 +17,7 @@ class NetworkCardScreen : public ui_host::Screen, private views::NetworkActions 
 public:
   NetworkCardScreen(Online &online, CardHolder &holder) : online_(online), holder_(holder) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
 protected:
   std::string modelName() const override { return views::kNetworkModel; }
@@ -38,6 +39,7 @@ private:
   /** The card's nodes and those added besides them: every node this page asks and checks. */
   std::vector<std::string> nodesToAsk(const pp::ledger::NetworkCard &card) const;
   void pin(const pp::ledger::NetworkCard &card, const std::string &how);
+  void importCardFile(const std::string &path);
   void say(const std::string &error, const std::string &notice = "");
 
   Online &online_;

@@ -129,6 +129,7 @@ public:
                 std::function<void(const std::string &)> made)
       : OperationForm(online, std::move(made)), session_(session), issuer_(issuer) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
   struct Candidate {
     std::string name;

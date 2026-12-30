@@ -2101,27 +2101,44 @@ void OpenAccountScreen::willShow() {
 
 void OpenAccountScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      chooseCardFile(*path);
     }
-    auto card = loadKeyCard(*path);
-    if (!card) {
-      say(card.error().message);
-      return;
-    }
-    key_ = card.value().publicKey;
-    owner_ = card.value().name.empty() ? "their key" : card.value().name;
-    ownerFingerprint_ = pp::ledger::operation::fingerprint(key_);
-    const auto keys = session_.vault.keys();
-    ownKey_ = keys && std::any_of(keys.value().begin(), keys.value().end(),
-                                  [&](const KeyInfo &k) { return k.publicKey == key_; });
-    canAdd_ = false;
-    if (ownKey_) {
-      say("", "That key is in this wallet: the account will be yours, for that key alone.");
-      return;
-    }
-    say("", "Check the fingerprint with " + owner_ + " (by phone or in person): the account will be that key's alone.");
   });
+}
+
+void OpenAccountScreen::chooseCardFile(const std::string &path) {
+  auto card = loadKeyCard(path);
+  if (!card) {
+    say(card.error().message);
+    return;
+  }
+  key_ = card.value().publicKey;
+  owner_ = card.value().name.empty() ? "their key" : card.value().name;
+  ownerFingerprint_ = pp::ledger::operation::fingerprint(key_);
+  const auto keys = session_.vault.keys();
+  ownKey_ = keys && std::any_of(keys.value().begin(), keys.value().end(),
+                                [&](const KeyInfo &k) { return k.publicKey == key_; });
+  canAdd_ = false;
+  if (ownKey_) {
+    say("", "That key is in this wallet: the account will be yours, for that key alone.");
+    return;
+  }
+  say("", "Check the fingerprint with " + owner_ + " (by phone or in person): the account will be that key's alone.");
+}
+
+std::string OpenAccountScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return "Drop one key card.";
+  }
+  if (busy_ || hasPending_) {
+    return "Finish or cancel the step shown first.";
+  }
+  if (!ui_host::matchesFilters(paths.front(), ui_host::kKeyCardFiles)) {
+    return "Drop their key card (.ppcard).";
+  }
+  chooseCardFile(paths.front());
+  return "";
 }
 
 void OpenAccountScreen::pickNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -2443,6 +2460,10 @@ void AccountRecoveryScreen::addCard(ChosenKeys &into) {
     }
     say(into.add(card.value().name, card.value().publicKey));
   });
+}
+
+std::string AccountRecoveryScreen::acceptDroppedFiles(const std::vector<std::string> &) {
+  return "This page has several lists a key card can go to: use the Add button of the list you mean.";
 }
 
 void AccountRecoveryScreen::addSetCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { addCard(setKeys_); }
