@@ -72,7 +72,8 @@ struct Fixture {
     return operation;
   }
 
-  std::string entryName(const std::string &id) const { return "op-" + id + ".json"; }
+  /** An entry's file is named by its id alone. */
+  std::string entryName(const std::string &id) const { return id; }
 
   /** Rewrite entry `id`'s file through `edit`, as something with the vault key could. */
   void edit(const std::string &id, const std::function<void(Object &)> &edit) {
@@ -83,7 +84,7 @@ struct Fixture {
   }
 
   /** A file in the vault's files directory, written past the vault. */
-  std::string rawEntryPath(const std::string &id) const { return dir / ("vault/files/op-" + id + ".json"); }
+  std::string rawEntryPath(const std::string &id) const { return dir / ("vault/files/" + id); }
 };
 
 /** Another app's change in progress: the store's lock file, held. */
@@ -100,8 +101,8 @@ struct HeldLock {
 };
 
 std::string hexId(size_t n) {
-  char text[33];
-  std::snprintf(text, sizeof text, "%032zx", n);
+  char text[65];
+  std::snprintf(text, sizeof text, "%064zx", n);
   return text;
 }
 
@@ -115,7 +116,7 @@ TEST(OperationStoreTest, AnOperationIsKeptOnceWithEverySignatureThatCameBack) {
   EXPECT_TRUE(kept.value().created);
   const auto &meta = kept.value().meta;
   EXPECT_EQ(meta.id, OperationStore::idOf(original));
-  EXPECT_EQ(meta.id.size(), 32u);
+  EXPECT_EQ(meta.id.size(), 64u) << "the whole digest";
   EXPECT_EQ(meta.origin, "admin");
   EXPECT_EQ(meta.title, "Transfer");
   EXPECT_EQ(meta.kind, op::kindName(op::Kind::Transfer));
@@ -292,11 +293,49 @@ TEST(OperationStoreTest, AnEntryEditedOnDiskIsRefusedAtOpen) {
   EXPECT_FALSE(f.store.open(third));
 }
 
+TEST(OperationStoreTest, AnEntryInANewerFormatIsNotShownAndNotCalledDamaged) {
+  Fixture f;
+  const auto original = f.transfer();
+  const auto id = f.store.keep(f.signedBy(original, true, false), "admin", "a.ppop").value().meta.id;
+  f.edit(id, [](Object &root) { root.setJsonUInt("version", 2); });
+  auto opened = f.store.open(id);
+  ASSERT_FALSE(opened);
+  EXPECT_NE(opened.error().message.find("made by a newer version of this app"), std::string::npos);
+  EXPECT_EQ(opened.error().message.find("damaged"), std::string::npos);
+  const auto listed = f.store.list();
+  EXPECT_TRUE(listed.entries.empty());
+  ASSERT_EQ(listed.unread.size(), 1u);
+  EXPECT_TRUE(listed.unread[0].newer) << "a page offers no removal for it";
+  EXPECT_FALSE(f.store.keep(f.signedBy(original, false, true), "admin", "b.ppop")) << "nothing merged into it";
+  EXPECT_FALSE(f.store.markSubmitted(id, 1));
+
+  f.edit(id, [](Object &root) { root.setJsonUInt("version", 0); });
+  EXPECT_FALSE(f.store.list().unread[0].newer) << "an older or missing version is damaged";
+}
+
+TEST(OperationStoreTest, ATimePastWhatASignedSecondHoldsNeverReadsNegative) {
+  Fixture f;
+  const auto id = f.store.keep(f.transfer(), "admin", "a.ppop").value().meta.id;
+  std::string json = f.vault.readFile(f.entryName(id)).value();
+  const auto at = json.find("\"storedAt\":");
+  ASSERT_NE(at, std::string::npos);
+  const auto end = json.find_first_of(",}", at);
+  json.replace(at, end - at, "\"storedAt\":18446744073709551615");
+  ASSERT_TRUE(f.vault.writeFile(f.entryName(id), json));
+  // Past an int64 the JSON reader refuses the number: the entry reads as damaged, never as a negative time.
+  const auto listed = f.store.list();
+  EXPECT_TRUE(listed.entries.empty());
+  ASSERT_EQ(listed.unread.size(), 1u);
+  EXPECT_FALSE(listed.unread[0].newer);
+  EXPECT_FALSE(f.store.open(id));
+}
+
 TEST(OperationStoreTest, AnIdIsFixedLengthHexBeforeAnyFileIsNamed) {
   Fixture f;
   ASSERT_TRUE(f.store.keep(f.transfer(), "admin", "a.ppop"));
-  for (const std::string id : {"", "../vault", "0123456789ABCDEF0123456789ABCDEF", "0123456789abcdef",
-                               "0123456789abcdef0123456789abcdef0", "0123456789abcdef0123456789abcde/"}) {
+  const std::string hex64(64, 'a');
+  for (const std::string &id : {std::string(), std::string("../vault"), std::string(64, 'A'), hex64.substr(0, 32),
+                               hex64.substr(0, 63), hex64 + "a", hex64.substr(0, 63) + "/"}) {
     EXPECT_FALSE(f.store.open(id)) << id;
     EXPECT_FALSE(f.store.exportTo(id, f.dir / "x.ppop")) << id;
     EXPECT_FALSE(f.store.markSubmitted(id, 1)) << id;
@@ -360,9 +399,8 @@ TEST(OperationStoreTest, AVaultKeepsAThousandEntriesAtMost) {
 
   const auto listed = f.store.list();
   EXPECT_EQ(listed.entries.size(), 1u) << "the others are not entries";
-  EXPECT_NE(listed.problem.find(std::to_string(OperationStore::kMaxEntries - 1) + " kept operations could not be read"),
-            std::string::npos)
-      << listed.problem;
+  EXPECT_EQ(listed.unread.size(), OperationStore::kMaxEntries - 1);
+  EXPECT_TRUE(listed.problem.empty());
   ASSERT_TRUE(f.store.remove(hexId(1)));
   EXPECT_TRUE(f.store.keep(f.transfer(2), "admin", "b.ppop"));
 }
@@ -378,9 +416,12 @@ TEST(OperationStoreTest, AnEntryLongerThanTheLimitIsNotRead) {
   EXPECT_NE(opened.error().message.find("longer than"), std::string::npos);
   const auto listed = f.store.list();
   EXPECT_EQ(listed.entries.size(), 1u);
-  EXPECT_NE(listed.problem.find("longer than"), std::string::npos);
+  ASSERT_EQ(listed.unread.size(), 1u);
+  EXPECT_EQ(listed.unread[0].id, id);
+  EXPECT_NE(listed.unread[0].problem.find("longer than"), std::string::npos);
+  EXPECT_FALSE(listed.unread[0].newer);
   ASSERT_TRUE(f.store.remove(id)) << "a damaged entry can be cleared";
-  EXPECT_TRUE(f.store.list().problem.empty());
+  EXPECT_TRUE(f.store.list().unread.empty());
 }
 
 TEST(OperationStoreTest, ExportWritesEverySignatureKeptToANewFile) {
@@ -462,19 +503,22 @@ TEST(OperationStoreTest, TheIdIgnoresSignaturesOnly) {
   Fixture f;
   const auto original = f.transfer();
   EXPECT_EQ(operationDigest(original), operationDigest(f.signedBy(original, true, true)));
-  auto withProgram = original;
-  withProgram.program = 9;
-  EXPECT_NE(operationDigest(original), operationDigest(withProgram));
-  auto withConfig = original;
-  withConfig.configBefore = "x";
-  EXPECT_NE(operationDigest(original), operationDigest(withConfig));
-  auto noted = original;
-  noted.notes = "other";
-  EXPECT_NE(operationDigest(original), operationDigest(noted));
-  auto later = original;
-  later.createdAt += 1;
-  EXPECT_NE(operationDigest(original), operationDigest(later));
-  auto fewer = original;
-  fewer.signers.minSignatures = 1;
-  EXPECT_NE(operationDigest(original), operationDigest(fewer));
+  const auto differs = [&](const char *field, const std::function<void(op::Operation &)> &change) {
+    auto changed = original;
+    change(changed);
+    EXPECT_NE(operationDigest(original), operationDigest(changed)) << field;
+  };
+  differs("networkId", [](op::Operation &o) { o.networkId = "other-net"; });
+  differs("genesisHash", [](op::Operation &o) { o.genesisHash = std::string(32, '\x01'); });
+  differs("record type", [](op::Operation &o) { o.record.type += 1; });
+  differs("record data", [](op::Operation &o) { o.record.data.back() ^= 1; });
+  differs("a record after it", [](op::Operation &o) { o.moreRecords.push_back(o.record); });
+  differs("signers' account", [](op::Operation &o) { o.signers.account = 9; });
+  differs("no signers' account", [](op::Operation &o) { o.signers.account.reset(); });
+  differs("minSignatures", [](op::Operation &o) { o.signers.minSignatures = 1; });
+  differs("a public key", [&](op::Operation &o) { o.signers.publicKeys[1] = f.aliceKey.publicKey; });
+  differs("notes", [](op::Operation &o) { o.notes = "other"; });
+  differs("createdAt", [](op::Operation &o) { o.createdAt += 1; });
+  differs("program", [](op::Operation &o) { o.program = 9; });
+  differs("configBefore", [](op::Operation &o) { o.configBefore = "x"; });
 }

@@ -1,7 +1,7 @@
 #pragma once
 // The operations a vault keeps: each once, whatever app made it, with every signature that came back for it merged
-// in. An entry is one vault file, so the vault's encryption and backup cover it, and a write lands whole or not at
-// all.
+// in. An entry is one vault file named by its id, so the vault's encryption and backup cover it, and a write lands
+// whole or not at all.
 
 #include "core/Operations.h"
 
@@ -24,7 +24,7 @@ struct CopyMeta {
 
 /** An entry as a list shows it. */
 struct EntryMeta {
-  /** OperationStore::idOf the operation. */
+  /** OperationStore::idOf the operation (64 hex digits; a screen shortens it to show). */
   std::string id;
   /** The app that kept it first (a label the caller picks). */
   std::string origin;
@@ -57,10 +57,19 @@ struct Kept {
   size_t added{0};
 };
 
+/** An entry list() could not read. */
+struct UnreadEntry {
+  std::string id;
+  std::string problem;
+  /** Written by a newer version of the app: readable there, so never offered for removal here. */
+  bool newer{false};
+};
+
 struct KeptList {
   /** Newest stored first. */
   std::vector<EntryMeta> entries;
-  /** What could not be read, for the page to say; empty when all could. */
+  std::vector<UnreadEntry> unread;
+  /** Why nothing could be listed (a locked vault, say); empty when listing worked. */
   std::string problem;
 };
 
@@ -91,6 +100,10 @@ public:
    */
   pp::Roe<Kept> keep(const pp::ledger::operation::Operation &operation, const std::string &origin,
                      const std::string &source);
+  /**
+   * Every entry, each file read and decrypted whole: the price of one file per entry. A page lists when it opens
+   * and after a change, never per frame.
+   */
   KeptList list() const;
   /** The entry with its operation, read and checked again. */
   pp::Roe<OpenedEntry> open(const std::string &id) const;

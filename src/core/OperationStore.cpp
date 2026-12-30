@@ -6,9 +6,11 @@
 #include <cctype>
 #include <cerrno>
 #include <chrono>
+#include <cstdint>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
+#include <optional>
 #include <sys/file.h>
 #include <thread>
 #include <unistd.h>
@@ -21,9 +23,8 @@ using pp::common::Value;
 
 namespace {
 
-constexpr size_t kIdLength = 32;
-constexpr const char *kPrefix = "op-";
-constexpr const char *kSuffix = ".json";
+/** An entry's id, and its file's whole name: the vault takes names of 64 characters at most. */
+constexpr size_t kIdLength = 64;
 constexpr const char *kFormat = "pp-ledger-apps/kept-operation";
 constexpr uint64_t kFormatVersion = 1;
 constexpr const char *kLockFile = "operations.lock";
@@ -40,18 +41,13 @@ bool validId(const std::string &id) {
 }
 
 /** Only for an id validId has passed. */
-std::string fileName(const std::string &id) { return kPrefix + id + kSuffix; }
+const std::string &fileName(const std::string &id) { return id; }
 
-/** The id in "op-<id>.json"; empty for any other name. */
-std::string idInName(const std::string &name) {
-  const std::string prefix = kPrefix;
-  const std::string suffix = kSuffix;
-  if (name.size() != prefix.size() + kIdLength + suffix.size() || !name.starts_with(prefix) ||
-      !name.ends_with(suffix)) {
-    return {};
-  }
-  std::string id = name.substr(prefix.size(), kIdLength);
-  return validId(id) ? id : std::string();
+/** An entry in a format newer than this app's: not shown here, and not damaged. */
+constexpr const char *kNewer = "was made by a newer version of this app: it is not shown here";
+
+int64_t asTime(std::optional<uint64_t> value) {
+  return static_cast<int64_t>(std::min<uint64_t>(value.value_or(0), static_cast<uint64_t>(INT64_MAX)));
 }
 
 pp::Error noEntry(const std::string &id) { return pp::Error("No operation " + id + " is kept in the vault"); }
@@ -193,20 +189,27 @@ pp::Roe<Stored> readStored(const Vault &vault, const std::string &id) {
   if (!pp::common::io::objectFromJsonString(root, json.value())) {
     return damaged(id, "it is not JSON");
   }
-  if (root.getString("format").value_or("") != kFormat || root.getNonNegInt("version").value_or(0) != kFormatVersion) {
+  if (root.getString("format").value_or("") != kFormat) {
+    return damaged(id, "its format is not known");
+  }
+  const uint64_t version = root.getNonNegInt("version").value_or(0);
+  if (version > kFormatVersion) {
+    return pp::Error("The kept operation " + id + " " + kNewer);
+  }
+  if (version != kFormatVersion) {
     return damaged(id, "its format is not known");
   }
   Stored stored;
   EntryMeta &meta = stored.meta;
   meta.id = id;
   meta.origin = root.getString("origin").value_or("");
-  meta.storedAt = static_cast<int64_t>(root.getNonNegInt("storedAt").value_or(0));
+  meta.storedAt = asTime(root.getNonNegInt("storedAt"));
   const auto status = root.getString("status").value_or("");
   if (status != "open" && status != "submitted") {
     return damaged(id, "its status is not known");
   }
   meta.status = status == "submitted" ? OperationStatus::Submitted : OperationStatus::Open;
-  meta.submittedAt = static_cast<int64_t>(root.getNonNegInt("submittedAt").value_or(0));
+  meta.submittedAt = asTime(root.getNonNegInt("submittedAt"));
   meta.block = root.getNonNegInt("block").value_or(0);
   if (const auto *copies = root.getArray("copies")) {
     for (const auto &value : copies->elements) {
@@ -216,7 +219,7 @@ pp::Roe<Stored> readStored(const Vault &vault, const std::string &id) {
       }
       CopyMeta copy;
       copy.source = entry->getString("source").value_or("");
-      copy.addedAt = static_cast<int64_t>(entry->getNonNegInt("addedAt").value_or(0));
+      copy.addedAt = asTime(entry->getNonNegInt("addedAt"));
       copy.signedBy = readStrings(*entry, "signedBy");
       meta.copies.push_back(std::move(copy));
     }
@@ -224,7 +227,7 @@ pp::Roe<Stored> readStored(const Vault &vault, const std::string &id) {
   meta.kind = root.getString("kind").value_or("");
   meta.title = root.getString("title").value_or("");
   meta.networkId = root.getString("networkId").value_or("");
-  meta.createdAt = static_cast<int64_t>(root.getNonNegInt("createdAt").value_or(0));
+  meta.createdAt = asTime(root.getNonNegInt("createdAt"));
   meta.needed = static_cast<uint32_t>(std::min<uint64_t>(root.getNonNegInt("needed").value_or(0), UINT32_MAX));
   meta.signedBy = readStrings(root, "signedBy");
   stored.operationJson = root.getString("operation").value_or("");
@@ -276,9 +279,7 @@ pp::Roe<void> writeEntry(Vault &vault, const EntryMeta &meta, const op::Operatio
 
 } // namespace
 
-std::string OperationStore::idOf(const op::Operation &operation) {
-  return operationDigest(operation).substr(0, kIdLength);
-}
+std::string OperationStore::idOf(const op::Operation &operation) { return operationDigest(operation); }
 
 pp::Roe<Kept> OperationStore::keep(const op::Operation &given, const std::string &origin,
                                    const std::string &source) {
@@ -304,12 +305,11 @@ pp::Roe<Kept> OperationStore::keep(const op::Operation &given, const std::string
   }
   Kept kept;
   if (stored.value().empty()) {
-    auto names = vault_.listFiles(kPrefix);
+    auto names = vault_.listFiles("");
     if (!names) {
       return names.error();
     }
-    const auto count = std::count_if(names.value().begin(), names.value().end(),
-                                     [](const std::string &name) { return !idInName(name).empty(); });
+    const auto count = std::count_if(names.value().begin(), names.value().end(), validId);
     if (static_cast<size_t>(count) >= kMaxEntries) {
       return pp::Error("The vault keeps " + std::to_string(kMaxEntries) +
                        " operations at most: remove one to keep this one");
@@ -352,23 +352,19 @@ pp::Roe<Kept> OperationStore::keep(const op::Operation &given, const std::string
 
 KeptList OperationStore::list() const {
   KeptList out;
-  auto names = vault_.listFiles(kPrefix);
+  auto names = vault_.listFiles("");
   if (!names) {
     out.problem = names.error().message;
     return out;
   }
-  size_t unread = 0;
-  std::string firstProblem;
-  for (const auto &name : names.value()) {
-    const std::string id = idInName(name);
-    if (id.empty()) {
+  for (const auto &id : names.value()) {
+    if (!validId(id)) {
       continue;
     }
     auto stored = readStored(vault_, id);
     if (!stored) {
-      if (unread++ == 0) {
-        firstProblem = stored.error().message;
-      }
+      const std::string &problem = stored.error().message;
+      out.unread.push_back({id, problem, problem.find(kNewer) != std::string::npos});
       continue;
     }
     out.entries.push_back(std::move(stored.value().meta));
@@ -376,11 +372,6 @@ KeptList OperationStore::list() const {
   std::sort(out.entries.begin(), out.entries.end(), [](const EntryMeta &a, const EntryMeta &b) {
     return a.storedAt != b.storedAt ? a.storedAt > b.storedAt : a.id < b.id;
   });
-  if (unread == 1) {
-    out.problem = firstProblem;
-  } else if (unread > 1) {
-    out.problem = std::to_string(unread) + " kept operations could not be read. " + firstProblem;
-  }
   return out;
 }
 

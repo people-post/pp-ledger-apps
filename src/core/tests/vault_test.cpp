@@ -227,3 +227,16 @@ TEST(VaultTest, FilesAreListedByPrefixAndRemoved) {
   EXPECT_FALSE(vault.listFiles("a-"));
   EXPECT_FALSE(vault.removeFile("a-1.json"));
 }
+
+TEST(VaultTest, AFileLongerThanItsLimitIsNotRead) {
+  test::TempDir dir;
+  Vault vault(dir / "vault", KdfLimits::minimum());
+  ASSERT_TRUE(vault.create(kPassphrase));
+  ASSERT_TRUE(vault.writeFile("a-1.json", std::string(100, 'x')));
+  EXPECT_EQ(vault.readFile("a-1.json", 100).value(), std::string(100, 'x'));
+  auto refused = vault.readFile("a-1.json", 99);
+  ASSERT_FALSE(refused);
+  EXPECT_NE(refused.error().message.find("longer than 99 bytes"), std::string::npos);
+  EXPECT_FALSE(vault.readFile("a-1.json", 0));
+  EXPECT_EQ(vault.readFile("absent.json", 0).value(), "") << "an absent file is still none";
+}

@@ -87,7 +87,7 @@ public:
    * A file of the vault's own (`name`: letters, digits, '-', '.'), decrypted; "" when absent. Refused, unread, when
    * its content would be longer than `maxBytes`.
    */
-  pp::Roe<std::string> readFile(const std::string &name, uintmax_t maxBytes = UINTMAX_MAX) const;
+  pp::Roe<std::string> readFile(const std::string &name, size_t maxBytes = SIZE_MAX) const;
   pp::Roe<void> writeFile(const std::string &name, const std::string &plaintext);
   /** The names of the vault files starting with `prefix`, sorted. */
   pp::Roe<std::vector<std::string>> listFiles(const std::string &prefix) const;

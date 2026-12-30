@@ -455,7 +455,7 @@ pp::Roe<std::string> Vault::sign(const std::string &id, const std::string &messa
   return signature;
 }
 
-pp::Roe<std::string> Vault::readFile(const std::string &name, uintmax_t maxBytes) const {
+pp::Roe<std::string> Vault::readFile(const std::string &name, size_t maxBytes) const {
   if (auto ok = requireUnlocked(); !ok) {
     return ok.error();
   }
@@ -467,17 +467,15 @@ pp::Roe<std::string> Vault::readFile(const std::string &name, uintmax_t maxBytes
   if (!std::filesystem::exists(path, ec)) {
     return std::string();
   }
-  constexpr uintmax_t kOverhead = 5 + kNonceBytes + crypto_aead_xchacha20poly1305_ietf_ABYTES;
-  const uintmax_t size = std::filesystem::file_size(path, ec);
-  if (ec) {
-    return pp::Error("Cannot read vault file " + name + ": " + ec.message());
-  }
-  if (maxBytes <= UINTMAX_MAX - kOverhead && size > maxBytes + kOverhead) {
-    return pp::Error("Vault file " + name + " is longer than " + std::to_string(maxBytes) + " bytes");
-  }
-  auto bytes = apps::readFile(path.string());
+  // Read one byte past the most a file of `maxBytes` seals to, and no further: one that long is refused.
+  constexpr size_t kOverhead = 5 + kNonceBytes + crypto_aead_xchacha20poly1305_ietf_ABYTES;
+  const size_t mostSealed = maxBytes <= SIZE_MAX - kOverhead - 1 ? maxBytes + kOverhead : SIZE_MAX - 1;
+  auto bytes = readFileHead(path.string(), mostSealed + 1);
   if (!bytes) {
     return bytes.error();
+  }
+  if (bytes.value().size() > mostSealed) {
+    return pp::Error("Vault file " + name + " is longer than " + std::to_string(maxBytes) + " bytes");
   }
   if (bytes.value().size() < 5 || std::memcmp(bytes.value().data(), kFileMagic, 4) != 0 ||
       static_cast<uint8_t>(bytes.value()[4]) != kVersion) {
