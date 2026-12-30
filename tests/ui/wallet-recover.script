@@ -12,7 +12,7 @@ wait 3
 idle
 wait 3
 click #nav-more
-click #nav-recovery
+click #nav-recover
 idle
 wait 3
 click #recover-account

@@ -181,6 +181,18 @@ pp::Roe<pp::ledger::Client::ProducerStatsResponse> ChainLink::producerStats(uint
   return stats.value();
 }
 
+pp::Roe<pp::ledger::Client::TransfersToResponse>
+ChainLink::transfersTo(const pp::ledger::Client::TransfersToRequest &request) {
+  if (!state_) {
+    return pp::Error("Not linked to a node");
+  }
+  auto listed = state_->client.fetchTransfersTo(request);
+  if (!listed) {
+    return pp::Error(listed.error().code, "Cannot list the account's transfers: " + listed.error().message);
+  }
+  return listed.value();
+}
+
 pp::Roe<std::vector<pp::ledger::Ledger::Record>> ChainLink::transactions(uint64_t id) {
   if (!state_) {
     return pp::Error("Not linked to a node");

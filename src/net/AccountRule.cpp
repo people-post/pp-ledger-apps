@@ -58,4 +58,19 @@ std::string accountShape(const pp::ledger::Wallet &wallet) {
   return pp::ledger::utl::hexEncode(pp::ledger::utl::sha256Raw(encoded));
 }
 
+bool waitsForAnswer(const RuleCheck &check, const pp::ledger::Wallet &wallet, const std::string *accepted) {
+  return !check.watched() && !check.keepsRule() && (!accepted || accountShape(wallet) != *accepted);
+}
+
+AccountOffers offersFor(const RuleCheck &check, bool waits) {
+  AccountOffers offers;
+  if (waits) {
+    return offers;
+  }
+  offers.act = !check.watched() && !check.nobodyCanSign();
+  offers.recover = offers.act || check.recoveryMine > 0;
+  offers.receive = offers.act;
+  return offers;
+}
+
 } // namespace apps::net

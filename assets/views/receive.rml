@@ -1,0 +1,46 @@
+<rml>
+<head>
+  <title>Receive</title>
+  <link type="text/template" href="frame.rml"/>
+</head>
+<body template="frame">
+  <!-- Receiving (views::ReceiveView): the number to give the payer, large, and watching for what arrives. With more
+       than one account to receive into, the person picks one first. -->
+  <div class="page" data-model="receive">
+    <button id="receive-back" class="link back" data-event-click="receive_back()">&#x2039; Back</button>
+    <div class="card summary centred">
+      <p class="eyebrow caps" data-if="number == '' &amp;&amp; choices.size &gt; 1">RECEIVE INTO</p>
+      <div class="choices" data-if="choices.size &gt; 1">
+        <button data-for="c : choices" data-attr-id="'receive-pick-' + c.number" data-class-chosen="c.number == number" data-event-click="receive_pick(c.number)">{{c.name}}</button>
+      </div>
+      <div data-if="number != ''">
+        <p class="eyebrow caps">RECEIVE INTO {{name}}</p>
+        <h1>Give the payer this number</h1>
+        <p><span class="id big" id="receive-number">{{number}}</span></p>
+        <div class="actions">
+          <button id="receive-copy" class="big primary" data-event-click="receive_copy()">Copy number</button>
+        </div>
+        <p class="sub">The payer types it, or pastes it: their wallet proves the account before they send.</p>
+        <p class="sub" id="receive-domain" data-if="domain != ''">An issuer can be paid by its symbol too: <strong>{{domain}}</strong>.</p>
+      </div>
+      <p class="sub" data-if="number == '' &amp;&amp; choices.size &gt; 1">Choose the account to receive into.</p>
+      <p class="error" data-if="error != ''">{{error}}</p>
+    </div>
+    <div class="card" data-if="number != ''">
+      <div class="hero">
+        <div class="grow">
+          <h2>Waiting for a payment?</h2>
+          <p class="sub">The wallet reads the account again and shows what arrived, proven.</p>
+          <p class="sub" data-if="proof_line != ''">{{proof_line}}</p>
+        </div>
+        <div class="actions">
+          <button id="receive-watch" data-if="!watching" data-event-click="receive_watch()">Watch for it</button>
+          <button id="receive-stop" data-if="watching" data-event-click="receive_stop()">Stop watching</button>
+        </div>
+      </div>
+      <p class="sub" id="receive-watching" data-if="watching &amp;&amp; arrived == ''">Watching now.</p>
+      <p class="notice" id="receive-arrived" data-if="arrived != ''">{{arrived}}</p>
+    </div>
+  </div>
+</body>
+</rml>

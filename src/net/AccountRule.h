@@ -61,4 +61,25 @@ RuleCheck checkAccountRule(const pp::ledger::Wallet &wallet, const std::vector<s
  */
 std::string accountShape(const pp::ledger::Wallet &wallet);
 
+/**
+ * WL015: an account proven with a key of the wallet's that breaks the wallet's rule, and not kept as it is: its shape
+ * differs from `accepted`, the one the person kept ("" for none), or the wallet does not list it (`accepted` null).
+ * It is asked about; until it is answered no page acts for it.
+ */
+bool waitsForAnswer(const RuleCheck &check, const pp::ledger::Wallet &wallet, const std::string *accepted);
+
+/** What the wallet's pages offer for an account that exists (WL016), once WL015 is answered. */
+struct AccountOffers {
+  /** Send, open an account for someone, evacuate: the vault can sign for it, alone or with its other signers. */
+  bool act{false};
+  /**
+   * Recovery: as its owner, or as a holder of its recovery keys. The one way out of an account nobody can sign for
+   * whose recovery set the vault holds.
+   */
+  bool recover{false};
+  /** Receive: the vault's, and someone can spend from it. */
+  bool receive{false};
+};
+AccountOffers offersFor(const RuleCheck &check, bool waits);
+
 } // namespace apps::net
