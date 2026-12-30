@@ -43,9 +43,6 @@ bool validId(const std::string &id) {
 /** Only for an id validId has passed. */
 const std::string &fileName(const std::string &id) { return id; }
 
-/** An entry in a format newer than this app's: not shown here, and not damaged. */
-constexpr const char *kNewer = "was made by a newer version of this app: it is not shown here";
-
 int64_t asTime(std::optional<uint64_t> value) {
   return static_cast<int64_t>(std::min<uint64_t>(value.value_or(0), static_cast<uint64_t>(INT64_MAX)));
 }
@@ -173,8 +170,11 @@ struct Stored {
   std::string operationJson;
 };
 
-/** An entry as written, unchecked beyond its form: the list's view of it. */
-pp::Roe<Stored> readStored(const Vault &vault, const std::string &id) {
+/**
+ * An entry as written, unchecked beyond its form: the list's view of it. `newer` (when given) is set when a newer
+ * format is why it is refused.
+ */
+pp::Roe<Stored> readStored(const Vault &vault, const std::string &id, bool *newer = nullptr) {
   if (!validId(id)) {
     return noEntry(id);
   }
@@ -194,7 +194,10 @@ pp::Roe<Stored> readStored(const Vault &vault, const std::string &id) {
   }
   const uint64_t version = root.getNonNegInt("version").value_or(0);
   if (version > kFormatVersion) {
-    return pp::Error("The kept operation " + id + " " + kNewer);
+    if (newer) {
+      *newer = true;
+    }
+    return pp::Error("The kept operation " + id + " was made by a newer version of this app: it is not shown here");
   }
   if (version != kFormatVersion) {
     return damaged(id, "its format is not known");
@@ -361,10 +364,10 @@ KeptList OperationStore::list() const {
     if (!validId(id)) {
       continue;
     }
-    auto stored = readStored(vault_, id);
+    bool newer = false;
+    auto stored = readStored(vault_, id, &newer);
     if (!stored) {
-      const std::string &problem = stored.error().message;
-      out.unread.push_back({id, problem, problem.find(kNewer) != std::string::npos});
+      out.unread.push_back({id, stored.error().message, newer});
       continue;
     }
     out.entries.push_back(std::move(stored.value().meta));

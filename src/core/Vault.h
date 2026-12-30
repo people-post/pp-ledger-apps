@@ -85,7 +85,8 @@ public:
 
   /**
    * A file of the vault's own (`name`: letters, digits, '-', '.'), decrypted; "" when absent. Refused, unread, when
-   * its content would be longer than `maxBytes`.
+   * its content would be longer than `maxBytes`. A name of exactly 64 lowercase hex digits belongs to the
+   * operation store (OperationStore): no other vault file takes that shape.
    */
   pp::Roe<std::string> readFile(const std::string &name, size_t maxBytes = SIZE_MAX) const;
   pp::Roe<void> writeFile(const std::string &name, const std::string &plaintext);
