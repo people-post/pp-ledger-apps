@@ -4,6 +4,7 @@
 #include "ledger/chain/AccountBuffer.h"
 #include "ledger/chain/ClientVerify.h"
 #include "ledger/chain/Domains.h"
+#include "ledger/chain/Genesis.h"
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
@@ -681,7 +682,14 @@ bool newerFirst(const ActivityRow &a, const ActivityRow &b) {
  * size is kept: what the wallet holds is bounded here, not by what a node sends.
  */
 pp::Roe<void> listDown(ChainLink &link, ActivityRead &read) {
-  uint64_t page = std::clamp<uint64_t>(read.pageBlocks, 1, kActivityPageBlocks);
+  const uint64_t asked = std::clamp<uint64_t>(read.pageBlocks, 1, kActivityPageBlocks);
+  uint64_t page = std::clamp<uint64_t>(read.stretchBlocks == 0 ? asked : read.stretchBlocks, 1, asked);
+  // One block holds at most as many records as the chain lets it (the config in force, checked back to block 0; the
+  // default if that is lower): a listing of one block is bounded by that, and each row is checked in it.
+  const size_t oneBlock = static_cast<size_t>(
+      std::max<uint64_t>(read.trail ? read.trail->config().maxTransactionsPerBlock : 0,
+                         pp::ledger::chain_genesis::defaults::kMaxTransactionsPerBlock));
+  const size_t oneBlockRows = std::max(oneBlock, kActivityMaxRows);
   for (uint64_t pages = 0; read.listedFrom > 0 && pages < kActivityScanPages && !read.waiting(); ++pages) {
     const uint64_t top = read.listedFrom;
     uint64_t start = 0;
@@ -729,21 +737,24 @@ pp::Roe<void> listDown(ChainLink &link, ActivityRead &read) {
             from.push_back(t);
           }
         }
-        over = to.size() + from.size() > kActivityMaxRows;
+        over = to.size() + from.size() > (top - start == 1 ? oneBlockRows : kActivityMaxRows);
         cursor = end;
       }
       if (!over) {
         break;
       }
       if (top - start == 1) {
-        return pp::Error("The node lists more than " + std::to_string(kActivityMaxRows) + " transfers of account " +
-                         std::to_string(read.accountId) + " in block " + std::to_string(start) +
-                         ": more than one read holds");
+        return pp::Error(kAnswerDoesNotCheck, "The node lists more than " + std::to_string(oneBlockRows) +
+                                                  " transfers of account " + std::to_string(read.accountId) +
+                                                  " in block " + std::to_string(start) + ": more than a block holds");
       }
       page = std::max<uint64_t>((top - start) / 2, 1);
     }
-    // Taken only once the whole stretch is listed: a stretch listed in part is listed again.
-    read.pageBlocks = page;
+    // Taken only once the whole stretch is listed: a stretch listed in part is listed again. After a stretch under
+    // the bound, the next is twice the size again, up to the size asked.
+    const size_t rows = to.size() + from.size();
+    read.stretchBlocks = rows <= kActivityMaxRows / 2 ? std::min(asked, page * 2) : page;
+    page = read.stretchBlocks;
     read.listedFrom = start;
     read.pendingTo = std::move(to);
     read.pendingFrom = std::move(from);

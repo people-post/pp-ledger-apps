@@ -1,6 +1,7 @@
 // The Verifier on pp-ledger's in-process test chain: real signed tips and proofs, and what it refuses.
 #include "net/WalletChain.h"
 
+#include "ledger/chain/Genesis.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/operation/Operation.h"
@@ -763,13 +764,34 @@ TEST_F(VerifierTest, AListingFullerThanAReadHoldsIsListedAgainSmallerThenRefused
                      pp::ledger::Client::TransferTo made;
                      made.height = asked.fromHeight;
                      made.finalAt = 1;
-                     reply.transfers.assign(kActivityMaxRows + 1, made);
+                     // More than a stretch holds, and more than the chain lets one block hold.
+                     reply.transfers.assign(pp::ledger::chain_genesis::defaults::kMaxTransactionsPerBlock + 1, made);
                    }),
                "a node that fills every reply");
   auto read = verifier.activity(full, payee);
   ASSERT_FALSE(read);
-  EXPECT_NE(read.error().message.find("more than " + std::to_string(kActivityMaxRows)), std::string::npos)
-      << read.error().message;
+  EXPECT_EQ(read.error().code, kAnswerDoesNotCheck) << read.error().message;
+  EXPECT_NE(read.error().message.find("more than a block holds"), std::string::npos) << read.error().message;
   EXPECT_GT(asks, 1u) << "listed again at half the size first";
   EXPECT_LE(asks, 12u) << "halved down to one block: about log2 of a stretch";
+}
+
+TEST_F(VerifierTest, ABlockWithMoreTransfersThanAStretchHoldsStillReadsAndTheStretchGrowsBack) {
+  Verifier verifier(card());
+  const uint64_t payee = chain->accounts().at(1).id;
+  sealOne(*chain, link, 1);
+  const size_t many = kActivityMaxRows + 1;
+  for (size_t i = 0; i < many; ++i) {
+    ASSERT_TRUE(link.submit(transferOf(*chain, 100 + i))) << i;
+  }
+  auto busy = chain->step();
+  ASSERT_TRUE(busy) << busy.error().message;
+  auto read = verifier.activity(link, payee);
+  ASSERT_TRUE(read) << read.error().message;
+  EXPECT_EQ(read.value().stretchBlocks, 1u) << "halved down to the busy block alone";
+  settle(verifier, link, read.value());
+  EXPECT_EQ(rowsAt(read.value(), busy.value().block.index).size(), many) << "a block lists as many as it holds";
+  ASSERT_FALSE(read.value().done());
+  ASSERT_TRUE(verifier.older(link, read.value()));
+  EXPECT_GT(read.value().stretchBlocks, 1u) << "a quiet stretch after it: twice the size again";
 }

@@ -239,6 +239,8 @@ struct ActivityRead {
   bool waiting() const { return !pendingTo.empty() || !pendingFrom.empty(); }
   /** Blocks one listing stretch covers (kActivityPageBlocks; fewer in tests). */
   uint64_t pageBlocks{0};
+  /** The size of the next stretch: smaller after one that listed more than kActivityMaxRows; 0 = pageBlocks. */
+  uint64_t stretchBlocks{0};
 
   /**
    * The run checked: the signed tip, its trail, and its blocks from the tip's down. Records are kept only where rows
@@ -257,8 +259,9 @@ inline constexpr uint64_t kActivityPageBlocks = pp::ledger::Client::kMaxTransfer
  */
 inline constexpr uint64_t kActivityScanPages = 10;
 /**
- * Transfers one stretch lists at most: past it the stretch is listed again at half the size, down to a block
- * (Verifier::activity, older). What the wallet holds of a listing is bounded by this, not by what a node sends.
+ * Transfers one stretch lists at most: past it the stretch is listed again at half the size, down to a block, which
+ * may list as many as the chain lets a block hold (Verifier::activity, older). What the wallet holds of a listing is
+ * bounded by this, not by what a node sends.
  */
 inline constexpr size_t kActivityMaxRows = 500;
 
