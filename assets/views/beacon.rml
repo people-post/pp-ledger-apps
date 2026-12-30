@@ -7,14 +7,18 @@
   <div class="page" data-model="beacon">
     <div class="card">
       <h1>Certify a new beacon key</h1>
-      <p>This page only authorises a new beacon signing key on the chain. It does not start, move or stop any server.</p>
-      <p class="muted">1. The beacon's operator makes the new key and hands you its key card. 2. You make the certificate here and the admins sign it. 3. Once it is on the chain, the beacon switches to the new key by itself, when the operator has staged that key on the beacon.</p>
+      <p>This page only authorizes a new beacon signing key on the chain. It does not start, move or stop any server.</p>
+      <p class="muted">1. The beacon's operator makes the new key and hands you its key card.</p>
+      <p class="muted">2. You make the certificate here, and the admins sign it.</p>
+      <p class="muted">3. Once it is on the chain, the beacon moves to the new key by itself, if its operator has put that key on
+        the beacon.</p>
       <p class="muted">In force: {{current}}. The certificate makes the new key generation {{next}}.</p>
       <div class="row">
         <button id="beacon-card" style="margin-bottom: 12dp;" data-event-click="beacon_card()" data-attrif-disabled="busy">Choose its key card…</button>
         <span data-if="chosen != ''">{{chosen}}</span>
       </div>
-      <label>Gateway relays (optional hint: up to 8 relay addresses in front of the beacon, separated by commas; leave empty if unsure)</label>
+      <label>Gateway relays (optional)</label>
+      <p class="muted">Up to 8 relay addresses in front of the beacon, separated by commas. Leave it empty if unsure.</p>
       <input id="beacon-hints" class="field" type="text" data-value="hints" data-attrif-disabled="busy"/>
       <div class="row">
         <div class="grow">
