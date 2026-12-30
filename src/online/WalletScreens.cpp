@@ -954,7 +954,7 @@ void AccountScreen::showActivity() {
       v.counterpart = row.incoming ? (opened ? "opened by " : "from ") + named(row.counterpart)
                                    : (opened ? "opened " : "to ") + named(row.counterpart);
       v.amount = {formatAmount(row.amount), unitOf(row.tokenId, desk_.symbols), ""};
-      const std::string words = noteText(row.meta);
+      const std::string words = transferNote(row.meta);
       if (row.incoming) {
         v.note = words;
       } else {

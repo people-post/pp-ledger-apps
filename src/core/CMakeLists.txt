@@ -30,8 +30,9 @@ add_library(apps_core STATIC
 )
 target_include_directories(apps_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 # pp_core_net_cert: pp-cpp-core's relay certificate codec (operator-app OP008); pp_core_people_card: its card (pp-specs
-# contracts/sharing). Neither links network code.
-target_link_libraries(apps_core PUBLIC pp::operation pp_core_net_cert pp_core_people_card pp_common sodium)
+# contracts/sharing); pp_core_payment_codec: its payment request and reference codec. None links network code.
+target_link_libraries(apps_core PUBLIC pp::operation pp_core_net_cert pp_core_people_card pp_core_payment_codec pp_common
+                      sodium)
 pp_apps_apply_warnings(apps_core)
 
 if(PP_APPS_BUILD_TESTS)

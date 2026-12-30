@@ -13,4 +13,10 @@ namespace apps {
  */
 std::string noteText(const std::string &meta, size_t most = 60);
 
+/**
+ * `meta` as a wallet shows it beside a transfer: the kinds these apps write named ("for a payment request", "fee
+ * round 3"), any other as noteText. Words the payer chose: a name says what the note reads as, not who sent it.
+ */
+std::string transferNote(const std::string &meta);
+
 } // namespace apps

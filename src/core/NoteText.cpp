@@ -1,5 +1,8 @@
 #include "core/NoteText.h"
 
+#include "core/FeeRounds.h"
+#include "core/payment/codec/PayReference.h"
+
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -82,6 +85,16 @@ std::string noteText(const std::string &meta, size_t most) {
     out.pop_back();
   }
   return out + "\xE2\x80\xA6"; // …
+}
+
+std::string transferNote(const std::string &meta) {
+  if (pp::core::IsPayReference(meta)) {
+    return "for a payment request";
+  }
+  if (const auto round = fees::parseRoundMeta(meta)) {
+    return "fee round " + std::to_string(round->number);
+  }
+  return noteText(meta);
 }
 
 } // namespace apps

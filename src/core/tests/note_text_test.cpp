@@ -32,3 +32,13 @@ TEST(NoteTextTest, LongTextIsCutByCharactersNotBytes) {
   EXPECT_EQ(noteText(wide, 3), "\xE6\x97\xA5\xE6\x97\xA5\xE2\x80\xA6");
   EXPECT_EQ(noteText("abc def", 5), "abc\xE2\x80\xA6") << "no space before the cut mark";
 }
+
+TEST(NoteTextTest, NotesTheseAppsWriteAreNamed) {
+  EXPECT_EQ(transferNote("pp-pay/1:AAAAAAAAAAAAAAAAAAAAAA"), "for a payment request");
+  EXPECT_EQ(transferNote("pp-fee-round/1 3 1200 " + std::string(64, 'a')), "fee round 3");
+  // Not quite either: shown as the text it is.
+  EXPECT_EQ(transferNote("pp-pay/1:short"), "pp-pay/1:short");
+  EXPECT_EQ(transferNote("pp-fee-round/1 3 1200 abc"), "pp-fee-round/1 3 1200 abc");
+  EXPECT_EQ(transferNote("rent"), "rent");
+  EXPECT_EQ(transferNote("two\nlines"), "");
+}
