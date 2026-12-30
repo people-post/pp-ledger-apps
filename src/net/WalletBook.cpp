@@ -90,6 +90,16 @@ pp::Roe<WalletBook> WalletBook::load(const Vault &vault) {
       book.accounts.push_back({*id, e->getString("label").value_or(""), e->getString("accepted").value_or("")});
     }
   }
+  if (const auto *sorts = root.getArray("accountSort")) {
+    for (const auto &value : sorts->elements) {
+      const Object *e = pp::common::asObject(value);
+      const auto network = e ? e->getString("network") : std::nullopt;
+      const auto order = e ? e->getString("order") : std::nullopt;
+      if (network && order) {
+        book.accountSort[*network] = *order;
+      }
+    }
+  }
   if (const auto *paid = root.getArray("paid")) {
     for (const auto &value : paid->elements) {
       const Object *e = pp::common::asObject(value);
@@ -238,6 +248,14 @@ pp::Roe<void> WalletBook::save(Vault &vault) const {
     list.emplace_back(std::move(e));
   }
   root.set("accounts", Object::array(std::move(list)));
+  std::vector<Value> sortList;
+  for (const auto &[network, order] : accountSort) {
+    auto e = std::make_shared<Object>();
+    e->set("network", network);
+    e->set("order", order);
+    sortList.emplace_back(std::move(e));
+  }
+  root.set("accountSort", Object::array(std::move(sortList)));
   std::vector<Value> paidList;
   for (const auto &p : paid) {
     auto e = std::make_shared<Object>();

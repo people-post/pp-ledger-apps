@@ -40,8 +40,10 @@
             <button id="home-receive" class="big" data-event-click="accounts_receive()" data-attrif-disabled="!can_receive">Receive</button>
           </div>
         </div>
-        <p class="notice" data-if="notice != ''">{{notice}}</p>
-        <p class="error" data-if="error != ''">{{error}}</p>
+        <p class="note" id="accounts-undo" data-if="undo_line != ''">{{undo_line}}
+          <button id="accounts-undo-button" class="small" data-event-click="accounts_undo()">Undo</button></p>
+        <p class="notice" id="accounts-notice" data-if="notice != ''">{{notice}}</p>
+        <p class="error" id="accounts-error" data-if="error != ''">{{error}}</p>
       </div>
       <div class="card">
         <div class="card-head">
@@ -49,6 +51,12 @@
           <button id="accounts-refresh" class="small link" data-event-click="accounts_read_again()" data-attrif-disabled="busy">Read again</button>
         </div>
         <p class="sub" data-if="tip_line != ''">{{tip_line}}</p>
+        <div class="actions" id="accounts-sort" data-if="yours.size + watching.size &gt; 1">
+          <span class="sub">Order</span>
+          <button id="sort-added" class="small" data-event-click="accounts_sort('added')" data-attrif-disabled="sort == 'added'">Order added</button>
+          <button id="sort-name-asc" class="small" data-event-click="accounts_sort('name-asc')" data-attrif-disabled="sort == 'name-asc'">Name A&#x2013;Z</button>
+          <button id="sort-name-desc" class="small" data-event-click="accounts_sort('name-desc')" data-attrif-disabled="sort == 'name-desc'">Name Z&#x2013;A</button>
+        </div>
         <p class="sub" data-if="yours.size == 0">No accounts yet: add your account's number below.</p>
         <div data-for="r : yours">
           <div class="list-row" data-attr-id="'account-row-' + r.number" data-event-click="accounts_select(r.number)">
@@ -65,6 +73,8 @@
             <span class="chev">&#x203A;</span>
           </div>
           <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + r.number">{{r.alert}}</div>
+          <div class="note" data-if="r.retry_line != ''" data-attr-id="'account-backoff-' + r.number">{{r.retry_line}}
+            <button data-attr-id="'account-retry-' + r.number" class="small" data-event-click="accounts_retry(r.number)">Retry</button></div>
         </div>
         <div class="fold-group">
           <input type="checkbox" id="fold-add-account" class="fold-toggle"/>
@@ -105,6 +115,8 @@
             <span class="chev">&#x203A;</span>
           </div>
           <div class="warning" data-if="r.alert != ''" data-attr-id="'account-alert-' + r.number">{{r.alert}}</div>
+          <div class="note" data-if="r.retry_line != ''" data-attr-id="'account-backoff-' + r.number">{{r.retry_line}}
+            <button data-attr-id="'account-retry-' + r.number" class="small" data-event-click="accounts_retry(r.number)">Retry</button></div>
         </div>
       </div>
     </div>

@@ -14,6 +14,7 @@
 #include "views/AccountsView.h"
 #include "views/ReceiveView.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -91,6 +92,16 @@ public:
   const wallet::FollowedAccount *followed(uint64_t id) const;
   /** Take account `id` off the wallet's list (the ledger is unchanged); "" or what is wrong. */
   std::string remove(uint64_t id);
+  /** The account last taken off the list and where it stood, for Undo; none once undone or another is removed. */
+  struct Removed {
+    size_t index{0};
+    wallet::FollowedAccount account;
+  };
+  std::optional<Removed> removed;
+  /** Put the last removed account back with its name, where it stood; "" or what is wrong. */
+  std::string restore();
+  /** Give account `id` the wallet's own name `label` (kept in the vault; "" clears it); "" or what is wrong. */
+  std::string rename(uint64_t id, const std::string &label);
 
 private:
   /** Forget what was read (and the chosen account) when `next` is another network (another genesis hash). */
@@ -123,11 +134,25 @@ private:
   void receive() override;
   void add() override;
   void readAgain() override { read(); }
+  void undoRemove() override;
+  void retry(const std::string &number) override;
+  void sortBy(const std::string &order) override;
   /** The account asked about first: accepted as it is (I chose this), or removed from the wallet's list. */
   void keepChecked() override;
   void removeChecked() override;
 
   void read();
+  /**
+   * Read account `id` alone and call `done` with the read, or with null when another network was pinned meanwhile
+   * (the read is of the old one). Independent of read(): neither waits for the other.
+   */
+  void readOne(uint64_t id, std::function<void(AccountRead *)> done);
+  /** Keep a read in the desk: what it proved, and which accounts the vault cannot act for. */
+  void keep(AccountRead read, const std::vector<std::string> &held);
+  /** WL015 for a read: queue the account for the person's answer when it breaks the wallet's rule unaccepted. */
+  void queueCheck(const AccountRead &read, const std::vector<std::string> &held);
+  /** The order of the lists on the pinned network: "added" (the default), "name-asc" or "name-desc". */
+  std::string order() const;
   /** The page from the desk's last reads. */
   void show();
   void say(const std::string &error, const std::string &notice = "");
@@ -149,6 +174,10 @@ private:
     std::vector<views::CheckLine> lines;
   };
   std::vector<Waiting> waiting_;
+  /** Accounts being read alone (a row's Retry, or an add), so one is not read twice at once. */
+  std::set<uint64_t> reading_;
+  /** A domain is being looked up for an add. */
+  bool adding_{false};
 };
 
 /**
@@ -175,6 +204,9 @@ private:
   void evacuate() override { go("evacuate", view_.canEvacuate); }
   void recovery() override { go("recovery", view_.canRecover); }
   void remove() override;
+  void rename() override;
+  void saveName() override;
+  void cancelRename() override;
   void copyNumber() override;
   void showOlder() override;
 

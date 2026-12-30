@@ -34,6 +34,8 @@ void bindAccountView(ui::DataModelConstructor &model, AccountView &view, Account
   model.Bind("can_show_older", &view.canShowOlder);
   model.Bind("activity_busy", &view.activityBusy);
   model.Bind("watching", &view.watching);
+  model.Bind("renaming", &view.renaming);
+  model.Bind("new_name", &view.newName);
   model.Bind("can_send", &view.canSend);
   model.Bind("can_receive", &view.canReceive);
   model.Bind("can_open_for", &view.canOpenFor);
@@ -54,6 +56,9 @@ void bindAccountView(ui::DataModelConstructor &model, AccountView &view, Account
   model.BindEventCallback("account_evacuate", plain(&AccountActions::evacuate));
   model.BindEventCallback("account_recovery", plain(&AccountActions::recovery));
   model.BindEventCallback("account_remove", plain(&AccountActions::remove));
+  model.BindEventCallback("account_rename", plain(&AccountActions::rename));
+  model.BindEventCallback("account_save_name", plain(&AccountActions::saveName));
+  model.BindEventCallback("account_rename_cancel", plain(&AccountActions::cancelRename));
   model.BindEventCallback("account_copy", plain(&AccountActions::copyNumber));
   model.BindEventCallback("account_show_older", plain(&AccountActions::showOlder));
 }

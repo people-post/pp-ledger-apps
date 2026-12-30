@@ -9,7 +9,15 @@
   <div class="page" data-model="account">
     <button id="account-back" class="link back" data-event-click="account_back()">&#x2039; Accounts</button>
     <div class="card summary">
-      <p class="eyebrow caps">{{name}}<span data-if="domain != ''"> · {{domain}}</span></p>
+      <p class="eyebrow caps" id="account-name-line">{{name}}<span data-if="domain != ''"> · {{domain}}</span></p>
+      <div class="row" id="account-rename-box" data-if="renaming">
+        <div class="grow">
+          <label>A name for it (yours only)</label>
+          <input id="account-name" class="field" type="text" data-value="new_name"/>
+        </div>
+        <button id="account-name-save" class="small" data-event-click="account_save_name()">Save</button>
+        <button id="account-name-cancel" class="small" data-event-click="account_rename_cancel()">Cancel</button>
+      </div>
       <p class="figure money" id="account-balance" data-if="balance.amount != ''">{{balance.amount}} <span class="unit">{{balance.unit}}</span></p>
       <div data-for="t : tokens">
         <p class="sub" data-attr-id="'account-token-' + it_index">{{t.amount}} {{t.unit}}<span data-if="t.note != ''">, {{t.note}}</span></p>
@@ -17,6 +25,7 @@
       <div class="facts-line">
         <span class="id" id="account-number">{{number}}</span>
         <button id="account-copy" class="small" data-event-click="account_copy()">Copy number</button>
+        <button id="account-rename" class="small" data-if="!renaming" data-event-click="account_rename()">Rename</button>
         <span id="account-proof" data-attr-class="'badge badge-' + badge + (watching ? ' watched' : '')" data-if="proof_line != ''">{{proof_line}}</span>
       </div>
       <div class="warning" id="account-alert" data-if="alert != ''">{{alert}}</div>

@@ -53,6 +53,19 @@ TEST(WalletBookTest, TheVaultKeepsTheCardAndTheAccounts) {
   EXPECT_EQ(back.value().accounts[1].accepted, std::string(64, 'a'));
 }
 
+TEST(WalletBookTest, TheVaultKeepsEachNetworksAccountOrder) {
+  test::TempDir dir;
+  Vault vault(dir / "vault", KdfLimits::minimum());
+  ASSERT_TRUE(vault.create("a long enough passphrase"));
+  ASSERT_TRUE(vault.unlock("a long enough passphrase"));
+  WalletBook book;
+  book.accountSort = {{"net-a", "name-desc"}, {"net-b", "name-asc"}};
+  ASSERT_TRUE(book.save(vault));
+  auto back = WalletBook::load(vault);
+  ASSERT_TRUE(back) << back.error().message;
+  EXPECT_EQ(back.value().accountSort, book.accountSort);
+}
+
 TEST(WalletBookTest, AnAccountFromBeforeTheCheckHasAcceptedNothing) {
   // WL015: only "I chose this" stores a shape; a book written before the check has none, so its accounts are asked
   // about like any other.

@@ -46,6 +46,8 @@ struct AccountView {
   bool canShowOlder{false};
   bool activityBusy{false}; ///< reading older blocks; Show older waits
   bool watching{false};     ///< the vault holds none of its keys
+  bool renaming{false};     ///< the name's edit box is open
+  std::string newName;      ///< the edit box's text (written back by the view)
   // What the vault's keys can sign for (WL016); an action it cannot is off, and the notes say why.
   bool canSend{false};
   bool canReceive{false};
@@ -73,8 +75,12 @@ public:
   virtual void openFor() = 0;
   virtual void evacuate() = 0;
   virtual void recovery() = 0;
-  /** Take the account off this wallet (nothing changes on the ledger). */
+  /** Take the account off this wallet's list at once (nothing changes on the ledger); Accounts offers Undo. */
   virtual void remove() = 0;
+  /** Open the name's edit box, then keep AccountView::newName as the wallet's name for the account. */
+  virtual void rename() = 0;
+  virtual void saveName() = 0;
+  virtual void cancelRename() = 0;
   virtual void copyNumber() = 0;
   /** Read the transfers before the oldest in AccountView::activity. */
   virtual void showOlder() = 0;
