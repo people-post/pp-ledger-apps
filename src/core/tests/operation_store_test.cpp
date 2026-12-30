@@ -1,0 +1,480 @@
+// The operation store: operations kept in the vault, each with every signature that came back for it.
+#include "core/OperationStore.h"
+#include "TempDir.h"
+
+#include "common/io/Json.h"
+#include "ledger/chain/Types.h"
+#include "ledger/ledger/AccountIds.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <sys/file.h>
+#include <thread>
+#include <unistd.h>
+
+using namespace apps;
+namespace op = pp::ledger::operation;
+using pp::common::Object;
+
+namespace {
+
+constexpr const char *kPassphrase = "a passphrase here";
+
+struct Fixture {
+  test::TempDir dir;
+  Vault vault{dir / "vault", KdfLimits::minimum()};
+  Vault alice{dir / "alice", KdfLimits::minimum()};
+  Vault bob{dir / "bob", KdfLimits::minimum()};
+  OperationStore store{vault};
+  KeyInfo aliceKey, bobKey;
+
+  Fixture() {
+    EXPECT_TRUE(vault.create(kPassphrase));
+    EXPECT_TRUE(alice.create("alice's passphrase"));
+    EXPECT_TRUE(bob.create("bob's passphrase"));
+    aliceKey = alice.generateKey("Alice", Role::Reserve).value();
+    bobKey = bob.generateKey("Bob", Role::Reserve).value();
+  }
+
+  op::Common common(uint64_t account = pp::ledger::AccountIds::ID_RESERVE) {
+    op::Common common;
+    common.networkId = "test-net";
+    common.signers.account = account;
+    common.signers.minSignatures = 2;
+    common.signers.publicKeys = {aliceKey.publicKey, bobKey.publicKey};
+    common.window = op::windowFrom(1'800'000'000, 86400);
+    common.createdAt = 1'800'000'000;
+    // Fixed, so that the same call makes the same operation.
+    common.idempotentId = 77;
+    return common;
+  }
+
+  /** A reserve transfer of `amount`, 2 of Alice and Bob. */
+  op::Operation transfer(uint64_t amount = 1'000'000) {
+    auto made = op::transfer(common(), pp::ledger::AccountIds::ID_REGISTRAR, amount, 1);
+    EXPECT_TRUE(made);
+    return made.value();
+  }
+
+  op::Operation signedBy(op::Operation operation, bool byAlice, bool byBob) {
+    if (byAlice) {
+      EXPECT_TRUE(signWithVault(alice, aliceKey.id, operation));
+    }
+    if (byBob) {
+      EXPECT_TRUE(signWithVault(bob, bobKey.id, operation));
+    }
+    return operation;
+  }
+
+  std::string entryName(const std::string &id) const { return "op-" + id + ".json"; }
+
+  /** Rewrite entry `id`'s file through `edit`, as something with the vault key could. */
+  void edit(const std::string &id, const std::function<void(Object &)> &edit) {
+    Object root;
+    ASSERT_TRUE(pp::common::io::objectFromJsonString(root, vault.readFile(entryName(id)).value()));
+    edit(root);
+    ASSERT_TRUE(vault.writeFile(entryName(id), pp::common::io::objectToJsonString(root)));
+  }
+
+  /** A file in the vault's files directory, written past the vault. */
+  std::string rawEntryPath(const std::string &id) const { return dir / ("vault/files/op-" + id + ".json"); }
+};
+
+/** Another app's change in progress: the store's lock file, held. */
+struct HeldLock {
+  int fd;
+  explicit HeldLock(const std::string &path) : fd(::open(path.c_str(), O_RDWR | O_CREAT, 0600)) {
+    EXPECT_GE(fd, 0);
+    EXPECT_EQ(::flock(fd, LOCK_EX | LOCK_NB), 0);
+  }
+  ~HeldLock() {
+    ::flock(fd, LOCK_UN);
+    ::close(fd);
+  }
+};
+
+std::string hexId(size_t n) {
+  char text[33];
+  std::snprintf(text, sizeof text, "%032zx", n);
+  return text;
+}
+
+} // namespace
+
+TEST(OperationStoreTest, AnOperationIsKeptOnceWithEverySignatureThatCameBack) {
+  Fixture f;
+  const auto original = f.transfer();
+  auto kept = f.store.keep(original, "admin", "transfer.ppop");
+  ASSERT_TRUE(kept) << kept.error().message;
+  EXPECT_TRUE(kept.value().created);
+  const auto &meta = kept.value().meta;
+  EXPECT_EQ(meta.id, OperationStore::idOf(original));
+  EXPECT_EQ(meta.id.size(), 32u);
+  EXPECT_EQ(meta.origin, "admin");
+  EXPECT_EQ(meta.title, "Transfer");
+  EXPECT_EQ(meta.kind, op::kindName(op::Kind::Transfer));
+  EXPECT_EQ(meta.networkId, "test-net");
+  EXPECT_EQ(meta.createdAt, 1'800'000'000);
+  EXPECT_EQ(meta.needed, 2u);
+  EXPECT_TRUE(meta.signedBy.empty());
+  EXPECT_TRUE(meta.copies.empty());
+  EXPECT_EQ(meta.status, OperationStatus::Open);
+
+  auto alice = f.store.keep(f.signedBy(original, true, false), "registrar", "alice.ppop");
+  ASSERT_TRUE(alice) << alice.error().message;
+  EXPECT_FALSE(alice.value().created);
+  EXPECT_EQ(alice.value().added, 1u);
+  EXPECT_EQ(alice.value().meta.origin, "admin") << "the app that kept it first";
+  ASSERT_EQ(alice.value().meta.copies.size(), 1u);
+  EXPECT_EQ(alice.value().meta.copies[0].source, "alice.ppop");
+  EXPECT_EQ(alice.value().meta.copies[0].signedBy,
+            std::vector<std::string>{op::fingerprint(f.aliceKey.publicKey)});
+
+  auto again = f.store.keep(f.signedBy(original, true, false), "admin", "alice-again.ppop");
+  ASSERT_TRUE(again);
+  EXPECT_EQ(again.value().added, 0u);
+  EXPECT_EQ(again.value().meta.copies.size(), 1u) << "a copy that adds no signer is not recorded";
+  EXPECT_EQ(f.store.keep(original, "admin", "unsigned.ppop").value().added, 0u);
+
+  auto bob = f.store.keep(f.signedBy(original, false, true), "admin", "Bob, signed here");
+  ASSERT_TRUE(bob);
+  EXPECT_EQ(bob.value().added, 1u);
+  const auto listed = f.store.list();
+  EXPECT_TRUE(listed.problem.empty()) << listed.problem;
+  ASSERT_EQ(listed.entries.size(), 1u);
+  EXPECT_EQ(listed.entries[0].signedBy.size(), 2u);
+  EXPECT_EQ(listed.entries[0].copies.size(), 2u);
+  const auto opened = f.store.open(meta.id);
+  ASSERT_TRUE(opened) << opened.error().message;
+  EXPECT_TRUE(opened.value().review.signatures.complete());
+  EXPECT_EQ(opened.value().review.summary.title, "Transfer");
+  EXPECT_EQ(opened.value().meta.copies.size(), 2u);
+}
+
+TEST(OperationStoreTest, AnOperationKeptSignedKeepsItsSignatures) {
+  Fixture f;
+  const auto original = f.transfer();
+  auto kept = f.store.keep(f.signedBy(original, true, false), "admin", "alice.ppop");
+  ASSERT_TRUE(kept);
+  EXPECT_EQ(kept.value().meta.signedBy.size(), 1u);
+  EXPECT_EQ(f.store.open(kept.value().meta.id).value().review.signatures.signedBy.size(), 1u);
+  EXPECT_EQ(f.store.keep(f.signedBy(original, true, true), "admin", "both.ppop").value().added, 1u);
+}
+
+TEST(OperationStoreTest, AnotherProgramOrConfigBeforeIsAnotherEntry) {
+  Fixture f;
+  auto call = op::programCall(f.common(), pp::ledger::AccountIds::ID_FIRST_USER + 7, 9, 1, "", 0, {}, 1);
+  ASSERT_TRUE(call) << call.error().message;
+  const auto original = call.value();
+  auto withProgram = original;
+  withProgram.program = 10;
+  ASSERT_EQ(withProgram.record.data, original.record.data) << "the same signed record";
+  ASSERT_TRUE(f.store.keep(original, "admin", "a.ppop"));
+  auto other = f.store.keep(f.signedBy(withProgram, true, false), "admin", "b.ppop");
+  ASSERT_TRUE(other) << other.error().message;
+  EXPECT_TRUE(other.value().created) << "it would show otherwise: never merged into the first";
+  EXPECT_NE(other.value().meta.id, OperationStore::idOf(original));
+  const auto first = f.store.open(OperationStore::idOf(original));
+  ASSERT_TRUE(first) << first.error().message;
+  EXPECT_TRUE(first.value().review.signatures.signedBy.empty());
+  EXPECT_EQ(first.value().review.operation.program, 9u);
+  const auto second = f.store.open(other.value().meta.id);
+  ASSERT_TRUE(second) << second.error().message;
+  EXPECT_EQ(second.value().review.operation.program, 10u);
+
+  pp::ledger::GenesisAccountMeta next;
+  next.config.networkId = "test-net";
+  next.config.heartbeatSlots = 43;
+  pp::ledger::BlockChainConfig before = next.config;
+  before.heartbeatSlots = 60;
+  const auto common = f.common(pp::ledger::AccountIds::ID_GENESIS);
+  const auto against60 = op::configUpdate(common, next, before);
+  before.heartbeatSlots = 50;
+  const auto against50 = op::configUpdate(common, next, before);
+  ASSERT_TRUE(against60 && against50);
+  ASSERT_EQ(against60.value().record.data, against50.value().record.data) << "the same signed record";
+  for (const auto *update : {&against60.value(), &against50.value()}) {
+    auto kept = f.store.keep(*update, "admin", "update.ppop");
+    ASSERT_TRUE(kept) << kept.error().message;
+    EXPECT_TRUE(kept.value().created);
+  }
+  EXPECT_EQ(f.store.list().entries.size(), 4u);
+  const auto opened = f.store.open(OperationStore::idOf(against50.value()));
+  ASSERT_TRUE(opened) << opened.error().message;
+  EXPECT_EQ(opened.value().review.operation.configBefore, against50.value().configBefore);
+}
+
+TEST(OperationStoreTest, AnOperationThatIsNotAWellFormedFileIsNotKept) {
+  Fixture f;
+  const auto original = f.transfer();
+  auto twice = f.signedBy(original, true, false);
+  twice.signatures.push_back(twice.signatures.front());
+  EXPECT_FALSE(f.store.keep(twice, "admin", "twice.ppop")) << "more signatures than signers";
+  auto foreign = original;
+  foreign.signatures = f.signedBy(f.transfer(2), true, false).signatures;
+  EXPECT_FALSE(f.store.keep(foreign, "admin", "foreign.ppop"));
+  auto transferNamingAProgram = original;
+  transferNamingAProgram.program = 9;
+  auto refused = f.store.keep(transferNamingAProgram, "admin", "program.ppop");
+  ASSERT_FALSE(refused) << "kept only as an operation file reads back";
+  EXPECT_NE(refused.error().message.find("only a program call names a program"), std::string::npos);
+  EXPECT_TRUE(f.store.list().entries.empty());
+}
+
+TEST(OperationStoreTest, AFullBatchSignedByAllIsKept) {
+  Fixture f;
+  std::vector<op::Payment> payments(op::kMaxBatchTransfers, {pp::ledger::AccountIds::ID_REGISTRAR, 1, 0});
+  auto batch = op::transfers(f.common(), payments, 1);
+  ASSERT_TRUE(batch) << batch.error().message;
+  ASSERT_EQ(batch.value().moreRecords.size(), op::kMaxBatchTransfers - 1);
+  const auto id = OperationStore::idOf(batch.value());
+  ASSERT_TRUE(f.store.keep(batch.value(), "admin", "batch.ppop"));
+  ASSERT_EQ(f.store.keep(f.signedBy(batch.value(), true, true), "admin", "signed.ppop").value().added, 2u);
+  const auto opened = f.store.open(id);
+  ASSERT_TRUE(opened) << opened.error().message;
+  EXPECT_TRUE(opened.value().review.signatures.complete());
+  EXPECT_EQ(opened.value().review.operation.moreRecords.size(), op::kMaxBatchTransfers - 1);
+}
+
+TEST(OperationStoreTest, AnEntryEditedOnDiskIsRefusedAtOpen) {
+  Fixture f;
+  const auto first = f.store.keep(f.signedBy(f.transfer(1), true, false), "admin", "a.ppop").value().meta.id;
+  const auto second = f.store.keep(f.transfer(2), "admin", "b.ppop").value().meta.id;
+
+  // Its id is not its name: the first's file under the second's name.
+  ASSERT_TRUE(f.vault.writeFile(f.entryName(second), f.vault.readFile(f.entryName(first)).value()));
+  auto opened = f.store.open(second);
+  ASSERT_FALSE(opened);
+  EXPECT_NE(opened.error().message.find("another operation than its name says"), std::string::npos);
+  EXPECT_FALSE(f.store.exportTo(second, f.dir / "second.ppop"));
+  EXPECT_FALSE(f.store.markSubmitted(second, 1));
+  EXPECT_FALSE(f.store.keep(f.transfer(2), "admin", "b.ppop")) << "nothing is merged into it";
+
+  // A signature swapped for one of another operation.
+  const auto foreign = f.signedBy(f.transfer(3), true, false).signatures;
+  f.edit(first, [&](Object &root) {
+    auto operation = op::fromJson(root.getString("operation").value()).value();
+    operation.signatures = foreign;
+    root.set("operation", op::toJson(operation));
+  });
+  opened = f.store.open(first);
+  ASSERT_FALSE(opened);
+  EXPECT_NE(opened.error().message.find("signature by no signer"), std::string::npos);
+
+  // What the list shows is only the list's: open reads the operation.
+  const auto third = f.store.keep(f.transfer(4), "admin", "c.ppop").value().meta.id;
+  f.edit(third, [](Object &root) {
+    root.set("title", "Something else");
+    root.setJsonUInt("needed", 0);
+  });
+  const auto listed = f.store.list();
+  const auto it = std::find_if(listed.entries.begin(), listed.entries.end(),
+                               [&](const EntryMeta &m) { return m.id == third; });
+  ASSERT_NE(it, listed.entries.end());
+  EXPECT_EQ(it->title, "Something else");
+  EXPECT_EQ(f.store.open(third).value().meta.title, "Transfer");
+  EXPECT_EQ(f.store.open(third).value().meta.needed, 2u);
+
+  // More copies than the operation has signers.
+  f.edit(third, [](Object &root) {
+    std::vector<pp::common::Value> copies;
+    for (int i = 0; i < 3; ++i) {
+      copies.emplace_back(std::make_shared<Object>());
+    }
+    root.set("copies", Object::array(std::move(copies)));
+  });
+  EXPECT_FALSE(f.store.open(third));
+}
+
+TEST(OperationStoreTest, AnIdIsFixedLengthHexBeforeAnyFileIsNamed) {
+  Fixture f;
+  ASSERT_TRUE(f.store.keep(f.transfer(), "admin", "a.ppop"));
+  for (const std::string id : {"", "../vault", "0123456789ABCDEF0123456789ABCDEF", "0123456789abcdef",
+                               "0123456789abcdef0123456789abcdef0", "0123456789abcdef0123456789abcde/"}) {
+    EXPECT_FALSE(f.store.open(id)) << id;
+    EXPECT_FALSE(f.store.exportTo(id, f.dir / "x.ppop")) << id;
+    EXPECT_FALSE(f.store.markSubmitted(id, 1)) << id;
+    EXPECT_FALSE(f.store.remove(id)) << id;
+  }
+  EXPECT_EQ(f.store.list().entries.size(), 1u);
+}
+
+TEST(OperationStoreTest, AChangeWaitsForAnotherAppsChangeAndElseWritesNothing) {
+  Fixture f;
+  const auto original = f.transfer();
+  const auto id = f.store.keep(original, "admin", "a.ppop").value().meta.id;
+  {
+    HeldLock held(f.dir / "vault/operations.lock");
+    auto kept = f.store.keep(f.signedBy(original, true, false), "admin", "alice.ppop");
+    ASSERT_FALSE(kept);
+    EXPECT_NE(kept.error().message.find("nothing was written"), std::string::npos);
+    EXPECT_FALSE(f.store.remove(id));
+    EXPECT_TRUE(f.store.open(id)) << "a read needs no lock: a write lands whole";
+  }
+  EXPECT_TRUE(f.store.open(id).value().review.signatures.signedBy.empty());
+  EXPECT_EQ(f.store.keep(f.signedBy(original, true, false), "admin", "alice.ppop").value().added, 1u);
+}
+
+TEST(OperationStoreTest, TwoAppsKeepingCopiesAtOnceLoseNoSignature) {
+  Fixture f;
+  Vault other{f.dir / "vault", KdfLimits::minimum()};
+  ASSERT_TRUE(other.unlock(kPassphrase));
+  OperationStore otherStore{other};
+  for (uint64_t amount = 1; amount <= 20; ++amount) {
+    const auto original = f.transfer(amount);
+    const auto id = f.store.keep(original, "admin", "a.ppop").value().meta.id;
+    const auto aliceCopy = f.signedBy(original, true, false);
+    const auto bobCopy = f.signedBy(original, false, true);
+    pp::Roe<Kept> byAlice = pp::Error("not run"), byBob = pp::Error("not run");
+    std::thread first([&] { byAlice = f.store.keep(aliceCopy, "admin", "alice.ppop"); });
+    std::thread second([&] { byBob = otherStore.keep(bobCopy, "wallet", "bob.ppop"); });
+    first.join();
+    second.join();
+    ASSERT_TRUE(byAlice) << byAlice.error().message;
+    ASSERT_TRUE(byBob) << byBob.error().message;
+    const auto opened = f.store.open(id);
+    ASSERT_TRUE(opened);
+    EXPECT_TRUE(opened.value().review.signatures.complete()) << "amount " << amount;
+    EXPECT_EQ(opened.value().meta.copies.size(), 2u);
+  }
+}
+
+TEST(OperationStoreTest, AVaultKeepsAThousandEntriesAtMost) {
+  Fixture f;
+  const auto original = f.transfer();
+  ASSERT_TRUE(f.store.keep(original, "admin", "a.ppop"));
+  for (size_t n = 1; n < OperationStore::kMaxEntries; ++n) {
+    std::ofstream(f.rawEntryPath(hexId(n)));
+  }
+  auto refused = f.store.keep(f.transfer(2), "admin", "b.ppop");
+  ASSERT_FALSE(refused);
+  EXPECT_NE(refused.error().message.find("remove one"), std::string::npos);
+  EXPECT_EQ(f.store.keep(f.signedBy(original, true, false), "admin", "alice.ppop").value().added, 1u)
+      << "an entry kept already still takes its signatures";
+
+  const auto listed = f.store.list();
+  EXPECT_EQ(listed.entries.size(), 1u) << "the others are not entries";
+  EXPECT_NE(listed.problem.find(std::to_string(OperationStore::kMaxEntries - 1) + " kept operations could not be read"),
+            std::string::npos)
+      << listed.problem;
+  ASSERT_TRUE(f.store.remove(hexId(1)));
+  EXPECT_TRUE(f.store.keep(f.transfer(2), "admin", "b.ppop"));
+}
+
+TEST(OperationStoreTest, AnEntryLongerThanTheLimitIsNotRead) {
+  Fixture f;
+  ASSERT_TRUE(f.store.keep(f.transfer(), "admin", "a.ppop"));
+  const auto id = hexId(7);
+  std::ofstream(f.rawEntryPath(id)) << "x";
+  std::filesystem::resize_file(f.rawEntryPath(id), OperationStore::kMaxEntryBytes + 4096);
+  auto opened = f.store.open(id);
+  ASSERT_FALSE(opened);
+  EXPECT_NE(opened.error().message.find("longer than"), std::string::npos);
+  const auto listed = f.store.list();
+  EXPECT_EQ(listed.entries.size(), 1u);
+  EXPECT_NE(listed.problem.find("longer than"), std::string::npos);
+  ASSERT_TRUE(f.store.remove(id)) << "a damaged entry can be cleared";
+  EXPECT_TRUE(f.store.list().problem.empty());
+}
+
+TEST(OperationStoreTest, ExportWritesEverySignatureKeptToANewFile) {
+  Fixture f;
+  const auto original = f.transfer();
+  const auto id = f.store.keep(original, "admin", "a.ppop").value().meta.id;
+  ASSERT_TRUE(f.store.keep(f.signedBy(original, true, false), "admin", "alice.ppop"));
+  ASSERT_TRUE(f.store.keep(f.signedBy(original, false, true), "admin", "bob.ppop"));
+  ASSERT_TRUE(f.store.exportTo(id, f.dir / "merged.ppop"));
+  EXPECT_TRUE(op::check(op::load(f.dir / "merged.ppop").value()).complete());
+  EXPECT_FALSE(f.store.exportTo(id, f.dir / "merged.ppop")) << "an existing file is not replaced";
+}
+
+TEST(OperationStoreTest, ASubmittedEntryStaysAsHistory) {
+  Fixture f;
+  const auto original = f.transfer();
+  const auto id = f.store.keep(f.signedBy(original, true, true), "admin", "a.ppop").value().meta.id;
+  ASSERT_TRUE(f.store.markSubmitted(id, 42));
+  const auto entry = f.store.open(id).value().meta;
+  EXPECT_EQ(entry.status, OperationStatus::Submitted);
+  EXPECT_EQ(entry.block, 42u);
+  EXPECT_GT(entry.submittedAt, 0);
+  EXPECT_TRUE(f.store.open(id).value().review.signatures.complete());
+  EXPECT_FALSE(f.store.markSubmitted(hexId(1), 1)) << "no such entry";
+}
+
+TEST(OperationStoreTest, ALockedVaultKeepsAndOpensNothing) {
+  Fixture f;
+  const auto original = f.transfer();
+  const auto id = f.store.keep(original, "admin", "a.ppop").value().meta.id;
+  f.vault.lock();
+  EXPECT_FALSE(f.store.keep(f.transfer(2), "admin", "b.ppop"));
+  EXPECT_FALSE(f.store.list().problem.empty());
+  EXPECT_FALSE(f.store.open(id));
+  EXPECT_FALSE(f.store.markSubmitted(id, 1));
+  EXPECT_FALSE(f.store.remove(id));
+  ASSERT_TRUE(f.vault.unlock(kPassphrase));
+  EXPECT_EQ(f.store.list().entries.size(), 1u);
+}
+
+TEST(OperationStoreTest, ABackupCarriesTheEntriesAndTheirSignatures) {
+  Fixture f;
+  const auto original = f.transfer();
+  const auto id = f.store.keep(original, "admin", "a.ppop").value().meta.id;
+  ASSERT_TRUE(f.store.keep(f.signedBy(original, true, false), "admin", "alice.ppop"));
+  ASSERT_TRUE(f.vault.exportBackup(f.dir / "backup.bin", "the backup passphrase"));
+
+  Vault restored{f.dir / "restored", KdfLimits::minimum()};
+  ASSERT_TRUE(restored.create(kPassphrase));
+  ASSERT_TRUE(restored.importBackup(f.dir / "backup.bin", "the backup passphrase"));
+  OperationStore store{restored};
+  const auto listed = store.list();
+  ASSERT_EQ(listed.entries.size(), 1u);
+  EXPECT_EQ(listed.entries[0].id, id);
+  EXPECT_EQ(listed.entries[0].copies.size(), 1u);
+  EXPECT_EQ(store.open(id).value().review.signatures.signedBy.size(), 1u);
+}
+
+TEST(OperationStoreTest, RemoveDeletesTheEntry) {
+  Fixture f;
+  const auto kept = f.store.keep(f.transfer(1), "admin", "a.ppop").value().meta.id;
+  const auto gone = f.store.keep(f.transfer(2), "admin", "b.ppop").value().meta.id;
+  ASSERT_TRUE(f.store.remove(gone));
+  EXPECT_FALSE(f.store.open(gone));
+  EXPECT_FALSE(f.store.remove(gone));
+  EXPECT_EQ(f.vault.readFile(f.entryName(gone)).value(), "");
+  EXPECT_TRUE(f.store.open(kept));
+}
+
+TEST(OperationStoreTest, AVaultWithoutOperationsListsNone) {
+  Fixture f;
+  EXPECT_FALSE(std::filesystem::exists(f.dir / "vault/files"));
+  const auto listed = f.store.list();
+  EXPECT_TRUE(listed.entries.empty());
+  EXPECT_TRUE(listed.problem.empty());
+}
+
+TEST(OperationStoreTest, TheIdIgnoresSignaturesOnly) {
+  Fixture f;
+  const auto original = f.transfer();
+  EXPECT_EQ(operationDigest(original), operationDigest(f.signedBy(original, true, true)));
+  auto withProgram = original;
+  withProgram.program = 9;
+  EXPECT_NE(operationDigest(original), operationDigest(withProgram));
+  auto withConfig = original;
+  withConfig.configBefore = "x";
+  EXPECT_NE(operationDigest(original), operationDigest(withConfig));
+  auto noted = original;
+  noted.notes = "other";
+  EXPECT_NE(operationDigest(original), operationDigest(noted));
+  auto later = original;
+  later.createdAt += 1;
+  EXPECT_NE(operationDigest(original), operationDigest(later));
+  auto fewer = original;
+  fewer.signers.minSignatures = 1;
+  EXPECT_NE(operationDigest(original), operationDigest(fewer));
+}
