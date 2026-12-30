@@ -123,9 +123,10 @@ std::vector<views::CheckLine> checkLines(const net::RuleCheck &c) {
 
 // ---- WalletDesk ----
 
-void WalletDesk::forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &next) {
-  const bool same = book_.card && next && book_.card->genesisHash == next->genesisHash;
-  if (same || (!book_.card && !next)) {
+void WalletDesk::forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &previous,
+                                             const std::optional<pp::ledger::NetworkCard> &next) {
+  const bool same = previous && next && previous->genesisHash == next->genesisHash;
+  if (same || (!previous && !next)) {
     return;
   }
   reads.clear();
@@ -137,7 +138,7 @@ void WalletDesk::forgetReadsIfNetworkChanges(const std::optional<pp::ledger::Net
 std::string WalletDesk::load() {
   auto book = wallet::WalletBook::load(session_.vault);
   wallet::WalletBook loaded = book ? std::move(book.value()) : wallet::WalletBook{};
-  forgetReadsIfNetworkChanges(loaded.card);
+  forgetReadsIfNetworkChanges(book_.card, loaded.card);
   book_ = std::move(loaded);
   online_.useCard(book_.card);
   return book ? "" : book.error().message;
@@ -149,11 +150,13 @@ pp::Roe<void> WalletDesk::pinCard(const pp::ledger::NetworkCard &card) {
   if (card.nodes.empty()) {
     return pp::Error("The card names no node to ask");
   }
-  forgetReadsIfNetworkChanges(card);
+  const auto previous = book_.card;
   book_.card = card;
   if (auto saved = save(); !saved) {
+    book_.card = previous;
     return saved;
   }
+  forgetReadsIfNetworkChanges(previous, card);
   online_.useCard(card);
   return online_.saveAddress(card.nodes.front());
 }
@@ -1233,14 +1236,14 @@ void ReceiveScreen::read() {
           return;
         }
         const auto &a = *r->account;
-        // A baseline or an arrival is taken only from a fresh tip, and an arrival only from a tip above the baseline's.
+        // A baseline or an arrival is taken only from a fresh tip, and an arrival only from state proven in a block above the baseline's.
         if (auto fresh = net::requireFresh(a.tip, now()); !fresh) {
           view_.proofLine = "Not taken this time: " + fresh.error().message + ". Trying again.";
           refresh();
           again();
           return;
         }
-        if (from_ && a.tip.height <= fromHeight_) {
+        if (from_ && a.provenAtBlock <= fromHeight_) {
           again();
           return;
         }
@@ -1256,7 +1259,7 @@ void ReceiveScreen::read() {
         const auto &balances = a.wallet.mBalances;
         if (!from_) { // the first proven read: what arrives is counted from here
           from_ = balances;
-          fromHeight_ = a.tip.height;
+          fromHeight_ = a.provenAtBlock;
           view_.proofLine = "Watching from " + formatAmount(native(a.wallet)) + " " +
                             unitOf(pp::ledger::AccountIds::ID_GENESIS, desk_.symbols) + ", " +
                             provenText("proven", a) + ".";

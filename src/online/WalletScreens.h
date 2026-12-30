@@ -71,7 +71,8 @@ public:
 
 private:
   /** Forget everything read from the network now pinned when `next` is on another network (another genesis hash). */
-  void forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &next);
+  void forgetReadsIfNetworkChanges(const std::optional<pp::ledger::NetworkCard> &previous,
+                                   const std::optional<pp::ledger::NetworkCard> &next);
 
   Online &online_;
   ui_host::Session &session_;
@@ -224,7 +225,7 @@ private:
   uint64_t id_{0};
   /** The balances watching started from, proven; none until a first read proves them. */
   std::optional<std::map<uint64_t, int64_t>> from_;
-  /** The tip height of the baseline read: a later read counts only under a higher tip. */
+  /** The block the baseline state was proven in: a later read counts only when proven in a higher block. */
   uint64_t fromHeight_{0};
   bool busy_{false};
   /** Bumped when watching starts or stops, or another account is picked: a read in flight for an older one is dropped. */
