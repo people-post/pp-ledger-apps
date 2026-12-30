@@ -325,6 +325,10 @@ TEST(WalletChainTest, EpochLengthIsSlotTimesSlots) {
   EXPECT_EQ(epochLengthText(5, 1'000), "5000 s (about 83 min)");
   EXPECT_EQ(epochLengthText(3, 30), "90 s");
   EXPECT_EQ(epochLengthText(UINT64_MAX / 2, 3), "") << "a product past any span shows nothing";
+  EXPECT_EQ(epochLengthText(UINT64_MAX, UINT64_MAX), "");
+  EXPECT_EQ(epochLengthText(1, static_cast<uint64_t>(INT64_MAX) + 1), "");
+  EXPECT_EQ(epochLengthText(1, INT64_MAX), std::to_string(INT64_MAX) + " s (about " +
+                                               std::to_string(INT64_MAX / 86400) + " days)");
   EXPECT_EQ(epochLengthText(0, 720), "") << "an unknown parameter shows nothing";
   EXPECT_EQ(epochLengthText(5, 0), "");
 }
