@@ -254,14 +254,10 @@ struct AccountFacts {
   std::vector<views::Note> notes;
 };
 
-/**
- * WL015: an account proven with a key of the wallet's that breaks the wallet's rule, and not kept as it is (its shape
- * differs from the one the person kept, or it is not listed). It is asked about on Accounts; until then no page acts
- * for it.
- */
+/** WL015 for a listed account: asked about on Accounts and not answered (net::waitsForAnswer). */
 bool waitsForAnswer(const net::RuleCheck &check, const pp::ledger::Wallet &wallet,
                     const wallet::FollowedAccount *followed) {
-  return !check.watched() && !check.keepsRule() && (!followed || net::accountShape(wallet) != followed->accepted);
+  return net::waitsForAnswer(check, wallet, followed ? &followed->accepted : nullptr);
 }
 
 AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
@@ -331,9 +327,10 @@ AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
   f.waits = waitsForAnswer(check, w, followed);
   // WL016: what the vault can sign for decides what the pages offer; the chain still decides what lands. WL015: not
   // for an account asked about and not answered yet.
-  f.canAct = !check.watched() && !check.nobodyCanSign() && !f.waits;
-  f.canRecover = f.canAct || (check.watched() && check.recoveryMine > 0);
-  f.canReceive = !check.watched() && !f.stuck && !f.waits;
+  const net::AccountOffers offers = net::offersFor(check, f.waits);
+  f.canAct = offers.act;
+  f.canRecover = offers.recover;
+  f.canReceive = offers.receive;
   if (f.waits) {
     f.notes.push_back({"Asked about on Accounts: this account is not as this wallet makes accounts, and keys this "
                        "wallet does not hold may act for it. Keep it or remove it there; until then nothing is "
@@ -997,10 +994,11 @@ void ReceiveScreen::read() {
           return;
         }
         const auto &a = *r->account;
-        if (factsOf(*r, heldKeys(session_), desk_.symbols, desk_.followed(id)).waits) {
+        if (const AccountFacts f = factsOf(*r, heldKeys(session_), desk_.symbols, desk_.followed(id)); !f.canReceive) {
           view_.watching = false;
           view_.proofLine.clear();
-          view_.error = "This account is asked about on Accounts: answer there before receiving into it.";
+          view_.error = f.waits ? "This account is asked about on Accounts: answer there before receiving into it."
+                                : "Not an account to receive into now: its page says why.";
           desk_.reads[id] = *r;
           refresh();
           return;

@@ -158,3 +158,55 @@ TEST(AccountRuleTest, TheShapeIsTheKeysAndTheRecoverySetAndNothingElse) {
             }),
             shape);
 }
+
+// WL015 then WL016: an account asked about and not answered offers nothing; kept as it is, what the vault can sign for
+// decides.
+TEST(AccountRuleTest, AnAccountAskedAboutOffersNothingUntilItIsKept) {
+  const auto opened = account({kMine, kOpener}, 1);
+  const auto check = checkAccountRule(opened, kHeld);
+  const std::string none;
+  EXPECT_TRUE(waitsForAnswer(check, opened, &none));
+  EXPECT_TRUE(waitsForAnswer(check, opened, nullptr)) << "not listed: not kept";
+  const auto asked = offersFor(check, true);
+  EXPECT_FALSE(asked.act);
+  EXPECT_FALSE(asked.recover);
+  EXPECT_FALSE(asked.receive);
+  const std::string kept = accountShape(opened);
+  EXPECT_FALSE(waitsForAnswer(check, opened, &kept));
+  const auto offers = offersFor(check, false);
+  EXPECT_TRUE(offers.act);
+  EXPECT_TRUE(offers.recover);
+  EXPECT_TRUE(offers.receive);
+  const std::string other = accountShape(account({kMine, kOther}, 1));
+  EXPECT_TRUE(waitsForAnswer(check, opened, &other)) << "kept with other keys: asked again";
+}
+
+TEST(AccountRuleTest, TheRuleKeptAndSomeoneElsesAreNeverAskedAbout) {
+  const auto ruled = ruledAccount(kMine, 0).wallet;
+  EXPECT_FALSE(waitsForAnswer(checkAccountRule(ruled, kHeld), ruled, nullptr));
+  const auto theirs = account({kOther}, 1);
+  EXPECT_FALSE(waitsForAnswer(checkAccountRule(theirs, kHeld), theirs, nullptr));
+}
+
+// The one way out of an account nobody can sign for: its recovery set, when the vault holds it. Nothing is received
+// into it, and nothing is sent from it.
+TEST(AccountRuleTest, AKeptAccountNobodyCanSignForIsRecoveredByTheSetTheVaultHolds) {
+  const auto stuck = account({kMine}, 2, {kMine2}, 1);
+  const auto check = checkAccountRule(stuck, kHeld);
+  ASSERT_TRUE(check.nobodyCanSign());
+  const std::string kept = accountShape(stuck);
+  ASSERT_FALSE(waitsForAnswer(check, stuck, &kept));
+  const auto offers = offersFor(check, false);
+  EXPECT_FALSE(offers.act);
+  EXPECT_TRUE(offers.recover);
+  EXPECT_FALSE(offers.receive);
+}
+
+// Someone else's account whose recovery set the vault holds: watched, and Recovery acts as that set.
+TEST(AccountRuleTest, SomeoneElsesAccountIsRecoveredByTheSetTheVaultHolds) {
+  const auto theirs = account({kOther}, 1, {kMine}, 1);
+  const auto offers = offersFor(checkAccountRule(theirs, kHeld), false);
+  EXPECT_FALSE(offers.act);
+  EXPECT_TRUE(offers.recover);
+  EXPECT_FALSE(offers.receive);
+}
