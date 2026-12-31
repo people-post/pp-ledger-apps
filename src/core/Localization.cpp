@@ -208,6 +208,11 @@ std::string keptLanguage(const std::string &path) {
 }
 
 pp::Roe<void> keepLanguage(const std::string &path, const std::string &preference) {
+  // Only what the reader knows: "system" or a language the apps ship.
+  const auto &shipped = shippedLanguages();
+  if (preference != "system" && std::find(shipped.begin(), shipped.end(), preference) == shipped.end()) {
+    return pp::Error("Not a language the apps ship: " + preference);
+  }
   pp::common::Object root;
   if (auto json = apps::readFile(path); json && !pp::common::io::objectFromJsonString(root, json.value())) {
     return pp::Error("The settings file does not read: " + path);

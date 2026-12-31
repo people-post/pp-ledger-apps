@@ -174,13 +174,15 @@ Every app reads in English or Simplified Chinese (`zh-Hans`), and more languages
 - **One catalog per language.** `assets/locales/<tag>.json` holds a key's text ("vault.unlock": "Unlock"), plain
   text with `{name}` placeholders, keyed by the view it belongs to (`<view>.<what>`, `common.*` for words every view
   shares). English is the source of the keys; another catalog holds them all, or the check fails.
-  `scripts/check_locales.py` runs in CI: the same keys and placeholders in every catalog, no `{{` in a text, and no
-  `{{i18n:key}}` in a view that English lacks.
+  `scripts/check_locales.py` runs in CI: the same keys and placeholders in every catalog, no `{{` in a text, no
+  `{{i18n:key}}` in a view that English lacks, and no token where it would not read as text.
 - **Views take their words before they are parsed.** A view writes `{{i18n:key}}`. As the engine reads a view's file
   (and its templates), the app puts the key's text there, escaped (`& < > "`), with each `{name}` as the view's own
   `{{name}}` binding, so a sentence and the value inside it stay one text in any word order. Nothing else passes
-  through this: what a model binds (a name, a note, a file name) shows as written. Screens' own words in C++ take
-  `i18n::catalog().text(key, {{name, value}})`.
+  through this: what a model binds (a name, a note, a file name) shows as written. A token sits in element text or
+  in a plain attribute in double quotes, never in a `data-*` attribute (those hold expressions), and a text with
+  placeholders only in element text (an attribute does not bind); the check refuses the others. Screens' own words in
+  C++ take `i18n::catalog().text(key, {{name, value}})`.
 - **A missing text is English.** A key a catalog lacks shows its English text, never the key or nothing.
 - **The catalogs ship inside the app** and are never fetched: a sign screen's words tell a person what they sign.
 - **The choice.** The Language choice on the vault's page (System, English, 简体中文) is kept in `settings.json`

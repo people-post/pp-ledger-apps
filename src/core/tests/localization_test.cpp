@@ -53,6 +53,7 @@ TEST(LocalizationTest, PlaceholdersTakeTheirValues) {
   const Catalog catalog = twoLanguages();
   EXPECT_EQ(catalog.text("send.holds", {{"balance", "1.5 PP 代币"}}), "持有 1.5 PP 代币（已验证）。");
   EXPECT_EQ(catalog.text("send.holds", {}), "持有 {balance}（已验证）。") << "no value: as written";
+  EXPECT_EQ(catalog.text("send.holds", {{"balance", "{other}"}}), "持有 {other}（已验证）。") << "a value: as typed";
 }
 
 TEST(LocalizationTest, AViewTakesItsTextEscapedAndItsPlaceholdersAsBindings) {
@@ -93,5 +94,10 @@ TEST(LocalizationTest, TheChosenLanguageIsKeptBesideTheOtherSettings) {
   EXPECT_EQ(keptLanguage(path), "zh-Hans");
   ASSERT_TRUE(keepLanguage(path, "en"));
   EXPECT_EQ(keptLanguage(path), "en");
+  EXPECT_FALSE(keepLanguage(path, "fr")) << "only what the reader knows";
+  EXPECT_FALSE(keepLanguage(path, ""));
+  EXPECT_EQ(keptLanguage(path), "en") << "a refused choice leaves the kept one";
+  ASSERT_TRUE(keepLanguage(path, "system"));
+  EXPECT_EQ(keptLanguage(path), "system");
   std::filesystem::remove_all(dir);
 }

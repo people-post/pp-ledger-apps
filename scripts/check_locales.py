@@ -6,7 +6,9 @@
 Each catalog is {"schema_version": 1, "locale": <its file's name>, "strings": {key: text}}. The check fails on:
 a catalog of another shape; a key one catalog has and another lacks (en.json is the source of the keys, and every
 catalog holds them all); a key whose {placeholders} differ between catalogs; a text holding "{{" (a catalog is plain
-text: only the view's own bindings bind); and a {{i18n:key}} in a view (assets/views/*.rml) that en.json lacks.
+text: only the view's own bindings bind); a {{i18n:key}} in a view (assets/views/*.rml) that en.json lacks; and a token where it would not read as text: in a
+data-* attribute (an expression), in an attribute not in double quotes, or, for a text with {placeholders}, in any
+attribute (only element text binds).
 Exit 0 when clean.
 """
 
@@ -20,6 +22,8 @@ LOCALES = ROOT / "assets" / "locales"
 VIEWS = ROOT / "assets" / "views"
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.]*)\}")
 TOKEN = re.compile(r"\{\{i18n:([^}]*)\}\}")
+TAG = re.compile(r"<[^!?/][^>]*>", re.S)
+ATTRIBUTE = re.compile(r"""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""")
 
 
 def read(path, problems):
@@ -65,10 +69,22 @@ def main():
             if set(PLACEHOLDER.findall(english[key])) != set(PLACEHOLDER.findall(strings[key])):
                 problems.append(f"assets/locales/{tag}.json: \"{key}\" has other placeholders than en.json's")
     for view in sorted(VIEWS.glob("*.rml")):
-        for number, line in enumerate(view.read_text(encoding="utf-8").splitlines(), 1):
+        text = view.read_text(encoding="utf-8")
+        for number, line in enumerate(text.splitlines(), 1):
             for key in TOKEN.findall(line):
                 if key not in english:
                     problems.append(f"{view.relative_to(ROOT)}:{number}: {{{{i18n:{key}}}}} is not in en.json")
+        for tag in TAG.finditer(text):
+            number = text.count("\n", 0, tag.start()) + 1
+            for name, value in ATTRIBUTE.findall(tag.group(0)):
+                for key in TOKEN.findall(value):
+                    where = f"{view.relative_to(ROOT)}:{number}: {{{{i18n:{key}}}}} in {name}"
+                    if name.startswith("data-"):
+                        problems.append(f"{where}: a data-* attribute holds an expression, not text")
+                    elif not value.startswith('"'):
+                        problems.append(f"{where}: an attribute with a token is in double quotes")
+                    elif PLACEHOLDER.search(english.get(key, "")):
+                        problems.append(f"{where}: a text with placeholders binds only in element text")
     if problems:
         print("\n".join(problems))
         return 1
