@@ -874,7 +874,7 @@
     "wallet_recovery.change_title": "更改恢复组",
     "wallet_recovery.check_title": "检查：{from}",
     "wallet_recovery.days": "账户冻结等待新密钥的天数",
-    "wallet_recovery.drop_which_list": "此页面有几个列表都可以放入密钥卡：请使用对应列表的“添加密钥卡…”按钮。",
+    "wallet_recovery.drop_which_list": "此页面有几个列表都可以放入密钥卡：请使用对应列表的添加按钮。",
     "wallet_recovery.needed": "必须签名的恢复密钥数",
     "wallet_recovery.new_card": "添加持有人的密钥卡…",
     "wallet_recovery.new_key": "在这里生成新密钥",

@@ -217,6 +217,9 @@ std::string RegistrarScreen::acceptDroppedFiles(const std::vector<std::string> &
   if (paths.size() != 1) {
     return "Drop one file at a time.";
   }
+  if (busy_) {
+    return "Wait until the operation is made.";
+  }
   const std::string &path = paths.front();
   if (ui_host::matchesFilters(path, ui_host::keyCardFiles())) {
     addCardFile(path);

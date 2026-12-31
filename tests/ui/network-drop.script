@@ -1,0 +1,16 @@
+# The wallet with no network card pinned: a drop that is not a network card is refused with the reason in the
+# Network page's error line.
+wait 5
+click #unlock-passphrase
+type fixture passphrase
+click #unlock
+idle
+wait 5
+drop @OUT@
+wait 3
+expect-text #wnet-error-first not a file this page can take
+drop @OUT@/kim.pub
+wait 3
+expect-text #wnet-error-first Drop a network card
+shot @OUT@/network-drop-refused.png
+quit

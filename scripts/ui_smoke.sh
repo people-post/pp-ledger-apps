@@ -2,21 +2,23 @@
 # UI smoke (development builds, PP_APPS_DEV_HOOKS=ON): drive pp-ledger-signer under a virtual X
 # display — create a vault and a key; unlock a fixture vault, sign its transfer, merge a copy signed
 # apart, sign its genesis plan, list kept operations it cannot read, lock when left alone — and check
-# the results. Usage: ui_smoke.sh <build dir> [<output dir>]
+# the results; then drop files on the Wallet's Network page with no card pinned (no chain needed).
+# Usage: ui_smoke.sh <build dir> [<output dir>]
 set -euo pipefail
 build=$(cd "$1" && pwd)
 out=${2:-$(mktemp -d)}
 mkdir -p "$out"
 signer="$build/src/apps/signer/pp-ledger-signer"
 fixture="$build/src/apps/devfixture/pp-ledger-devfixture"
+wallet="$build/src/apps/wallet/pp-ledger-wallet"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
-run() { # <home> <script> [args...]
+run() { # <home> <script> [args...]; the app run is pp-ledger-signer unless app= names another
   local home=$1 script=$2
   shift 2
   sed -e "s|@OUT@|$out|g" -e "s|@FIXTURE@|$out/fixture|g" -e "s|@KIM_FP@|${kimFingerprint:-}|g" "$script" >"$out/$(basename "$script")"
   PP_LEDGER_APPS_HOME="$home" timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" \
-    "$signer" --script "$out/$(basename "$script")" "$@"
+    "${app:-$signer}" --script "$out/$(basename "$script")" "$@"
 }
 
 # 1. A first run: the vault (real Argon2id limits) and a key appear.
@@ -64,4 +66,9 @@ run "$out/fixture" "$here/tests/ui/key-card.script" ||
 # 8. A key card dropped on the window is previewed like a chosen one; other drops are refused with a reason.
 run "$out/fixture" "$here/tests/ui/drop.script" ||
   { echo "FAIL: the dropped files were not handled"; exit 1; }
+# 9. The wallet with no network pinned (no chain needed): drops that are not a network card are refused on its
+# Network page.
+rm -rf "$out/wallet-home" && cp -r "$out/fixture" "$out/wallet-home"
+app="$wallet" run "$out/wallet-home" "$here/tests/ui/network-drop.script" ||
+  { echo "FAIL: the Network page did not refuse the drops"; exit 1; }
 echo "UI smoke passed (screenshots in $out)"
