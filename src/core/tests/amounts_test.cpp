@@ -96,9 +96,10 @@ TEST(AmountsTest, WhatIsShownTypesBackToTheSameAmount) {
 
 TEST(UnitNamesTest, TheUnitsAreNamedHereAndEverywhereElseFromUnitNames) {
   // The one test that spells them (AD011): every other takes them from UnitNames.h, as every screen does.
-  EXPECT_STREQ(kNativeUnit, "PP token");
-  EXPECT_STREQ(kBaseUnit, "base unit");
+  EXPECT_EQ(unitNamed(kNativeUnit, true), "PP token");
   EXPECT_EQ(unitNamed(kNativeUnit, false), "PP tokens");
+  EXPECT_EQ(unitNamed(kBaseUnit, true), "base unit");
+  EXPECT_EQ(unitNamed(kBaseUnit, false), "base units");
   EXPECT_EQ(baseUnitsNote(), "Amounts in this message are in base units.");
 }
 
