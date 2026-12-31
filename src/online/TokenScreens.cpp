@@ -3,12 +3,15 @@
 #include "net/TokenOperations.h"
 #include "core/AddressBook.h"
 #include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "core/KeyCard.h"
 #include "core/Operations.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/Utilities.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "common/io/Json.h"
+
+#include <ui/dom/Event.h>
 
 #include <algorithm>
 #include <memory>
@@ -29,8 +32,27 @@ std::string nameOf(const std::string &publicKey, ui_host::Session &session) {
   return signerName(publicKey, book ? book.value() : AddressBook{}, keys ? keys.value() : std::vector<KeyInfo>{});
 }
 
-std::string signed64(int64_t value) {
-  return value < 0 ? "-" + formatAmount(static_cast<uint64_t>(-(value + 1)) + 1) : formatAmount(static_cast<uint64_t>(value));
+/** The token the Send form's field names, as Make reads it: the native token while it is empty, none while it is
+ * not a number. */
+std::optional<uint64_t> typedToken(const std::string &typed) {
+  if (typed.empty()) {
+    return pp::ledger::AccountIds::ID_GENESIS;
+  }
+  const auto id = parseNumber(typed);
+  return id ? std::optional<uint64_t>(id.value()) : std::nullopt;
+}
+
+/** A balance of `token` with its unit or token after it ("0.5 PP tokens", "-2 of token 7"). */
+std::string signedAmount(int64_t value, uint64_t token) {
+  const uint64_t magnitude = value < 0 ? static_cast<uint64_t>(-(value + 1)) + 1 : static_cast<uint64_t>(value);
+  return (value < 0 ? "-" : "") + amountText(magnitude, token);
+}
+
+/** A balance of `token` in its units (AD011), with its sign (an issuer's own token is negative). */
+std::string signed64(int64_t value, uint64_t token) {
+  const uint32_t decimals = tokenDecimals(token);
+  return value < 0 ? "-" + formatUnits(static_cast<uint64_t>(-(value + 1)) + 1, decimals)
+                   : formatUnits(static_cast<uint64_t>(value), decimals);
 }
 
 /** The issuer's account and its signers, read from the chain. */
@@ -155,16 +177,16 @@ void TokenOverviewScreen::willShow() {
         }
         const auto &o = *overview;
         const uint64_t native = o.native < 0 ? 0 : static_cast<uint64_t>(o.native);
-        facts_ = {{"Its token", (o.domain.empty() ? "" : o.domain + ", ") + "token " + formatAmount(o.account) +
+        facts_ = {{"Its token", (o.domain.empty() ? "" : o.domain + ", ") + "token " + plainNumber(o.account) +
                                     " (the account's number)"},
                   {"Its symbol", o.domain.empty() ? "none yet: the registrar gives it (its domain)" : o.domain},
-                  {"Issued and out", formatAmount(o.supply)},
-                  {"Native balance", formatAmount(native)},
-                  {"A renewal costs about", formatAmount(o.renewalFee)},
+                  {"Issued and out", formatUnits(o.supply, tokenDecimals(o.account))},
+                  {"Native balance", amountText(native, pp::ledger::AccountIds::ID_GENESIS)},
+                  {"A renewal costs about", amountText(o.renewalFee, pp::ledger::AccountIds::ID_GENESIS)},
                   {"Signed by", std::to_string(o.minSignatures) + " of " + std::to_string(o.publicKeys.size())}};
         facts_.push_back({"Recovery", o.recovery.hasSet() ? recoveryText(o.recovery) : "none"});
         for (const auto &[token, balance] : o.otherTokens) {
-          facts_.push_back({"Holds token " + formatAmount(token), signed64(balance)});
+          facts_.push_back({"Holds token " + plainNumber(token), signed64(balance, token)});
         }
         if (o.low) {
           const uint64_t left = o.renewalFee == 0 ? 0 : native / o.renewalFee;
@@ -192,10 +214,10 @@ void TokenOverviewScreen::saveAccount(ui::DataModelHandle, ui::Event &, const ui
   if (busy_) {
     return;
   }
-  auto id = parseAmount(account_);
+  auto id = parseNumber(account_);
   if (!id || !net::isIssuedId(id.value())) {
-    say("Type the issuer account's number (from " + formatAmount(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
-        formatAmount(pp::ledger::AccountIds::ID_FIRST_USER - 1) + ").");
+    say("Type the issuer account's number (from " + plainNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+        plainNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1) + ").");
     return;
   }
   busy_ = true;
@@ -239,13 +261,14 @@ void IssueScreen::clearForm() {
 
 void IssueScreen::willShow() {
   const auto account = issuer_.account();
+  showUnitsOf(account); // the issuer's own token; none while no issuer is set
   if (!account) {
     issuerName_ = "not set";
     supply_ = "unknown";
     say(kNoIssuer);
     return;
   }
-  issuerName_ = formatAmount(*account);
+  issuerName_ = plainNumber(*account);
   supply_ = "…";
   say("");
   auto supply = std::make_shared<std::string>();
@@ -265,7 +288,7 @@ void IssueScreen::willShow() {
         if (!overview) {
           return overview.error().message;
         }
-        *supply = formatAmount(overview.value().supply);
+        *supply = formatUnits(overview.value().supply, tokenDecimals(id));
         // An issue's least fee (a plain transfer's: no metadata): what the form starts from.
         pp::ledger::Ledger::TxDefault probe;
         probe.tokenId = id;
@@ -274,7 +297,7 @@ void IssueScreen::willShow() {
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = net::minimumFee(chain.value(), record)) {
-          *fee = formatAmount(least.value());
+          *fee = unitsText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
         }
         return "";
       },
@@ -293,9 +316,9 @@ void IssueScreen::makeIssue(ui::DataModelHandle, ui::Event &, const ui::VariantL
     say(kNoIssuer);
     return;
   }
-  auto to = parseAmount(to_);
-  auto amount = parseAmount(amount_);
-  auto fee = parseAmount(fee_);
+  auto to = parseNumber(to_);
+  auto amount = parseAmountOf(amount_, *account); // its own token
+  auto fee = parseAmountOf(fee_, pp::ledger::AccountIds::ID_GENESIS);
   if (!to) {
     say("Type the account the tokens go to (its number).");
     return;
@@ -324,7 +347,7 @@ void IssueScreen::makeIssue(ui::DataModelHandle, ui::Event &, const ui::VariantL
           return there.error();
         }
         if (!there.value()) {
-          return pp::Error("Account " + formatAmount(toId) + " is not on the chain (proven)");
+          return pp::Error("Account " + plainNumber(toId) + " is not on the chain (proven)");
         }
         return net::makeIssue(chain, held.value().signers, held.value().state, toId, amountValue, feeValue,
                               making(validFor, notes));
@@ -342,6 +365,12 @@ void SendScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("amount", &amount_);
   model.Bind("fee", &fee_);
   model.BindEventCallback("send_make", &SendScreen::makeSend, this);
+  model.BindEventCallback("send_token", &SendScreen::tokenTyped, this);
+}
+
+void SendScreen::tokenTyped(ui::DataModelHandle, ui::Event &event, const ui::VariantList &) {
+  // The field's own value: the bound `token` may be written after this listener runs.
+  showUnitsOf(typedToken(event.GetParameter<std::string>("value", token_)));
 }
 
 void SendScreen::clearForm() {
@@ -350,9 +379,10 @@ void SendScreen::clearForm() {
 }
 
 void SendScreen::willShow() {
+  showUnitsOf(typedToken(token_));
   const auto account = issuer_.account();
   if (!account) {
-    holdings_ = "unknown";
+    holdings_ = "an amount not known";
     say(kNoIssuer);
     return;
   }
@@ -376,9 +406,7 @@ void SendScreen::willShow() {
           if (token == id) {
             continue; // its own: issued (Issue)
           }
-          text += (text.empty() ? "" : " · ") +
-                  (token == pp::ledger::AccountIds::ID_GENESIS ? std::string("native") : "token " + formatAmount(token)) +
-                  " " + signed64(balance);
+          text += (text.empty() ? "" : " · ") + signedAmount(balance, token);
         }
         *holdings = text.empty() ? "nothing" : text;
         pp::ledger::Ledger::TxDefault probe;
@@ -387,12 +415,12 @@ void SendScreen::willShow() {
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = net::minimumFee(chain.value(), record)) {
-          *fee = formatAmount(least.value());
+          *fee = unitsText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
         }
         return "";
       },
       [this, holdings, fee](const std::string &error) {
-        holdings_ = error.empty() ? *holdings : "unknown";
+        holdings_ = error.empty() ? *holdings : "an amount not known";
         if (fee_.empty()) {
           fee_ = *fee;
         }
@@ -408,16 +436,16 @@ void SendScreen::makeSend(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   }
   uint64_t token = pp::ledger::AccountIds::ID_GENESIS;
   if (!token_.empty()) {
-    auto typed = parseAmount(token_);
+    auto typed = parseNumber(token_);
     if (!typed) {
       say("Type the token's number, or leave it empty for the native token.");
       return;
     }
     token = typed.value();
   }
-  auto to = parseAmount(to_);
-  auto amount = parseAmount(amount_);
-  auto fee = parseAmount(fee_);
+  auto to = parseNumber(to_);
+  auto amount = parseAmountOf(amount_, token);
+  auto fee = parseAmountOf(fee_, pp::ledger::AccountIds::ID_GENESIS);
   if (!to) {
     say("Type the account it goes to (its number).");
     return;
@@ -561,7 +589,7 @@ void SignersScreen::willShow() {
 }
 
 void SignersScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -578,7 +606,7 @@ void SignersScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
 void SignersScreen::updateFee(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   const auto account = issuer_.account();
   const auto keys = chosenKeys();
-  auto threshold = parseAmount(threshold_);
+  auto threshold = parseNumber(threshold_);
   if (!account || keys.empty() || !threshold || threshold.value() == 0 || threshold.value() > keys.size()) {
     say("Choose the keys and how many must sign first.");
     return;
@@ -605,7 +633,7 @@ void SignersScreen::updateFee(ui::DataModelHandle, ui::Event &, const ui::Varian
       },
       [this, fee](const std::string &error) {
         if (error.empty()) {
-          fee_ = formatAmount(*fee);
+          fee_ = unitsText(*fee, pp::ledger::AccountIds::ID_GENESIS);
         }
         say(error.empty() ? "" : error + ".");
       });
@@ -618,12 +646,12 @@ void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::
     return;
   }
   const auto keys = chosenKeys();
-  auto threshold = parseAmount(threshold_);
+  auto threshold = parseNumber(threshold_);
   if (!threshold || threshold.value() == 0 || threshold.value() > keys.size() || threshold.value() > 255) {
     say("Choose how many must sign: between 1 and the keys chosen.");
     return;
   }
-  auto fee = parseAmount(fee_);
+  auto fee = parseAmountOf(fee_, pp::ledger::AccountIds::ID_GENESIS);
   if (!fee) {
     say("Type the fee, or work it out: " + fee.error().message + ".");
     return;
@@ -647,7 +675,7 @@ void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::
 // ---- Its recovery ----
 
 void SignersScreen::addRecoveryCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -673,8 +701,8 @@ void SignersScreen::makeRecoverySet(ui::DataModelHandle, ui::Event &, const ui::
     return;
   }
   const auto keys = recoveryKeys_.keys;
-  auto needed = parseAmount(recoveryNeeded_);
-  auto days = parseAmount(recoveryDays_);
+  auto needed = parseNumber(recoveryNeeded_);
+  auto days = parseNumber(recoveryDays_);
   if (keys.empty()) {
     say("Add the recovery keys' cards: people the issuer trusts, or backup keys kept apart from these.");
     return;

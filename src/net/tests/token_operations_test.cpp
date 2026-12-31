@@ -1,5 +1,6 @@
 // A token issuer's operations, built against a chain state and checked by pp-ledger's rules.
 #include "net/TokenOperations.h"
+#include "core/UnitNames.h"
 #include "net/AccountRule.h"
 
 #include "core/payment/codec/PayReference.h"
@@ -12,6 +13,9 @@
 
 using namespace apps::net;
 namespace op = pp::ledger::operation;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kPPTokens = apps::unitNamed(apps::kNativeUnit, false);
 
 namespace {
 
@@ -73,12 +77,12 @@ TEST(TokenOperationsTest, TheOverviewReadsTheSupplyAndWatchesTheRenewal) {
   issued.tokenId = kIssuer;
   issued.fromWalletId = kIssuer;
   issued.toWalletId = kHolder;
-  issued.amount = 2500;
-  issued.fee = 3;
+  issued.amount = 2'500'000; // base units: 2.5 of the token (6 decimals, AD011)
+  issued.fee = 3'000;
   pp::ledger::Ledger::TxDefault funded;
   funded.fromWalletId = pp::ledger::AccountIds::ID_REGISTRAR;
   funded.toWalletId = kIssuer;
-  funded.amount = 5000;
+  funded.amount = 5'000'000;
   auto overview = tokenOverview(info, kIssuer, account, {recordOf(issued), recordOf(funded)});
   ASSERT_TRUE(overview) << overview.error().message;
   EXPECT_EQ(overview.value().supply, 2500u);
@@ -89,9 +93,9 @@ TEST(TokenOperationsTest, TheOverviewReadsTheSupplyAndWatchesTheRenewal) {
   ASSERT_EQ(overview.value().otherTokens.size(), 1u);
   EXPECT_EQ(overview.value().otherTokens[0].first, kIssuer + 1);
   ASSERT_EQ(overview.value().recent.size(), 2u);
-  EXPECT_EQ(overview.value().recent[0].what, "Issued 2,500 to account 1,073,741,831");
-  EXPECT_EQ(overview.value().recent[0].fee, "3");
-  EXPECT_EQ(overview.value().recent[1].what, "Received 5,000 from the registrar");
+  EXPECT_EQ(overview.value().recent[0].what, "Issued 2.5 to account 1073741831");
+  EXPECT_EQ(overview.value().recent[0].fee, "0.003 " + kPPTokens);
+  EXPECT_EQ(overview.value().recent[1].what, "Received 5 " + kPPTokens + " from the registrar");
   EXPECT_EQ(overview.value().recent[1].fee, "");
 
   // Fewer renewals left than kRenewalsToKeep: it warns.

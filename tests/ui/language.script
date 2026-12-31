@@ -1,0 +1,24 @@
+# In Chinese (the settings file beside the vault keeps "zh-Hans"): the Language choice reads in Chinese, with no
+# restart line while the choice is the language running, and a key named with a catalog token's text shows that
+# text as typed, never the catalog's (the pass runs on view files only).
+wait 5
+expect-text #language-label 语言
+expect-not #language-restart
+shot @OUT@/language-zh.png
+click #create-passphrase
+type correct horse battery staple
+click #create-confirm
+type correct horse battery staple
+click #create
+idle
+wait 5
+click #nav-keys
+wait 3
+click #new-label
+type {{i18n:common.language.label}}
+click #generate
+wait 3
+expect-text #keys-yours {{i18n:common.language.label}}
+expect-text-not #keys-yours 语言
+shot @OUT@/language-key.png
+quit

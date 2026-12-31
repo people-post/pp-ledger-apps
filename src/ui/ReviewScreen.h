@@ -1,89 +1,66 @@
 #pragma once
-// An operation as its signers review it (DESIGN.md § The operation file): what it does — recomputed
-// from its bytes —, its deadline, who signed, the creator's notes; signed with a vault key into a
-// copy for the role app to merge.
+// The operations kept in the vault, and one as its signers review it (DESIGN.md § The operation file): what it does —
+// recomputed from its bytes —, its deadline, who signed, the creator's notes, the copies that came back. An operation
+// file opened here is kept in the vault; signing keeps the signed copy there, and Export… writes a file to send.
 
 #include "ui/Screen.h"
 #include "ui/Session.h"
 
-#include "core/Operations.h"
+#include "core/OperationStore.h"
+#include "views/ReviewView.h"
 
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace apps::ui_host {
 
-class ReviewScreen : public Screen {
+class ReviewScreen : public Screen, private views::ReviewActions {
 public:
-  explicit ReviewScreen(Session &session) : session_(session) {}
+  explicit ReviewScreen(Session &session) : session_(session), store_(session.vault) {}
   void willShow() override;
-  /** Open `path` for review (a file given on the command line). */
-  void open(const std::string &path);
+  /** Keep the operation file `path` (one sent to this person) and open it; with the vault locked, once unlocked. */
+  void open(const std::string &path) { keepFile(path, false); }
+  /** Keep and open an operation this app has just made and saved to `path`. */
+  void openMade(const std::string &path) { keepFile(path, true); }
   std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
-  struct Line {
-    std::string label;
-    std::string value;
-    /** Nothing a signer decides on is in it (the summary's own mark): a screen may fold it, one tap away. */
-    bool detail{false};
-  };
-  struct Signer {
-    std::string name;
-    bool done{false};
-  };
-  struct SignKey {
-    std::string id;
-    std::string label;
-  };
-
 protected:
-  std::string modelName() const override { return "review"; }
-  std::string viewName() const override { return "review.rml"; }
+  std::string modelName() const override { return views::kReviewModel; }
+  std::string viewName() const override { return views::kReviewViewFile; }
   void bind(ui::DataModelConstructor &model) override;
 
 private:
-  void chooseFile(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void sign(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
-  void close(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void addCopies(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  // views::ReviewActions
+  void open() override;
+  void openKept(const std::string &id) override;
+  void exportKept(const std::string &id) override;
+  void askRemove(const std::string &id) override;
+  void confirmRemove() override;
+  void cancelRemove() override;
+  void sign(const std::string &keyId) override;
+  void submit() override;
+  void addCopies() override;
+  void exportOpen() override;
+  void close() override;
+
+  void keepFile(const std::string &path, bool made);
   void addCopyFiles(const std::vector<std::string> &paths);
-  void saveMerged(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void submit(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
-  void show();
+  /** Write kept operation `id` to a file the person chooses. */
+  void exportEntry(const std::string &id, const std::string &suggested);
+  /** Read entry `id` again and show it; false (and said) when it cannot be read. */
+  bool show(const std::string &id);
+  void showList();
+  void showOpen();
   void say(const std::string &error, const std::string &notice = "");
 
   Session &session_;
-  std::optional<Review> review_;
-  std::string path_;
-
-  bool loaded_{false};
-  std::string file_;
-  std::string title_;
-  /** One sentence read first: what it does, with what decides it (keys named as in the lines). */
-  std::string headline_;
-  std::vector<Line> lines_;
-  /** How many of lines_ are detail: 0 when the summary marks none, or marks one it does not have. */
-  int detailCount_{0};
-  std::string deadline_;
-  bool expired_{false};
-  std::vector<Signer> signers_;
-  std::string progress_;
-  bool complete_{false};
-  std::string notes_;
-  std::vector<SignKey> signable_;
-  /** Copies were merged in, not saved yet. */
-  bool unsaved_{false};
-  /** The app can send operations (a role app), and this one may be sent. */
-  bool canSubmit_{false};
-  bool submitting_{false};
-  std::string submitStatus_;
-  bool submitted_{false};
-  /** Against the chain now (role apps): label/value lines. */
-  std::vector<Line> against_;
-  bool comparing_{false};
-  std::string againstTitle_;
-  std::string error_;
-  std::string notice_;
+  OperationStore store_;
+  views::ReviewView view_;
+  /** The entry open, as read from the store. */
+  std::optional<OpenedEntry> open_;
+  /** A file given while the vault was locked: kept once it is unlocked. */
+  std::optional<std::pair<std::string, bool>> waiting_;
 };
 
 } // namespace apps::ui_host

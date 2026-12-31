@@ -36,8 +36,9 @@
           <button class="small" data-attr-id="'registrar-key-' + key.fingerprint" data-event-click="registrar_add_vault_key(it_index)">Add</button>
         </div>
       </div>
-      <label>It starts with</label>
+      <label>It starts with, in {{native_units}}</label>
       <input id="registrar-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
+      <p class="muted" id="registrar-units">{{units_hint}}</p>
       <div class="fold-group">
         <input type="checkbox" id="fold-registrar-more" class="fold-toggle"/>
         <label for="fold-registrar-more" id="registrar-more" class="fold"><span class="grow">More options: domain, signatures needed, fee, hours, notes</span><span class="chev">&#x203A;</span></label>
@@ -50,7 +51,7 @@
               <input id="registrar-min" class="field" type="text" data-value="min_signatures" data-attrif-disabled="busy"/>
             </div>
             <div class="grow">
-              <label>Fee</label>
+              <label>Fee, in {{native_units}}</label>
               <input id="registrar-fee" class="field" type="text" data-value="fee" data-attrif-disabled="busy"/>
             </div>
           </div>

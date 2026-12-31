@@ -1,6 +1,8 @@
 #include "net/WalletBook.h"
 
+#include "core/Localization.h"
 #include "core/Amounts.h"
+#include "core/TokenUnits.h"
 
 #include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
@@ -202,34 +204,32 @@ bool WalletBook::setStatus(uint64_t idempotentId, PaidRequest::Status status, ui
 
 std::string paidBeforeNote(const PaidRequest &earlier, int64_t now) {
   const std::string when = pp::ledger::utl::formatTimestampLocal(earlier.sentAt);
-  const std::string what = formatAmount(earlier.amount) + " from account " + formatAmount(earlier.from);
+  const std::string what =
+      i18n::tr("paid.what", {{"amount", amountText(earlier.amount, 0)}, {"id", plainNumber(earlier.from)}});
   const bool ended = earlier.validUntil > 0 && earlier.validUntil < now;
   const std::string end = earlier.validUntil > 0 ? pp::ledger::utl::formatTimestampLocal(earlier.validUntil) : "";
-  const std::string sentOn = "You sent a payment for this request on " + when + " (" + what + "). ";
+  const std::string sentOn = i18n::tr("paid.sent_on", {{"when", when}, {"what", what}});
+  const auto then = [&sentOn](const std::string &key, const std::map<std::string, std::string> &args = {}) {
+    return i18n::tr("common.sentences", {{"first", sentOn}, {"second", i18n::tr(key, args)}});
+  };
   switch (earlier.status) {
   case PaidRequest::Status::InBlock:
-    return "You paid this request on " + when + ": " + what +
-           (earlier.block > 0 ? ", in block " + std::to_string(earlier.block) : ", in a block") +
-           ". A payment can't be taken back: pay it again only if you mean to pay twice.";
+    return earlier.block > 0 ? i18n::tr("paid.in_block", {{"when", when}, {"what", what}, {"block", std::to_string(earlier.block)}})
+                             : i18n::tr("paid.in_a_block", {{"when", when}, {"what", what}});
   case PaidRequest::Status::Refused:
     if (ended) {
-      return sentOn + "A node refused it, and its window ended on " + end +
-             ": if it is not in a block by then, it was not paid. Check the account before you pay again.";
+      return then("paid.refused_ended", {{"end", end}});
     }
-    return sentOn + "A node refused it, but that is the node's word: it can still land until " +
-           (end.empty() ? std::string("its window ends") : end) +
-           ", so it may not have been paid: check the account before you pay again.";
+    return end.empty() ? then("paid.refused_window") : then("paid.refused_until", {{"end", end}});
   case PaidRequest::Status::NeverLanded:
-    return "You sent a payment for this request on " + when + " (" + what +
-           "), but its window passed and it never landed in a block: it was not paid.";
+    return i18n::tr("paid.never_landed", {{"when", when}, {"what", what}});
   case PaidRequest::Status::Sent:
     break;
   }
   if (ended) {
-    return sentOn + "It was not seen in a block, and its window ended on " + end +
-           ": if it is not in a block by then, it was not paid. Check the account before you pay again.";
+    return then("paid.unseen_ended", {{"end", end}});
   }
-  return sentOn + "It was not seen in a block yet, so it may not have been paid: check the account before you pay again.";
+  return then("paid.unseen");
 }
 
 pp::Roe<void> WalletBook::save(Vault &vault) const {
@@ -282,8 +282,7 @@ pp::Roe<std::vector<std::string>> withAddedNode(const pp::ledger::NetworkCard &p
                                                 const std::string &address,
                                                 const pp::ledger::NetworkCard &checkedAgainst) {
   if (pinned.networkId != checkedAgainst.networkId || pinned.genesisHash != checkedAgainst.genesisHash) {
-    return pp::Error("Another card was pinned while the node was checked: it is not added. Add it again to check it "
-                     "against this card");
+    return pp::Error(i18n::tr("online.card_changed"));
   }
   const bool known = std::find(pinned.nodes.begin(), pinned.nodes.end(), address) != pinned.nodes.end() ||
                      std::find(added.begin(), added.end(), address) != added.end();

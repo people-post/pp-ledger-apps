@@ -31,6 +31,12 @@ jobs:
       - name: Colours come from the palette (assets/themes/apps.rcss)
         run: python3 scripts/check_palette.py
 
+      - name: Unit names are held once (src/core/UnitNames.h, AD011)
+        run: python3 scripts/check_unit_names.py
+
+      - name: The catalogs agree with each other and with the views (assets/locales)
+        run: python3 scripts/check_locales.py
+
   # Which builds a change needs: none for docs alone; Linux alone for a draft, or for a change no platform build reads
   # (the smoke and packaging scripts); Linux and macOS otherwise, and always on main and by hand.
   changes:

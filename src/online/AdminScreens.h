@@ -41,6 +41,8 @@ public:
     std::string current;
     std::string next;
     std::string purpose;
+    /** The unit its New field takes ("PP tokens" for an amount); "" for a plain number. */
+    std::string unit;
     uint64_t value{0}; ///< the setting in force, as a number
     bool changed{false}; ///< the New value differs from it (shown highlighted)
     bool differs() const;

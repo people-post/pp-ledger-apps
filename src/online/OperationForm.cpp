@@ -31,7 +31,7 @@ std::string accountTitle(uint64_t id) {
   case pp::ledger::AccountIds::ID_RECYCLE:
     return "Recycle";
   default:
-    return "account " + formatAmount(id);
+    return "account " + plainNumber(id);
   }
 }
 
@@ -62,7 +62,7 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
         "card under Network.");
     return;
   }
-  auto hours = parseAmount(validHours_);
+  auto hours = parseNumber(validHours_);
   if (!hours || hours.value() == 0) {
     say("Type how many hours the signers have (24 is a day).");
     return;
@@ -91,7 +91,7 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
           say(error + ".");
           return;
         }
-        app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, made](std::optional<std::string> path) {
+        app_->chooseFileToSave(ui_host::newOperationFiles(), suggested, [this, made](std::optional<std::string> path) {
           if (!path) {
             say("", "Not saved.");
             return;

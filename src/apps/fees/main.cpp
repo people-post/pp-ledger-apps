@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
   KeysScreen keys(session, "fee");
   NetworkCardScreen network(online, online);
   auto made = [&](const std::string &path) {
-    review.open(path);
+    review.openMade(path);
     session.navigate("review");
   };
   RoundsScreen rounds(online, session, desk);

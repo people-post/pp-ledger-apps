@@ -37,7 +37,7 @@ private:
 
   /** The card's nodes and those added besides them: every node this page asks and checks. */
   std::vector<std::string> nodesToAsk(const pp::ledger::NetworkCard &card) const;
-  void pin(const pp::ledger::NetworkCard &card, const std::string &how);
+  void pin(const pp::ledger::NetworkCard &card, bool typed); // typed: pinned as typed, not from a card file
   void say(const std::string &error, const std::string &notice = "");
 
   Online &online_;

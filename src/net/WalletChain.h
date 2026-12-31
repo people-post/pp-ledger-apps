@@ -162,8 +162,17 @@ inline constexpr uint64_t kProofLagBlocks = 2;
  */
 pp::Roe<void> checkProofDepth(uint64_t tipHeight, uint64_t proofBlock);
 
-/** Where a proof stands, as people read it: "at block N, the tip", or "at block N, M under the tip T". */
-std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip);
+/**
+ * Whether a read failed because the link to the node refuses new dials for a while (pp-cpp-amp's "dial in backoff"):
+ * it says nothing of the account, and a read a little later can work. The error reaches the wallet as text (an account
+ * read keeps only its message), so this reads the text, here alone; another wording reads as a node that did not
+ * answer, which is said too.
+ */
+bool inBackoff(const std::string &error);
+
+/** What a proof shows and where it stands, as people read it: "proven at block N, the tip", or "proven absent at
+ * block N, M blocks under the tip T". */
+std::string provenWhere(bool exists, uint64_t provenAtBlock, const VerifiedTip &tip);
 
 /** Who signs for a proven account: its keys and threshold as the proof shows them. */
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account);
