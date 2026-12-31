@@ -3,6 +3,7 @@
 #include "ui/UiApp.h"
 
 #include "core/SharedFiles.h"
+#include "core/TransferFacts.h"
 #include "core/UnitNames.h"
 #include "ledger/common/Utilities.h"
 
@@ -273,7 +274,32 @@ void ReviewScreen::showOpen() {
     }
   }
   const std::vector<bool> detail = detailLines(summary);
+  // A transfer or a new account lists the rows a wallet confirms it with, the balances left out: the Signer reads no
+  // chain (AD005). The signature rows are left out too: the page states its deadline, its progress and its signers
+  // itself. The summary's own lines those rows restate are dropped by the shared rule (restatedByCheck).
+  TransferFacts facts;
+  facts.balances = false;
+  facts.signatures = false;
+  // The kind is read from the record, as moneyOf reads it. A batch gets no rows: what it moves is its builder's word,
+  // which the Signer does not have, so its fee would read as its total and its own lines would be dropped.
+  const op::Kind kind = op::kindOf(operation);
+  if (kind == op::Kind::Transfer || kind == op::Kind::NewAccount) {
+    facts.money = moneyOf(operation);
+  }
+  if (facts.money.batch) {
+    facts.money.known = false;
+  }
+  if (facts.money.known) {
+    facts.payer = facts.money.from ? accountLabel(*facts.money.from) : "";
+    facts.payee = facts.money.to ? accountLabel(*facts.money.to) : "";
+    for (auto &[label, value] : confirmationLines(facts)) {
+      view_.lines.push_back({std::move(label), std::move(value), false});
+    }
+  }
   for (const size_t i : order) {
+    if (facts.money.known && restatedByCheck(said.lines[i].keyed.label.key)) {
+      continue;
+    }
     view_.lines.push_back({said.lines[i].label, namedIn(said.lines[i].value, known), detail[i]});
     view_.detailCount += detail[i] ? 1 : 0;
   }

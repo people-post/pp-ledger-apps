@@ -11,34 +11,49 @@
       <p class="sub" data-if="signers != 'unknown'">Its operations are signed by {{signers}} of its keys.</p>
     </div>
     <div class="card">
-      <p class="title">New transfer</p>
-      <label>To account (its number)</label>
-      <input id="transfer-to" class="field" type="text" data-value="to" data-attrif-disabled="busy"/>
-      <label>Amount, in {{native_units}}</label>
-      <input id="transfer-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
-      <p class="muted" id="transfer-units">{{units_hint}}</p>
-      <div class="fold-group">
-        <input type="checkbox" id="fold-transfer-more" class="fold-toggle"/>
-        <label for="fold-transfer-more" id="transfer-more" class="fold"><span class="grow">More options: fee, signing deadline, text for the signers</span><span class="chev">&#x203A;</span></label>
-        <div class="fold-body">
-          <div class="row">
-            <div class="grow">
-              <label>Fee, in {{native_units}}</label>
-              <input id="transfer-fee" class="field" type="text" data-value="fee" data-attrif-disabled="busy"/>
+      <p class="title" data-if="!has_pending">New transfer</p>
+      <p class="title" data-if="has_pending">Check the transfer</p>
+      <div data-if="!has_pending">
+        <label>To account (its number)</label>
+        <input id="transfer-to" class="field" type="text" data-value="to" data-attrif-disabled="busy"/>
+        <label>Amount, in {{native_units}}</label>
+        <input id="transfer-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
+        <p class="muted" id="transfer-units">{{units_hint}}</p>
+        <div class="fold-group">
+          <input type="checkbox" id="fold-transfer-more" class="fold-toggle"/>
+          <label for="fold-transfer-more" id="transfer-more" class="fold"><span class="grow">More options: fee, signing deadline, text for the signers</span><span class="chev">&#x203A;</span></label>
+          <div class="fold-body">
+            <div class="row">
+              <div class="grow">
+                <label>Fee, in {{native_units}}</label>
+                <input id="transfer-fee" class="field" type="text" data-value="fee" data-attrif-disabled="busy"/>
+              </div>
+              <div class="grow">
+                <label>Signing deadline (hours)</label>
+                <input id="transfer-hours" class="field" type="text" data-value="valid_hours" data-event-change="hours_edited()" data-attrif-disabled="busy"/>
+              </div>
             </div>
-            <div class="grow">
-              <label>Signing deadline (hours)</label>
-              <input id="transfer-hours" class="field" type="text" data-value="valid_hours" data-event-change="hours_edited()" data-attrif-disabled="busy"/>
-            </div>
+            <label>Text the signers see (optional, shown as yours)</label>
+            <input id="transfer-notes" class="field" type="text" data-value="notes" data-attrif-disabled="busy"/>
+            <p class="muted">The deadline is how long this file can be signed, up to the chain's longest.</p>
+            <p class="warning" data-if="hours_warning != ''">{{hours_warning}}</p>
           </div>
-          <label>Text the signers see (optional, shown as yours)</label>
-          <input id="transfer-notes" class="field" type="text" data-value="notes" data-attrif-disabled="busy"/>
-          <p class="muted">The deadline is how long this file can be signed, up to the chain's longest.</p>
-          <p class="warning" data-if="hours_warning != ''">{{hours_warning}}</p>
+        </div>
+        <div class="actions">
+          <button id="transfer-make" class="primary big" data-event-click="transfer_make()" data-attrif-disabled="busy">Check the transfer</button>
         </div>
       </div>
-      <div class="actions">
-        <button id="transfer-make" class="primary big" data-event-click="transfer_make()" data-attrif-disabled="busy">Make the operation…</button>
+      <div data-if="has_pending">
+        <div class="facts" id="transfer-check">
+          <div class="item" data-for="line : lines">
+            <span class="label">{{line.label}}</span>
+            <span class="value">{{line.value}}</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="transfer-file" class="primary big" data-event-click="transfer_file()" data-attrif-disabled="busy">Make the operation file…</button>
+          <button id="transfer-cancel" class="neutral" data-event-click="transfer_cancel()" data-attrif-disabled="busy">Cancel</button>
+        </div>
       </div>
       <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
       <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
