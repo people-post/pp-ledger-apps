@@ -10,6 +10,9 @@ text: only the view's own bindings bind); a {{i18n:key}} in a view (assets/views
 data-* attribute (an expression), in an attribute not in double quotes, or, for a text with {placeholders}, in any
 attribute (only element text binds); and a key the C++ asks for (`.text("key"` or `tr("key"`, or `counted("key"` and its .one and .other, in src/, tests aside) that
 en.json lacks.
+Keys under "op." are pp-ledger's summary phrases: their English is the library's own (summaryKeys()), so en.json holds
+none and another catalog may; whether a catalog has every one, with the library's placeholders, is the C++ test
+src/core/tests/summary_words_test.cpp, which links the library.
 Exit 0 when clean.
 """
 
@@ -22,6 +25,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCALES = ROOT / "assets" / "locales"
 VIEWS = ROOT / "assets" / "views"
 SOURCES = ROOT / "src"
+LIBRARY = "op."  # pp-ledger's summary phrases (see above)
 CODE_KEY = re.compile(r'(?:\.text|\btr)\(\s*"([A-Za-z0-9_.]+)"')
 COUNTED_KEY = re.compile(r'\bcounted\(\s*"([A-Za-z0-9_.]+)"')
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.]*)\}")
@@ -62,12 +66,16 @@ def main():
     if english is None:
         problems.append("assets/locales/en.json: missing, and it is the source of every key")
         english = {}
+    for key in sorted(k for k in english if k.startswith(LIBRARY)):
+        problems.append(f"assets/locales/en.json: \"{key}\" is a library phrase, whose English is the library's")
     for tag, strings in catalogs.items():
         if tag == "en":
             continue
         for key in sorted(set(english) - set(strings)):
             problems.append(f"assets/locales/{tag}.json: lacks \"{key}\"")
         for key in sorted(set(strings) - set(english)):
+            if key.startswith(LIBRARY):
+                continue
             problems.append(f"assets/locales/{tag}.json: \"{key}\" is not in en.json")
         for key in sorted(set(english) & set(strings)):
             if set(PLACEHOLDER.findall(english[key])) != set(PLACEHOLDER.findall(strings[key])):

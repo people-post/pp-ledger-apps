@@ -10,7 +10,7 @@
 #include <chrono>
 #include <ctime>
 #include <filesystem>
-#include <regex>
+#include <numeric>
 
 namespace apps::ui_host {
 
@@ -247,7 +247,8 @@ void ReviewScreen::showOpen() {
   view_.signable.clear();
   view_.copies.clear();
   view_.file = originText(meta.origin, true);
-  view_.title = summary.title;
+  const SaidSummary said = saySummary(summary);
+  view_.title = said.title;
   view_.readOnly = meta.status == OperationStatus::Submitted;
   view_.readOnlyLine = !view_.readOnly ? ""
                        : meta.block != 0 ? i18n::tr("review.read_only_in", {{"block", std::to_string(meta.block)}})
@@ -257,12 +258,27 @@ void ReviewScreen::showOpen() {
   const auto book = AddressBook::load(session_.vault);
   const AddressBook names = book ? book.value() : AddressBook{};
   const auto known = keyNames(names, keys);
-  view_.headline = namedIn(summary.headline, known);
-  // Each line keeps its own mark, so the genesis order below moves it with the line.
+  view_.headline = namedIn(said.headline, known);
+  // A genesis shows who holds the chain first (its network, when it starts, its key sets: "2 of 3: …"), then its
+  // settings; each line keeps its own mark as it moves. Lines are known by the library's keys, never by their words.
+  std::vector<size_t> order(said.lines.size());
+  std::iota(order.begin(), order.end(), size_t{0});
+  std::string starts;
+  if (operation.kind == op::Kind::Genesis) {
+    std::stable_partition(order.begin(), order.end(), [&said](size_t i) {
+      const auto &keyed = said.lines[i].keyed;
+      return keyed.label.key == "op.line.network" || keyed.label.key == "op.line.starts" ||
+             says(keyed.value, "op.value.keys");
+    });
+    for (const auto &line : said.lines) {
+      if (line.keyed.label.key == "op.line.starts") {
+        starts = i18n::tr("review.starts", {{"time", line.value}});
+      }
+    }
+  }
   const std::vector<bool> detail = detailLines(summary);
-  for (size_t i = 0; i < summary.lines.size(); ++i) {
-    const auto &[label, value] = summary.lines[i];
-    view_.lines.push_back({label, namedIn(value, known), detail[i]});
+  for (const size_t i : order) {
+    view_.lines.push_back({said.lines[i].label, namedIn(said.lines[i].value, known), detail[i]});
     view_.detailCount += detail[i] ? 1 : 0;
   }
   // What it sets beyond the deciding lines, then its amounts as the chain holds them (AD011): one fold.
@@ -281,19 +297,6 @@ void ReviewScreen::showOpen() {
   view_.detailLabel = sets == 0 ? i18n::tr("review.base.in", {{"units", baseUnits()}})
                       : base    ? i18n::counted("review.more_sets_and", static_cast<uint64_t>(sets), {{"units", baseUnits()}})
                                 : i18n::counted("review.more_sets", static_cast<uint64_t>(sets));
-  std::string starts;
-  if (operation.kind == op::Kind::Genesis) {
-    // Who holds the chain first (keys, accounts: "2 of 3: …"), then its settings.
-    static const std::regex keySet(R"(\d+ of \d+:)");
-    std::stable_partition(view_.lines.begin(), view_.lines.end(), [](const views::ReviewLine &line) {
-      return line.label == "Network" || line.label == "Starts" || std::regex_search(line.value, keySet);
-    });
-    for (const auto &line : view_.lines) {
-      if (line.label == "Starts") {
-        starts = "Starts " + line.value;
-      }
-    }
-  }
   view_.expired = expired(summary, now());
   view_.deadline = summary.validUntil != 0
                        ? i18n::tr("review.sign_by", {{"time", pp::ledger::utl::formatTimestampLocal(summary.validUntil)}})

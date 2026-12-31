@@ -383,7 +383,7 @@ KeptList OperationStore::list() const {
           {id, "This version cannot show what the kept operation " + id + " does: " + summary.error().message, false});
       continue;
     }
-    const auto &s = summary.value();
+    const SaidSummary s = saySummary(summary.value());
     out.entries.push_back({std::move(stored.value().meta), s.headline.empty() ? s.title : s.headline});
   }
   std::sort(out.entries.begin(), out.entries.end(), [](const ListedEntry &a, const ListedEntry &b) {

@@ -286,9 +286,13 @@ TEST(TransferFactsTest, TheWalletsCheckListsItsRowsThenItsAmountsInBaseUnits) {
   const auto lines = checkLines(aTransfer(), nativeSend(), named, 1);
   ASSERT_TRUE(lines) << lines.error().message;
   ASSERT_FALSE(lines.value().empty());
-  EXPECT_EQ(lines.value().front().first, "What");
-  EXPECT_EQ(lines.value().back().first, "Fee, in " + apps::baseUnits());
-  EXPECT_EQ(lines.value().back().second, "1");
+  EXPECT_EQ(lines.value().front().label, "What");
+  EXPECT_EQ(lines.value().back().label, "Fee, in " + apps::baseUnits());
+  EXPECT_EQ(lines.value().back().value, "1");
+  for (const auto &row : lines.value()) {
+    EXPECT_TRUE(row.key != "op.line.to" && row.key != "op.line.amount" && row.key != "op.line.fee")
+        << "the summary's own " << row.label << " line is restated by the check's rows, so it is dropped by its key";
+  }
 }
 
 TEST(TransferFactsTest, ACheckWhoseSummaryCannotBeMadeIsRefusedNotShownEmpty) {

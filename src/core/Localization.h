@@ -38,6 +38,11 @@ public:
   std::string text(const std::string &key) const;
   /** text(key) with each `{name}` replaced by args[name]; a placeholder with no value stays as written. */
   std::string text(const std::string &key, const std::map<std::string, std::string> &args) const;
+  /**
+   * The language's own text for `key`, with no English fallback: null when it has none (always, in English). For
+   * words whose English is another's (pp-ledger's summary templates, op.*), which say English their own way.
+   */
+  const std::string *own(const std::string &key) const;
 
 private:
   std::string language_ = "en";

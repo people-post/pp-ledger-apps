@@ -173,6 +173,11 @@ std::string Catalog::text(const std::string &key) const {
   return key;
 }
 
+const std::string *Catalog::own(const std::string &key) const {
+  const auto it = chosen_.find(key);
+  return it == chosen_.end() ? nullptr : &it->second;
+}
+
 std::string Catalog::text(const std::string &key, const std::map<std::string, std::string> &args) const {
   return replacePlaceholders(text(key), [&](const std::string &name, const std::string &written) {
     const auto it = args.find(name);

@@ -1414,8 +1414,8 @@ bool WalletAction::present(pp::ledger::operation::Operation operation, std::opti
     say(i18n::tr("common.sentence", {{"text", lines.error().message}}));
     return false;
   }
-  for (auto &[label, value] : lines.value()) {
-    lines_.push_back({std::move(label), std::move(value)});
+  for (auto &row : lines.value()) {
+    lines_.push_back({std::move(row.label), std::move(row.value), std::move(row.key)});
   }
   canSend_ = mine.size() >= needed;
   signers_ = i18n::tr(signedByRecovery_ ? "wallet.action.signers.recovery" : "wallet.action.signers.account",
@@ -1788,7 +1788,7 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
             {i18n::tr("wallet.pay.reference"), request.reference},
             {i18n::tr("wallet.pay.ends"), pp::ledger::utl::formatTimestampLocal(request.expires_at / 1000)},
         };
-        auto network = std::find_if(lines_.begin(), lines_.end(), [](const Line &l) { return l.label == "Network"; });
+        auto network = std::find_if(lines_.begin(), lines_.end(), [](const Line &l) { return l.key == "op.line.network"; });
         lines_.insert(network != lines_.end() ? network + 1 : lines_.begin() + (lines_.empty() ? 0 : 1), asked.begin(),
                       asked.end());
         say("", i18n::tr(payAgain_ ? "wallet.pay.again" : "wallet.pay.check"));

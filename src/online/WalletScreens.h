@@ -273,6 +273,7 @@ public:
   struct Line {
     std::string label;
     std::string value;
+    std::string key; ///< the library's key for a summary line's label (net::CheckRow), else ""
   };
   /** An account the action can be made from, in the picker: its number (plain digits) and its name as shown. */
   struct Choice {

@@ -185,6 +185,13 @@ Every app reads in English or Simplified Chinese (`zh-Hans`), and more languages
   in a plain attribute in double quotes, never in a `data-*` attribute (those hold expressions), and a text with
   placeholders only in element text (an attribute does not bind); the check refuses the others. Screens' own words in
   C++ take `i18n::catalog().text(key, {{name, value}})`.
+- **What an operation does, in the language.** pp-ledger says a summary as keyed phrases with English templates
+  (`summaryKeys()`); a catalog holds its own templates under the same `op.*` keys, and English holds none (its English
+  is the library's). `saySummary` says a summary from them, all or nothing: when any phrase does not say, the whole
+  summary is the library's English, never a mix. Its text is bound as it is, never through a view's pass. Code finds
+  a summary line by its key (`op.line.network`), never by its words. `src/core/tests/summary_words_test.cpp` links
+  the library and fails when a catalog lacks a phrase or its placeholders differ. Words that another layer writes
+  freely (errors, names, notes) are shown as written, in its language.
 - **A missing text is English.** A key a catalog lacks shows its English text, never the key or nothing.
 - **The catalogs ship inside the app** and are never fetched: a sign screen's words tell a person what they sign.
 - **The choice.** The Language choice on the vault's page (System, English, 简体中文) is kept in `settings.json`

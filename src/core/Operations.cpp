@@ -1,15 +1,64 @@
 #include "core/Operations.h"
 
+#include "core/Localization.h"
 #include "core/SharedFiles.h"
 #include "core/TokenUnits.h"
 #include "ledger/common/Utilities.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cstdio>
 #include <filesystem>
 
 namespace apps {
 
 namespace op = pp::ledger::operation;
+
+SaidSummary saySummary(const op::Summary &summary) {
+  // The phrases are the summary's only when their English is its text: a summary made by hand has none.
+  const bool keyed = summary.keyed.lines.size() == summary.lines.size() && summary.keyed.title.text == summary.title &&
+                     summary.keyed.headline.text == summary.headline;
+  SaidSummary english{summary.title, summary.headline, {}, false};
+  for (size_t i = 0; i < summary.lines.size(); ++i) {
+    english.lines.push_back(
+        {summary.lines[i].first, summary.lines[i].second, keyed ? summary.keyed.lines[i] : op::SummaryLine{}});
+  }
+  const i18n::Catalog &catalog = i18n::catalog();
+  if (!keyed || catalog.language() == "en") {
+    return english;
+  }
+  const op::TemplateOf templateOf = [&catalog](const std::string &key) { return catalog.own(key); };
+  const auto say = [&templateOf](const op::Phrase &phrase, std::string &into) {
+    auto text = op::render(phrase, templateOf);
+    if (text) {
+      into = std::move(text.value());
+    }
+    return text.has_value();
+  };
+  SaidSummary said = english;
+  said.inLanguage = true;
+  bool whole = say(summary.keyed.title, said.title) && say(summary.keyed.headline, said.headline);
+  for (size_t i = 0; whole && i < said.lines.size(); ++i) {
+    whole = say(said.lines[i].keyed.label, said.lines[i].label) && say(said.lines[i].keyed.value, said.lines[i].value);
+  }
+  if (!whole) {
+    static std::atomic<bool> logged{false};
+    if (!logged.exchange(true)) {
+      std::fprintf(stderr, "i18n: a summary is not said in %s (a template missing or unlike the library's): English\n",
+                   catalog.language().c_str());
+    }
+    return english;
+  }
+  return said;
+}
+
+bool says(const op::Phrase &phrase, const std::string &key) {
+  if (phrase.key == key) {
+    return true;
+  }
+  return std::any_of(phrase.args.begin(), phrase.args.end(),
+                     [&key](const op::PhraseArg &arg) { return says(arg.value, key); });
+}
 
 pp::Roe<Summarized> summarizeOperation(const op::Operation &operation,
                                        const std::optional<op::ConfigBaseline> &against) {
@@ -45,12 +94,19 @@ pp::Roe<Summarized> pairSummaries(op::Summary shown, const op::Summary &base) {
   out.summary = std::move(shown);
   const op::Summary &s = out.summary;
   // The same summary but for its amounts' text: what differs holds an amount.
+  // Said as the summary is, in one language: the catalog's when both say whole, else the library's English.
+  const SaidSummary said = saySummary(s);
+  const SaidSummary saidBase = saySummary(base);
+  const bool inLanguage = said.inLanguage && saidBase.inLanguage;
   if (base.headline != s.headline) {
-    out.baseHeadline = base.headline;
+    out.baseHeadline = inLanguage ? saidBase.headline : base.headline;
   }
   for (size_t i = 0; i < s.lines.size(); ++i) {
     if (base.lines[i].second != s.lines[i].second) {
-      out.baseLines.emplace_back(s.lines[i].first + ", in " + baseUnitsInEnglish(), base.lines[i].second);
+      out.baseLines.emplace_back(
+          inLanguage ? i18n::tr("summary.base_line", {{"label", said.lines[i].label}, {"units", baseUnits()}})
+                     : s.lines[i].first + ", in " + baseUnitsInEnglish(),
+          inLanguage ? saidBase.lines[i].value : base.lines[i].second);
     }
   }
   return out;
