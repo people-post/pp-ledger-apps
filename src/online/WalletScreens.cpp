@@ -46,6 +46,28 @@ int64_t now() {
 
 
 
+/** The tip's figures for the home page: green when proven at a fresh tip, amber when it is older than an epoch. */
+views::TipFacts tipFacts(const net::VerifiedTip &tip) {
+  views::TipFacts f;
+  f.block = plainNumber(tip.height); // a block number reads as the other block numbers do, never grouped
+  f.age = ago(tip.timestamp);
+  uint64_t epoch = 0;
+  if (tip.slotDuration != 0 && tip.slotsPerEpoch <= std::numeric_limits<uint64_t>::max() / tip.slotDuration) {
+    epoch = tip.slotDuration * tip.slotsPerEpoch;
+  }
+  f.stale = !tip.fresh || olderThanEpoch(tip.timestamp, now(), epoch);
+  f.proven = tip.fresh;
+  f.proof = tip.fresh ? i18n::tr("accounts.tip_proven") : i18n::tr("accounts.tip_not_current");
+  if (!tip.fresh && net::clockBehind(tip.timestamp, now())) {
+    f.note = i18n::tr("accounts.tip_ahead");
+  } else if (!tip.fresh) {
+    f.note = i18n::tr("accounts.tip_too_old");
+  } else if (f.stale) {
+    f.note = i18n::tr("accounts.tip_epoch_old");
+  }
+  return f;
+}
+
 /** An account as a sentence names it: its name in this wallet with its number, else its number alone. */
 std::string accountName(uint64_t id, const std::string &name) {
   return name.empty() ? i18n::tr("wallet.unnamed", {{"id", plainNumber(id)}})
@@ -469,6 +491,7 @@ void AccountsScreen::say(const std::string &error, const std::string &notice) {
 void AccountsScreen::willShow() {
   show();
   if (!desk_.verifier()) {
+    view_.tip = {};
     view_.tipLine = i18n::tr("wallet.no_network");
     say(i18n::tr("wallet.pin_first"));
     return;
@@ -482,7 +505,8 @@ void AccountsScreen::show() {
   view_.watching.clear();
   view_.canSend = false;
   view_.canReceive = false;
-  view_.tipLine = tip_;
+  view_.tip = tip_;
+  view_.tipLine = tipLine_;
   uint64_t total = 0;
   // Sums of numbers a network gives stop at their type's most instead of wrapping, and the page says "at least".
   bool totalCapped = false;
@@ -602,8 +626,9 @@ void AccountsScreen::read() {
           }
           return;
         }
-        tip_ = *tip ? i18n::tr("wallet.tip", {{"tip", tipText(**tip)}})
-                     : i18n::tr("wallet.tip_not_verified", {{"error", tipError->empty() ? error : *tipError}});
+        tip_ = *tip ? tipFacts(**tip) : views::TipFacts{};
+        tipLine_ = *tip ? std::string()
+                        : i18n::tr("wallet.tip_not_verified", {{"error", tipError->empty() ? error : *tipError}});
         const auto held = heldKeys(session_);
         for (const auto &[token, symbol] : *symbols) {
           desk_.seen.symbols[token] = symbol;
@@ -700,22 +725,28 @@ void AccountsScreen::removeChecked() {
   say("", i18n::tr("wallet.removed", {{"id", std::to_string(id)}}));
 }
 
+void AccountsScreen::sayAdd(const std::string &error) {
+  view_.addError = error;
+  refresh();
+}
+
 void AccountsScreen::add() {
+  view_.addError.clear();
   const std::string typed = trimmed(view_.newNumber);
   if (typed.empty()) {
-    say(i18n::tr("wallet.add.type"));
+    sayAdd(i18n::tr("wallet.add.type"));
     return;
   }
   auto follow = [this](uint64_t id) {
     auto &accounts = desk_.book().accounts;
     if (std::any_of(accounts.begin(), accounts.end(), [&](const wallet::FollowedAccount &a) { return a.id == id; })) {
-      say(i18n::tr("wallet.add.listed"));
+      sayAdd(i18n::tr("wallet.add.listed"));
       return;
     }
     accounts.push_back({id, trimmed(view_.newName)});
     if (auto saved = desk_.save(); !saved) {
       accounts.pop_back();
-      say(saved.error().message);
+      sayAdd(saved.error().message);
       return;
     }
     view_.newNumber.clear();
@@ -750,7 +781,7 @@ void AccountsScreen::add() {
           return; // the id is the old network's
         }
         if (!error.empty()) {
-          say(i18n::tr("common.sentence", {{"text", error}}));
+          sayAdd(i18n::tr("common.sentence", {{"text", error}}));
           return;
         }
         follow(*found);
@@ -2364,6 +2395,7 @@ void AccountRecoveryScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("change_keys", &changeKeys_.rows);
   model.Bind("change_needed", &changeNeeded_);
   model.Bind("change_days", &changeDays_);
+  model.Bind("where", &where_);
   model.BindEventCallback("recov_set_card", &AccountRecoveryScreen::addSetCard, this);
   model.BindEventCallback("recov_set_drop", &AccountRecoveryScreen::dropSetKey, this);
   model.BindEventCallback("recov_set", &AccountRecoveryScreen::setIt, this);
@@ -2379,6 +2411,7 @@ void AccountRecoveryScreen::bind(ui::DataModelConstructor &model) {
 }
 
 void AccountRecoveryScreen::willShow() {
+  where_.clear();
   clearPending();
   actedOn_.reset();
   now_.clear();
@@ -2479,14 +2512,16 @@ std::string AccountRecoveryScreen::acceptDroppedFiles(const std::vector<std::str
   return i18n::tr("wallet_recovery.drop_which_list");
 }
 
-void AccountRecoveryScreen::addSetCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { addCard(setKeys_); }
+void AccountRecoveryScreen::addSetCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { where_ = "set"; addCard(setKeys_); }
 
 void AccountRecoveryScreen::dropSetKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "set";
   setKeys_.drop(indexArg(args));
   refresh();
 }
 
 void AccountRecoveryScreen::setIt(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "set";
   const auto from = fromAccount();
   auto needed = parseNumber(setNeeded_);
   auto days = parseNumber(days_);
@@ -2560,9 +2595,10 @@ void AccountRecoveryScreen::bySet(
   });
 }
 
-void AccountRecoveryScreen::addNewCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { addCard(newKeys_); }
+void AccountRecoveryScreen::addNewCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { where_ = "new"; addCard(newKeys_); }
 
 void AccountRecoveryScreen::makeNewKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "new";
   auto id = parseNumber(target_);
   if (!id) {
     say(i18n::tr("wallet.recovery.type_target_first"));
@@ -2577,11 +2613,13 @@ void AccountRecoveryScreen::makeNewKey(ui::DataModelHandle, ui::Event &, const u
 }
 
 void AccountRecoveryScreen::dropNewKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "new";
   newKeys_.drop(indexArg(args));
   refresh();
 }
 
 void AccountRecoveryScreen::announce(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "new";
   auto needed = parseNumber(newNeeded_);
   if (newKeys_.keys.empty()) {
     say(i18n::tr("wallet.recovery.new_cards"));
@@ -2608,6 +2646,7 @@ void AccountRecoveryScreen::announce(ui::DataModelHandle, ui::Event &, const ui:
 }
 
 void AccountRecoveryScreen::withdraw(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "new";
   bySet(
       i18n::tr("wallet.recovery.proving_withdraw"),
       [](uint64_t target, const pp::ledger::UserAccount &state, const net::ChainInfo &chain) {
@@ -2619,15 +2658,18 @@ void AccountRecoveryScreen::withdraw(ui::DataModelHandle, ui::Event &, const ui:
 }
 
 void AccountRecoveryScreen::addChangeCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "change";
   addCard(changeKeys_);
 }
 
 void AccountRecoveryScreen::dropChangeKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  where_ = "change";
   changeKeys_.drop(indexArg(args));
   refresh();
 }
 
 void AccountRecoveryScreen::change(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "change";
   auto needed = parseNumber(changeNeeded_);
   auto days = parseNumber(changeDays_);
   if (changeKeys_.keys.empty()) {
@@ -2661,6 +2703,7 @@ void AccountRecoveryScreen::change(ui::DataModelHandle, ui::Event &, const ui::V
 }
 
 void AccountRecoveryScreen::remove(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  where_ = "change";
   bySet(
       i18n::tr("wallet.recovery.proving_remove"),
       [](uint64_t target, const pp::ledger::UserAccount &state, const net::ChainInfo &chain) {

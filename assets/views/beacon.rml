@@ -14,7 +14,7 @@
         the beacon. If no beacon holds that key, no blocks are made until one does.</p>
       <p class="muted">In force: {{current}}. The certificate makes the new key generation {{next}}.</p>
       <div class="row">
-        <button id="beacon-card" style="margin-bottom: 12dp;" data-event-click="beacon_card()" data-attrif-disabled="busy">Choose its key card…</button>
+        <button id="beacon-card" data-event-click="beacon_card()" data-attrif-disabled="busy">Choose its key card…</button>
         <span data-if="chosen != ''">{{chosen}}</span>
       </div>
       <label>Gateway relays (optional)</label>
@@ -22,16 +22,19 @@
       <input id="beacon-hints" class="field" type="text" data-value="hints" data-attrif-disabled="busy"/>
       <div class="row">
         <div class="grow">
-          <label>Hours the signers have</label>
-          <input id="form-hours" class="field" type="text" data-value="valid_hours" data-attrif-disabled="busy"/>
+          <label>Signing deadline (hours)</label>
+          <input id="form-hours" class="field" type="text" data-value="valid_hours" data-event-change="hours_edited()" data-attrif-disabled="busy"/>
         </div>
         <div class="grow">
-          <label>Notes for the signers (optional, shown as yours)</label>
+          <label>Text the signers see</label>
           <input id="form-notes" class="field" type="text" data-value="notes" data-attrif-disabled="busy"/>
         </div>
       </div>
-      <button id="beacon-make" class="primary" data-event-click="beacon_make()" data-attrif-disabled="busy">Make the certificate…</button>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <p class="muted">The deadline is how long this file can be signed, up to the chain's longest. The text is optional and shown as yours.</p>
+      <p class="warning" data-if="hours_warning != ''">{{hours_warning}}</p>
+      <div class="actions"><button id="beacon-make" class="primary" data-event-click="beacon_make()" data-attrif-disabled="busy">Make the certificate…</button></div>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
   </div>

@@ -14,15 +14,19 @@
         </div>
       </div>
       <p class="muted">{{signers}}</p>
-      <div class="row">
+      <div class="actions">
         <button id="action-send" class="primary" data-if="can_send" data-event-click="action_send()" data-attrif-disabled="busy">{{i18n:common.sign_and_send}}</button>
         <button id="action-file" data-event-click="action_file()" data-attrif-disabled="busy">{{i18n:common.save_operation_file}}</button>
-        <button id="action-cancel" data-event-click="action_cancel()" data-attrif-disabled="busy">{{i18n:common.cancel}}</button>
+        <button id="action-cancel" class="neutral" data-event-click="action_cancel()" data-attrif-disabled="busy">{{i18n:common.cancel}}</button>
       </div>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
+      <p class="error" data-if="error != ''">{{error}}</p>
     </div>
-    <p class="notice" data-if="notice != ''">{{notice}}</p>
-    <p class="error" data-if="error != ''">{{error}}</p>
     <div data-if="!has_pending">
+      <div class="busy" data-if="busy &amp;&amp; where == ''"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == ''">{{notice}}</p>
+      <p class="error" data-if="error != '' &amp;&amp; where == ''">{{error}}</p>
       <div class="card" data-if="has_chosen">
         <h1>{{i18n:wallet_recovery.title}}</h1>
         <p class="muted">{{i18n:wallet_recovery.text}}</p>
@@ -33,9 +37,9 @@
           <p class="muted">{{i18n:wallet_recovery.set_text}}</p>
           <div class="item" data-for="k : set_keys">
             <span class="grow">{{k.name}} <span class="muted fp">{{k.fingerprint}}</span></span>
-            <button class="small" data-event-click="recov_set_drop(it_index)">{{i18n:common.remove}}</button>
+            <button class="small danger" data-event-click="recov_set_drop(it_index)">{{i18n:common.remove}}</button>
           </div>
-          <button id="recovery-add-card" data-event-click="recov_set_card()" data-attrif-disabled="busy">{{i18n:common.add_key_card}}</button>
+          <div class="actions"><button id="recovery-add-card" data-event-click="recov_set_card()" data-attrif-disabled="busy">{{i18n:common.add_key_card}}</button></div>
           <div class="row">
             <div class="grow">
               <label>{{i18n:wallet_recovery.needed}}</label>
@@ -46,7 +50,10 @@
               <input id="recovery-days" class="field" type="text" data-value="days"/>
             </div>
           </div>
-          <button id="recovery-set" class="primary" data-event-click="recov_set()" data-attrif-disabled="busy">{{i18n:wallet_recovery.set}}</button>
+          <div class="actions"><button id="recovery-set" class="risky" data-event-click="recov_set()" data-attrif-disabled="busy">{{i18n:wallet_recovery.set}}</button></div>
+          <div class="busy" data-if="busy &amp;&amp; where == 'set'"><span class="spinner"></span><span>{{notice}}</span></div>
+          <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'set'">{{notice}}</p>
+          <p class="error" data-if="error != '' &amp;&amp; where == 'set'">{{error}}</p>
         </div>
       </div>
       <div class="card">
@@ -58,25 +65,28 @@
         <p class="muted">{{i18n:wallet_recovery.new_text}}</p>
         <div class="item" data-for="k : new_keys">
           <span class="grow">{{k.name}} <span class="muted fp">{{k.fingerprint}}</span></span>
-          <button class="small" data-event-click="recov_new_drop(it_index)">{{i18n:common.remove}}</button>
+          <button class="small danger" data-event-click="recov_new_drop(it_index)">{{i18n:common.remove}}</button>
         </div>
-        <div class="row">
+        <div class="actions">
           <button id="recover-add-card" data-event-click="recov_new_card()" data-attrif-disabled="busy">{{i18n:wallet_recovery.new_card}}</button>
           <button id="recover-new-key" data-event-click="recov_new_key()" data-attrif-disabled="busy">{{i18n:wallet_recovery.new_key}}</button>
         </div>
         <label>{{i18n:wallet_recovery.new_needed}}</label>
         <input id="recover-needed" class="field" type="text" data-value="new_needed"/>
-        <div class="row">
-          <button id="recover-announce" class="primary" data-event-click="recov_announce()" data-attrif-disabled="busy">{{i18n:wallet_recovery.announce}}</button>
-          <button id="recover-withdraw" data-event-click="recov_withdraw()" data-attrif-disabled="busy">{{i18n:wallet_recovery.withdraw}}</button>
+        <div class="actions">
+          <button id="recover-announce" class="risky" data-event-click="recov_announce()" data-attrif-disabled="busy">{{i18n:wallet_recovery.announce}}</button>
+          <button id="recover-withdraw" class="neutral" data-event-click="recov_withdraw()" data-attrif-disabled="busy">{{i18n:wallet_recovery.withdraw}}</button>
         </div>
+        <div class="busy" data-if="busy &amp;&amp; where == 'new'"><span class="spinner"></span><span>{{notice}}</span></div>
+        <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'new'">{{notice}}</p>
+        <p class="error" data-if="error != '' &amp;&amp; where == 'new'">{{error}}</p>
         <h2>{{i18n:wallet_recovery.change_title}}</h2>
         <p class="muted">{{i18n:wallet_recovery.change_text}}</p>
         <div class="item" data-for="k : change_keys">
           <span class="grow">{{k.name}} <span class="muted fp">{{k.fingerprint}}</span></span>
-          <button class="small" data-event-click="recov_change_drop(it_index)">{{i18n:common.remove}}</button>
+          <button class="small danger" data-event-click="recov_change_drop(it_index)">{{i18n:common.remove}}</button>
         </div>
-        <button id="change-add-card" data-event-click="recov_change_card()" data-attrif-disabled="busy">{{i18n:common.add_key_card}}</button>
+        <div class="actions"><button id="change-add-card" data-event-click="recov_change_card()" data-attrif-disabled="busy">{{i18n:common.add_key_card}}</button></div>
         <div class="row">
           <div class="grow">
             <label>{{i18n:wallet_recovery.needed}}</label>
@@ -87,10 +97,13 @@
             <input id="change-days" class="field" type="text" data-value="change_days"/>
           </div>
         </div>
-        <div class="row">
-          <button id="change-set" data-event-click="recov_change()" data-attrif-disabled="busy">{{i18n:wallet_recovery.change}}</button>
-          <button id="change-remove" data-event-click="recov_remove()" data-attrif-disabled="busy">{{i18n:wallet_recovery.remove}}</button>
+        <div class="actions">
+          <button id="change-set" class="risky" data-event-click="recov_change()" data-attrif-disabled="busy">{{i18n:wallet_recovery.change}}</button>
+          <button id="change-remove" class="danger" data-event-click="recov_remove()" data-attrif-disabled="busy">{{i18n:wallet_recovery.remove}}</button>
         </div>
+        <div class="busy" data-if="busy &amp;&amp; where == 'change'"><span class="spinner"></span><span>{{notice}}</span></div>
+        <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'change'">{{notice}}</p>
+        <p class="error" data-if="error != '' &amp;&amp; where == 'change'">{{error}}</p>
       </div>
     </div>
   </div>

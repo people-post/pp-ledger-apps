@@ -12,10 +12,11 @@
       <label>Issuer account (its number)</label>
       <div class="row">
         <input id="token-account" class="field grow" type="text" data-value="account" data-attrif-disabled="busy"/>
-        <button id="token-save" style="margin-bottom: 12dp;" data-event-click="token_save()" data-attrif-disabled="busy">Check and save</button>
+        <button id="token-save" data-event-click="token_save()" data-attrif-disabled="busy">Check and save</button>
       </div>
       <p id="token-warning" class="error" data-if="warning != ''">{{warning}}</p>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
       <div class="facts">
         <div class="item" data-for="fact : facts">

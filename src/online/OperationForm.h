@@ -19,7 +19,7 @@ public:
       : online_(online), made_(std::move(made)) {}
 
 protected:
-  /** Bind the shared fields: valid_hours, notes, error, notice, busy. */
+  /** Bind the shared fields: valid_hours, notes, hours_warning, error, notice, busy. */
   void bindForm(ui::DataModelConstructor &model);
   void say(const std::string &error, const std::string &notice = "");
 
@@ -46,9 +46,14 @@ protected:
   bool busy_{false};
 
 private:
+  /** The deadline field was edited: warn at once when it passes the longest window the chain allows (once known). */
+  void hoursEdited(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   std::function<void(const std::string &)> made_;
   std::string validHours_{"24"};
   std::string notes_;
+  std::string hoursWarning_;
+  /** The chain's longest validity window, learned from the first chain read a make does; 0 until then. */
+  uint64_t longestSeconds_{0};
 };
 
 int64_t nowSeconds();

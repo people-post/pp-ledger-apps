@@ -20,9 +20,16 @@ int64_t nowSeconds() {
 void OperationForm::bindForm(ui::DataModelConstructor &model) {
   model.Bind("valid_hours", &validHours_);
   model.Bind("notes", &notes_);
+  model.Bind("hours_warning", &hoursWarning_);
+  model.BindEventCallback("hours_edited", &OperationForm::hoursEdited, this);
   model.Bind("error", &error_);
   model.Bind("notice", &notice_);
   model.Bind("busy", &busy_);
+}
+
+void OperationForm::hoursEdited(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  hoursWarning_ = hoursOverLimit(validHours_, longestSeconds_);
+  refresh();
 }
 
 void OperationForm::say(const std::string &error, const std::string &notice) {
@@ -54,12 +61,14 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
   auto made = std::make_shared<op::Operation>();
   const int64_t validFor = static_cast<int64_t>(hours.value()) * 3600;
   const std::string notes = notes_;
+  auto longest = std::make_shared<uint64_t>(0);
   online_.withChain(
-      [build = std::move(build), verifier, made, validFor, notes](net::ChainLink &link) -> std::string {
+      [build = std::move(build), verifier, made, longest, validFor, notes](net::ChainLink &link) -> std::string {
         auto chain = verifier->chain(link);
         if (!chain) {
           return chain.error().message;
         }
+        *longest = chain.value().meta.config.maxValidationTimespanSeconds;
         auto operation = build(link, *verifier, chain.value(), validFor, notes);
         if (!operation) {
           return operation.error().message;
@@ -67,8 +76,12 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
         *made = std::move(operation.value());
         return "";
       },
-      [this, made, suggested = std::move(suggested), confirm = std::move(confirm)](const std::string &error) {
+      [this, made, longest, suggested = std::move(suggested), confirm = std::move(confirm)](const std::string &error) {
         busy_ = false;
+        if (*longest != 0) {
+          longestSeconds_ = *longest;
+          hoursWarning_ = hoursOverLimit(validHours_, longestSeconds_);
+        }
         if (!error.empty()) {
           say(error + ".");
           return;
