@@ -15,6 +15,7 @@ public:
   RegistrarScreen(Online &online, ui_host::Session &session, std::function<void(const std::string &)> made)
       : OperationForm(online, std::move(made)), session_(session) {}
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
   struct OwnerKey {
     std::string name;
@@ -37,6 +38,8 @@ private:
   void makeAccount(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void makeAssignment(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void addKey(const std::string &publicKey, const std::string &name);
+  void addCardFile(const std::string &path);
+  void addPubFile(const std::string &path);
   /** The least fee for the keys listed, from the chain. */
   void updateFee();
 

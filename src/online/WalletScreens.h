@@ -477,6 +477,7 @@ class OpenAccountScreen : public WalletAction {
 public:
   using WalletAction::WalletAction;
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
 protected:
   std::string modelName() const override { return "wopen"; }
@@ -486,6 +487,7 @@ protected:
 
 private:
   void chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void chooseCardFile(const std::string &path);
   void pickNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void prepare(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
@@ -522,6 +524,7 @@ class AccountRecoveryScreen : public WalletAction {
 public:
   using WalletAction::WalletAction;
   void willShow() override;
+  std::string acceptDroppedFiles(const std::vector<std::string> &paths) override;
 
 protected:
   std::string modelName() const override { return "wrecov"; }
