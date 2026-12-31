@@ -1,5 +1,6 @@
 #include "net/WalletChain.h"
 
+#include "core/Localization.h"
 #include "net/TokenOperations.h"
 
 #include "core/Amounts.h"
@@ -48,15 +49,15 @@ namespace {
 /** The unit spanText counts a span in, and its name: s below 2 min, min below 2 h, h below 2 days, then days. */
 std::pair<int64_t, const char *> spanUnit(int64_t seconds) {
   if (seconds < 120) {
-    return {1, " s"};
+    return {1, "common.span.s"};
   }
   if (seconds < 7200) {
-    return {60, " min"};
+    return {60, "common.span.min"};
   }
   if (seconds < 172800) {
-    return {3600, " h"};
+    return {3600, "common.span.h"};
   }
-  return {86400, " days"};
+  return {86400, "common.span.days"};
 }
 
 } // namespace
@@ -64,7 +65,7 @@ std::pair<int64_t, const char *> spanUnit(int64_t seconds) {
 std::string spanText(int64_t seconds) {
   seconds = std::max<int64_t>(0, seconds);
   const auto [unit, name] = spanUnit(seconds);
-  return std::to_string(seconds / unit) + name;
+  return i18n::tr(name, {{"n", std::to_string(seconds / unit)}});
 }
 
 std::optional<int64_t> slotsSeconds(uint64_t slots, uint64_t slotSeconds) {
@@ -84,7 +85,8 @@ std::string epochLengthText(uint64_t slotDuration, uint64_t slotsPerEpoch) {
   if (unit == 1) {
     return spanText(seconds);
   }
-  return std::to_string(seconds) + " s (" + (seconds % unit == 0 ? "" : "about ") + spanText(seconds) + ")";
+  return i18n::tr(seconds % unit == 0 ? "common.span.epoch" : "common.span.epoch_about",
+                  {{"seconds", std::to_string(seconds)}, {"span", spanText(seconds)}});
 }
 
 bool clockBehind(int64_t timestamp, int64_t now) { return timestamp - now > kClockSkewSeconds; }

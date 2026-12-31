@@ -1,5 +1,6 @@
 #include "online/Online.h"
 
+#include "core/Localization.h"
 #include "net/AdminOperations.h"
 #include "core/Amounts.h"
 #include "core/TokenUnits.h"
@@ -123,7 +124,7 @@ void Online::load() {
   }
   verifier_ = card_ ? std::make_shared<net::Verifier>(*card_) : nullptr;
   if (onStatus) {
-    onStatus(!card_ ? "No network card: nothing is checked" : address_.empty() ? "No node set" : "");
+    onStatus(!card_ ? i18n::tr("online.no_card") : address_.empty() ? i18n::tr("online.no_node") : "");
   }
 }
 
@@ -145,14 +146,14 @@ pp::Roe<void> Online::saveAddress(const std::string &address) {
   }
   address_ = address;
   if (onStatus) {
-    onStatus(!card_ ? "No network card: nothing is checked" : ""); // a node is set now
+    onStatus(!card_ ? i18n::tr("online.no_card") : ""); // a node is set now
   }
   return {};
 }
 
 pp::Roe<void> Online::pinCard(const pp::ledger::NetworkCard &card) {
   if (card.nodes.empty()) {
-    return pp::Error("The card names no node to ask");
+    return pp::Error(i18n::tr("online.card_no_node"));
   }
   if (auto saved = saveSettings(card, {}, card.nodes.front()); !saved) {
     return saved;
@@ -174,13 +175,13 @@ void Online::useCard(const std::optional<pp::ledger::NetworkCard> &card) {
   added_.clear();
   verifier_ = card ? std::make_shared<net::Verifier>(*card) : nullptr;
   if (onStatus) {
-    onStatus(!card_ ? "No network card: nothing is checked" : address_.empty() ? "No node set" : "");
+    onStatus(!card_ ? i18n::tr("online.no_card") : address_.empty() ? i18n::tr("online.no_node") : "");
   }
 }
 
 pp::Roe<void> Online::addNode(const std::string &address, const pp::ledger::NetworkCard &checkedAgainst) {
   if (!card_) {
-    return pp::Error("Pin the network's card first: an added node is checked against its block 0");
+    return pp::Error(i18n::tr("online.pin_first"));
   }
   auto added = wallet::withAddedNode(*card_, added_, address, checkedAgainst);
   if (!added) {
@@ -198,7 +199,7 @@ pp::Roe<void> Online::addNode(const std::string &address, const pp::ledger::Netw
 
 std::string Online::linkLocked() {
   if (address_.empty()) {
-    return "No node set: add one under Network";
+    return i18n::tr("online.add_node");
   }
   if (link_.connected() && link_.address() == address_) {
     return "";
@@ -252,48 +253,51 @@ std::string listItems(const net::InclusionWatch &watch, const std::function<bool
   std::string out;
   for (const auto &item : watch.items) {
     if (pick(item)) {
-      out += (out.empty() ? "" : ", ") + net::recordWhat(item.record) +
-             (item.block ? " (block " + std::to_string(*item.block) + ")" : "");
+      const std::string what =
+          item.block ? i18n::tr("online.item_in_block",
+                                {{"what", net::recordWhat(item.record)}, {"block", std::to_string(*item.block)}})
+                     : net::recordWhat(item.record);
+      out = out.empty() ? what : i18n::tr("online.list_join", {{"list", out}, {"item", what}});
     }
   }
   return out;
 }
 
-/** Why a check could not be made, as " (why)", or nothing. */
-std::string because(const std::string &unchecked) { return unchecked.empty() ? std::string() : " (" + unchecked + ")"; }
+/** `text`, with why a check could not be made after it in brackets when there is a why. */
+std::string withWhy(const std::string &text, const std::string &unchecked) {
+  return unchecked.empty() ? text : i18n::tr("online.because", {{"text", text}, {"why", unchecked}});
+}
 
-/** A refusal at sending is the node's word: the record can still land until its window ends. */
-constexpr const char *kRefusalIsAWord = "that is the node's word: a record it refused can still land until its window "
-                                        "ends";
+/** Two sentences, one after the other. */
+std::string then(const std::string &first, const std::string &second) {
+  return first.empty() ? second : i18n::tr("common.sentences", {{"first", first}, {"second", second}});
+}
 
 /** The last line of a checked submit that did not find every record (`unchecked`: why the last check failed). */
 std::string notAllLanded(const net::InclusionWatch *watch, const std::string &unchecked) {
   if (!watch) {
-    return "Not looked for: the chain could not be checked" + because(unchecked) +
-           ". Whether it landed is not known: check on another node (Network) before making it again.";
+    return i18n::tr("online.not_looked", {{"checked", withWhy(i18n::tr("online.chain_unchecked"), unchecked)}});
   }
   const auto missed = [watch](const auto &i) { return watch->missed(i); };
   const auto refused = [watch](const auto &i) { return !i.block && !watch->missed(i) && !i.refused.empty(); };
   const auto unknown = [watch](const auto &i) { return !i.block && !watch->missed(i) && i.refused.empty(); };
   const auto any = [watch](const auto &pick) { return std::any_of(watch->items.begin(), watch->items.end(), pick); };
   if (std::all_of(watch->items.begin(), watch->items.end(), missed)) {
-    return "In no block from before its window opened to past its end, checked back to block 0: it did not land. Make "
-           "it again.";
+    return i18n::tr("online.did_not_land");
   }
   if (watch->items.size() == 1) {
-    return "Not seen in a block, and the chain from before its window opened to past its end could not be checked" +
-           because(unchecked) + ": whether it landed is not known. Check on another node (Network) before making it "
-                                "again.";
+    return i18n::tr("online.one_unknown", {{"checked", withWhy(i18n::tr("online.window_unchecked"), unchecked)}});
   }
-  std::string out = std::to_string(watch->landed()) + " of " + std::to_string(watch->items.size()) +
-                    " in a block, checked back to block 0";
-  if (watch->landed() > 0) {
-    out += ": " + listItems(*watch, [](const auto &i) { return i.block.has_value(); });
-  }
-  out += ".";
+  const std::map<std::string, std::string> counts = {{"landed", std::to_string(watch->landed())},
+                                                      {"count", std::to_string(watch->items.size())}};
+  std::string out = watch->landed() > 0
+                        ? i18n::tr("online.some_landed_list",
+                                   {{"landed", counts.at("landed")},
+                                    {"count", counts.at("count")},
+                                    {"list", listItems(*watch, [](const auto &i) { return i.block.has_value(); })}})
+                        : i18n::tr("online.some_landed", counts);
   if (any(missed)) {
-    out += " Did not land (in no block from before its window opened to past its end): " + listItems(*watch, missed) +
-           ".";
+    out = then(out, i18n::tr("online.missed_list", {{"list", listItems(*watch, missed)}}));
   }
   if (any(refused)) {
     std::string whys;
@@ -302,18 +306,21 @@ std::string notAllLanded(const net::InclusionWatch *watch, const std::string &un
         whys += (whys.empty() ? "" : "; ") + item.refused;
       }
     }
-    out += " Refused by the node (" + whys + "): " + listItems(*watch, refused) + "; " + kRefusalIsAWord + ".";
+    out = then(out, i18n::tr("online.refused_list", {{"why", whys}, {"list", listItems(*watch, refused)}}));
     if (withBaseUnitsNote(whys) != whys) { // the node's words: any amount in them is in base units
-      out += " " + baseUnitsNote();
+      out = then(out, baseUnitsNote());
     }
   }
   if (any(unknown)) {
-    out += " Not known" + because(unchecked) + ": " + listItems(*watch, unknown) + ".";
+    out = then(out, i18n::tr("online.unknown_list", {{"known", withWhy(i18n::tr("online.not_known"), unchecked)},
+                                                     {"list", listItems(*watch, unknown)}}));
   }
-  out += any(missed) ? " Make again only the ones that did not land, never the whole operation." : "";
-  out += any(refused) || any(unknown) ? " Check the others on another node (Network) before making them again, never "
-                                        "the whole operation."
-                                      : "";
+  if (any(missed)) {
+    out = then(out, i18n::tr("online.make_missed_again"));
+  }
+  if (any(refused) || any(unknown)) {
+    out = then(out, i18n::tr("online.check_others"));
+  }
   return out;
 }
 
@@ -346,7 +353,7 @@ void Online::submit(const op::Operation &operation,
         const auto running = [this] { return app_.running(); };
         // Sent first, every time: a resend is the same record (the same idempotent id), refused as a duplicate once
         // the chain has it (pp-specs PAYMENT.md: a resend is the same payment), and it is then looked for like any.
-        std::string sentStatus = "Sent.";
+        std::string sentStatus = i18n::tr("online.sent");
         std::vector<std::string> refusals; // per record, as the node said at sending; "" taken
         {
           std::lock_guard lock(mutex_);
@@ -378,30 +385,29 @@ void Online::submit(const op::Operation &operation,
             }
             // The node's words: any amount in them is in base units.
             const std::string said = withBaseUnitsNote(whys);
-            progress((refusals.size() == 1 ? "The node refused it: " : "The node refused all its records: ") + said +
-                         (said.ends_with('.') ? " " : ". ") +
-                         "That is the node's word: it can still land until its window ends, so check on another "
-                         "node (Network) before making it again.",
+            const std::string refusal =
+                i18n::tr(refusals.size() == 1 ? "online.refused_one" : "online.refused_all", {{"why", said}});
+            progress(then(said.ends_with('.') ? refusal : i18n::tr("common.sentence", {{"text", refusal}}),
+                          i18n::tr("online.refused_word")),
                      false, true, Failure::Refused);
             return;
           }
           if (refused > 0) {
-            sentStatus = "Sent " + std::to_string(refusals.size() - refused) + " of " +
-                         std::to_string(refusals.size()) + " (the node refused the others).";
+            sentStatus = i18n::tr("online.sent_some", {{"sent", std::to_string(refusals.size() - refused)},
+                                                       {"count", std::to_string(refusals.size())}});
           } else if (before == refusals.size()) {
-            sentStatus = "Sent before.";
+            sentStatus = i18n::tr("online.sent_before");
           }
         }
         const int64_t until = latestEnd(operation, nowSeconds());
         if (!verifier) {
           // No card (Review needs none): the node's word, said so. Its word of a batch partly refused ends here.
           if (std::any_of(refusals.begin(), refusals.end(), [](const std::string &w) { return !w.empty(); })) {
-            progress(sentStatus + " With no network card set, which landed cannot be checked: check on a node with "
-                                  "the network's card before making any again.",
+            progress(then(sentStatus, i18n::tr("online.no_card_partly")),
                      false, true);
             return;
           }
-          progress(sentStatus + " Waiting for it to be in a block…", false, false);
+          progress(then(sentStatus, i18n::tr("online.waiting_block")), false, false);
           while (running() && nowSeconds() <= until + 60) {
             pause(running, 5);
             std::lock_guard lock(mutex_);
@@ -409,14 +415,12 @@ void Online::submit(const op::Operation &operation,
               continue;
             }
             if (auto in = link_.included(operation); in && in.value()) {
-              progress("In a block, by the node's word (no network card is set, so it is not checked): done.", true,
-                       false);
+              progress(i18n::tr("online.in_block_unchecked"), true, false);
               return;
             }
           }
           if (running()) {
-            progress("Not in a block before its deadline, by the node's word: it did not go through. Make it again.",
-                     false, true);
+            progress(i18n::tr("online.deadline_passed"), false, true);
           }
           return;
         }
@@ -424,7 +428,7 @@ void Online::submit(const op::Operation &operation,
         if (operation.kind == op::Kind::Recovery) {
           // Found on the proven chain itself: its admin set pending or applied. Not there once the proven tip's own
           // slot is past the window's end: it did not land.
-          progress(sentStatus + " Waiting for it to be on the chain…", false, false);
+          progress(then(sentStatus, i18n::tr("online.waiting_chain")), false, false);
           while (running() && nowSeconds() <= until + kSubmitPatienceSeconds) {
             pause(running, 5);
             std::lock_guard lock(mutex_);
@@ -440,15 +444,13 @@ void Online::submit(const op::Operation &operation,
             }
             unchecked.clear();
             if (on.value()) {
-              progress("On the chain, checked back to block 0: done.", true, false);
+              progress(i18n::tr("online.on_chain"), true, false);
               return;
             }
             if (auto window = net::recordWindow(operation.record)) {
               auto end = net::slotAt(chain.value().meta.config, window.value().second);
               if (end && chain.value().tipSlot > end.value()) {
-                progress("Not on the chain with its window past, checked back to block 0: it did not land. Make it "
-                         "again.",
-                         false, true, Failure::DidNotLand);
+                progress(i18n::tr("online.not_on_chain"), false, true, Failure::DidNotLand);
                 return;
               }
             }
@@ -461,7 +463,7 @@ void Online::submit(const op::Operation &operation,
         // Looked for in blocks checked back to the card's block 0: down from the signed tip, page by page, to before
         // its window opened, then up as the chain goes on, until every record is found or its window is past.
         std::optional<net::InclusionWatch> watch;
-        progress(sentStatus + " Looking for it in checked blocks…", false, false);
+        progress(then(sentStatus, i18n::tr("online.looking")), false, false);
         bool walking = false; // pages down are read one after another, with no wait between
         size_t seen = 0;
         while (running() && nowSeconds() <= until + kSubmitPatienceSeconds) {
@@ -493,9 +495,8 @@ void Online::submit(const op::Operation &operation,
             }
             walking = !down.value();
             if (walking) {
-              progress(sentStatus + " Checking blocks down to where its window opened: at block " +
-                           std::to_string(watch->bottom) + "…",
-                       false, false);
+              progress(then(sentStatus, i18n::tr("online.walking", {{"block", std::to_string(watch->bottom)}})), false,
+                       false);
             }
           } else {
             auto up = verifier->advance(link_, *watch);
@@ -512,9 +513,7 @@ void Online::submit(const op::Operation &operation,
             break; // the ones the node took are in; the refused ones are reported as its word
           }
           if (watch->found()) {
-            progress("In a block, checked back to block 0: done. (A new block is not final yet: the chain makes it "
-                     "final as it goes on.)",
-                     true, false, Failure::Unknown, watch->items.front().block.value_or(0));
+            progress(i18n::tr("online.in_block_done"), true, false, Failure::Unknown, watch->items.front().block.value_or(0));
             return;
           }
           if (watch->complete()) {
@@ -522,8 +521,8 @@ void Online::submit(const op::Operation &operation,
           }
           if (!walking && watch->landed() != seen) {
             seen = watch->landed();
-            progress(std::to_string(seen) + " of " + std::to_string(watch->items.size()) +
-                         " in a block so far, checked back to block 0. Waiting for the rest…",
+            progress(i18n::tr("online.so_far", {{"landed", std::to_string(seen)},
+                                                {"count", std::to_string(watch->items.size())}}),
                      false, false);
           }
         }
