@@ -732,7 +732,7 @@ void AccountsScreen::readOne(uint64_t id, std::function<void(AccountRead *, uint
         readSymbols(*verifier, link, {*r}, *symbols);
         return "";
       },
-      [this, verifier, r, symbols, id, done, stamp](const std::string &error) {
+      [this, verifier, r, symbols, done, stamp](const std::string &error) {
         if (verifier != desk_.verifier()) {
           done(nullptr, stamp);
           return;
