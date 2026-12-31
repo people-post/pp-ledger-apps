@@ -67,6 +67,8 @@ struct AccountsView {
   std::string error;
   std::string notice;
   bool busy{false};
+  /** An account read alone, or a domain looked up for an add: the spinner shows, a full read is not held back. */
+  bool reading{false};
 };
 
 /** What the page asks for. The screen answers; the view never sees ledger or network types. */

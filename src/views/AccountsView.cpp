@@ -47,6 +47,7 @@ void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, Accou
   model.Bind("error", &view.error);
   model.Bind("notice", &view.notice);
   model.Bind("busy", &view.busy);
+  model.Bind("reading", &view.reading);
   // An action the view calls with no argument.
   const auto plain = [&actions](void (AccountsActions::*action)()) {
     return [&actions, action](ui::DataModelHandle, ui::Event &, const ui::VariantList &) { (actions.*action)(); };

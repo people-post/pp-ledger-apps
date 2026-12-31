@@ -39,8 +39,8 @@
         </div>
         <p class="note" id="accounts-undo" data-if="undo_line != ''">{{undo_line}}
           <button id="accounts-undo-button" class="small neutral" data-event-click="accounts_undo()">{{i18n:accounts.undo}}</button></p>
-        <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
-        <p class="notice" id="accounts-notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
+        <div class="busy" data-if="busy || reading"><span class="spinner"></span><span>{{notice}}</span></div>
+        <p class="notice" id="accounts-notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; !reading">{{notice}}</p>
         <p class="error" id="accounts-error" data-if="error != ''">{{error}}</p>
       </div>
       <div class="card">

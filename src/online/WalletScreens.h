@@ -165,6 +165,8 @@ private:
   void say(const std::string &error, const std::string &notice = "");
   /** An error of the add form, shown under its button. */
   void sayAdd(const std::string &error);
+  /** The page's `reading` follows adding_ and reading_: call it after either changes (the next refresh shows it). */
+  void readingChanged();
   /** The first account waiting for the person's answer, on the page that stands in for the lists. */
   void showCheck();
 

@@ -795,10 +795,12 @@ void AccountsScreen::retry(const std::string &number) {
   if (!id || !desk_.followed(*id) || !desk_.verifier() || !reading_.insert(*id).second) {
     return;
   }
+  readingChanged();
   const uint64_t account = *id;
   say("", i18n::tr("accounts.reading", {{"id", std::to_string(account)}}));
   readOne(account, [this, account](AccountRead *r, uint64_t stamp) {
     reading_.erase(account);
+    readingChanged();
     if (!r) {
       // Another network was pinned meanwhile: this read is of the old one.
       if (app_->shown() == this) {
@@ -938,6 +940,8 @@ void AccountsScreen::removeChecked() {
   say("", ""); // the undo line says it, with its Undo
 }
 
+void AccountsScreen::readingChanged() { view_.reading = adding_ || !reading_.empty(); }
+
 void AccountsScreen::sayAdd(const std::string &error) {
   view_.addError = error;
   refresh();
@@ -974,9 +978,11 @@ void AccountsScreen::add() {
     if (!reading_.insert(id).second) {
       return; // read already (a Retry of its earlier row)
     }
+    readingChanged();
     say("", i18n::tr("accounts.reading", {{"id", std::to_string(id)}}));
     readOne(id, [this, id](AccountRead *r, uint64_t stamp) {
       reading_.erase(id);
+      readingChanged();
       if (!r) {
         say(i18n::tr("accounts.network_changed"));
         return;
@@ -994,6 +1000,7 @@ void AccountsScreen::add() {
     return;
   }
   adding_ = true;
+  readingChanged();
   say("", i18n::tr("wallet.add.proving", {{"typed", typed}}));
   auto found = std::make_shared<uint64_t>(0);
   online_.withChain(
@@ -1007,6 +1014,7 @@ void AccountsScreen::add() {
       },
       [this, verifier, found, follow](const std::string &error) {
         adding_ = false;
+        readingChanged();
         if (verifier != desk_.verifier()) {
           say(i18n::tr("wallet.add.network_changed"));
           return; // the id is the old network's
