@@ -52,7 +52,7 @@
         </div>
         <div class="actions">
           <button id="transfer-file" class="primary big" data-event-click="transfer_file()" data-attrif-disabled="busy">Make the operation file…</button>
-          <button id="transfer-cancel" data-event-click="transfer_cancel()" data-attrif-disabled="busy">Cancel</button>
+          <button id="transfer-cancel" class="neutral" data-event-click="transfer_cancel()" data-attrif-disabled="busy">Cancel</button>
         </div>
       </div>
       <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
