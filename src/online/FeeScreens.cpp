@@ -33,6 +33,9 @@ std::string trimmed(const std::string &text) {
   return first == std::string::npos ? "" : text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
 
+/** How many accounts a round pays: a count, so grouped ("1 account", "1,200 accounts"). */
+std::string accountsText(size_t count) { return formatNumber(count) + (count == 1 ? " account" : " accounts"); }
+
 std::string blocksText(const fees::Period &p) {
   return plainNumber(p.fromBlock) + " to " + plainNumber(p.toBlock > 0 ? p.toBlock - 1 : 0);
 }
@@ -65,7 +68,7 @@ std::vector<PayoutRow> payoutRows(const fees::Table &table, const fees::Round *l
 std::vector<FeeFact> tableFacts(const fees::Report &report, const fees::Table &table) {
   return {{"Fee account balance", amountText(report.feeBalance, pp::ledger::AccountIds::ID_GENESIS)},
           {"Kept back", amountText(table.keptBack, pp::ledger::AccountIds::ID_GENESIS)},
-          {"Shared out", amountText(table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + std::to_string(table.payouts.size()) + " accounts"},
+          {"Shared out", amountText(table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + accountsText(table.payouts.size())},
           {"Fees", amountText(table.fees, pp::ledger::AccountIds::ID_GENESIS) + " (" + amountText(table.feeEach, pp::ledger::AccountIds::ID_GENESIS) + " each)"},
           {"Stays in the fee account", amountText(table.left, pp::ledger::AccountIds::ID_GENESIS)}};
 }
@@ -130,7 +133,7 @@ void RoundsScreen::willShow() {
   const auto &rounds = desk_.book().rounds;
   for (auto it = rounds.rbegin(); it != rounds.rend(); ++it) {
     rows_.push_back({std::to_string(it->number), blocksText(it->report.period),
-                     amountText(it->table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + std::to_string(it->table.payouts.size()),
+                     amountText(it->table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + accountsText(it->table.payouts.size()),
                      it->digest.substr(0, 16)});
   }
   balance_ = "…";
