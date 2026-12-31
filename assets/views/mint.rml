@@ -8,9 +8,10 @@
     <div class="card">
       <h1>Mint new tokens to the reserve</h1>
       <p class="muted">The only way new tokens come to be: from the admin account to the reserve, at most {{cap}} per epoch, fee included. The reserve holds {{reserve}}.</p>
-      <label>Amount</label>
+      <label>Amount, in {{native_units}}</label>
       <input id="mint-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
-      <label>Fee</label>
+      <p class="muted" id="mint-units">{{units_hint}}</p>
+      <label>Fee, in {{native_units}}</label>
       <input id="mint-fee" class="field" type="text" data-value="fee" data-attrif-disabled="busy"/>
       <div class="row">
         <div class="grow">

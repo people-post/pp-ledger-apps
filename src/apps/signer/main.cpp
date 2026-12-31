@@ -28,7 +28,8 @@ int main(int argc, char **argv) {
   VaultScreen vault(session);
   ReviewScreen review(session);
   KeysScreen keys(session);
-  if (!nav.build(app.context(), "Signer", {{"review", "Review and sign"}, {"keys", "Keys and people"}}) || !vault.build(app) || !review.build(app) || !keys.build(app)) {
+  if (!nav.build(app.context(), i18n::tr("nav.app.signer"),
+                 {{"review", i18n::tr("nav.review")}, {"keys", i18n::tr("nav.keys_people")}}) || !vault.build(app) || !review.build(app) || !keys.build(app)) {
     return 1;
   }
   session.navigate = [&](const std::string &screen) {

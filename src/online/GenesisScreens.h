@@ -43,6 +43,8 @@ public:
     std::string name;
     std::string title;
     std::string value;
+    /** The unit its field takes ("PP tokens" for an amount); "" for anything else. */
+    std::string unit;
   };
 
 protected:

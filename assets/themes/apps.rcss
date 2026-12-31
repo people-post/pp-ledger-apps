@@ -46,7 +46,8 @@ h1 { font-size: 26dp; margin: 0 0 12dp 0; color: #111827; }
 h2 { font-size: 20dp; margin: 0 0 10dp 0; color: #111827; }
 h3 { font-size: 16dp; margin: 16dp 0 8dp 0; color: #374151; }
 p { margin: 0 0 8dp 0; line-height: 1.4; }
-strong { font-weight: bold; }
+/* Only regular faces ship (Lato, Noto Mono, Noto Sans SC), so a name stands out by colour, not weight. */
+strong { font-weight: normal; color: #111827; }
 
 .muted { color: #6b7280; font-size: 14dp; }
 /* What a person compares character by character (a hash, a fingerprint, an address): one width per character, 0/O
@@ -287,6 +288,8 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .id.big { font-size: 40dp; background-color: transparent; color: #111827; padding: 0; }
 /* An amount's unit, smaller than its digits. */
 .unit { font-size: 0.55em; color: #4b5563; }
+/* The unit beside a table row's field (config): one width for the column. */
+.unit-col { width: 90dp; }
 .figure.money { font-size: 44dp; }
 .hero { display: flex; flex-direction: row; align-items: center; gap: 20dp; }
 .hero .actions { margin-top: 0; flex-shrink: 0; }
@@ -325,12 +328,12 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .drop .chev { font-size: 18dp; transform: rotate(90deg); }
 .choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8dp; justify-content: center; margin-top: 14dp; }
 button.chosen { background-color: #eff6ff; color: #1d4ed8; }
-/* An Activity row: like a list row, but it opens nothing. */
-.activity-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
+/* An Activity row, and a kept operation on Review: like a list row, but the row itself opens nothing. */
+.activity-row, .kept-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
   border-bottom-width: 1dp; border-bottom-color: #f3f4f6; }
-.activity-row p { margin: 0; }
+.activity-row p, .kept-row p { margin: 0; }
 .activity-row .name { font-size: 16dp; color: #111827; }
-.activity-row .sub { margin-top: 2dp; }
+.activity-row .sub, .kept-row .sub { margin-top: 2dp; }
 .activity-row .sub .badge { font-size: 12dp; padding: 1dp 8dp; margin-right: 4dp; }
 .activity-row .sums { text-align: right; flex-shrink: 0; }
 .activity-row .amount { font-size: 18dp; color: #111827; }
@@ -339,3 +342,14 @@ button.chosen { background-color: #eff6ff; color: #1d4ed8; }
 #activity-line { margin-top: 10dp; }
 #activity-caveat { margin-top: 2dp; }
 #activity-note { padding: 0; margin: 8dp 0 0 0; }
+/* Review's kept operations: the row's name, its buttons at the end, and Remove's question under it. */
+.kept-row .name { font-size: 16dp; color: #111827; }
+.kept-row .badge { font-size: 12dp; padding: 1dp 8dp; margin-left: 6dp; }
+.kept-actions { display: flex; flex-direction: row; gap: 6dp; flex-shrink: 0; }
+.kept-confirm { display: flex; flex-direction: row; align-items: center; gap: 8dp; }
+
+/* The vault page's language choice: one quiet row under the cards. */
+.language-row { display: flex; flex-direction: row; align-items: center; gap: 10dp; margin-top: 16dp; }
+.language-row label { margin: 0; color: #6b7280; font-size: 14dp; }
+.language-row select.field { width: 180dp; margin: 0; }
+.language-restart { margin-top: 6dp; }

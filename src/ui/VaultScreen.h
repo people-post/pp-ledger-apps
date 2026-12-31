@@ -22,6 +22,12 @@ private:
   void unlock(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void create(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void finish(const std::string &error);
+  /**
+   * The Language choice: kept for every app at once, read at the next start (UiApp::start). Only once the person
+   * has put the focus on it: the select also reports the values the view itself gives it as it loads.
+   */
+  void chooseLanguage(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void focusLanguage(ui::DataModelHandle, ui::Event &, const ui::VariantList &) { languageFocused_ = true; }
 
   Session &session_;
   bool exists_{false};
@@ -30,6 +36,10 @@ private:
   std::string hint_;
   std::string error_;
   std::string notice_;
+  /** "system", "en" or "zh-Hans", as kept; and whether it differs from the language running now. */
+  std::string languagePick_ = "system";
+  bool languageChanged_ = false;
+  bool languageFocused_ = false;
   bool busy_{false};
   std::string dir_;
 };

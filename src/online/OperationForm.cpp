@@ -44,7 +44,7 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
         "card under Network.");
     return;
   }
-  auto hours = parseAmount(validHours_);
+  auto hours = parseNumber(validHours_);
   if (!hours || hours.value() == 0) {
     say("Type how many hours the signers have (24 is a day).");
     return;
@@ -83,7 +83,7 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
 }
 
 void OperationForm::save(std::shared_ptr<op::Operation> operation, std::string suggested) {
-  app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, operation](std::optional<std::string> path) {
+  app_->chooseFileToSave(ui_host::newOperationFiles(), suggested, [this, operation](std::optional<std::string> path) {
     if (!path) {
       say("", "Not saved.");
       return;

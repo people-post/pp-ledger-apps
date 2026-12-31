@@ -32,4 +32,26 @@ private:
   std::vector<KeyCard> cards_;
 };
 
+/** An account owner's key this person knows: one of the vault's own, or a person's card under Keys and people. */
+struct KnownOwnerKey {
+  std::string name;
+  /** Raw ML-DSA-65 public key. */
+  std::string publicKey;
+  /** One of this vault's keys (else a person's card). */
+  bool yours{false};
+};
+
+/** The owner keys a vault knows, and what of them could not be read. */
+struct KnownOwnerKeys {
+  std::vector<KnownOwnerKey> keys;
+  /** "" when all was read; else what was not (the vault's keys, or the names under Keys and people), as a sentence. */
+  std::string problem;
+};
+
+/**
+ * The owner keys `vault` knows, as a picker offers them: its own owner keys, then the owner cards of its address
+ * book, each key once (the vault's name wins). What can be read is offered; what cannot is said, never taken for none.
+ */
+KnownOwnerKeys knownOwnerKeys(const Vault &vault);
+
 } // namespace apps

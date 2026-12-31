@@ -23,8 +23,10 @@ enum class Role {
 /** The name in files ("admin", "reserve", …). */
 std::string roleName(Role role);
 std::optional<Role> roleFromName(const std::string &name);
-/** As people read it ("Admin", "Reserve", …). */
+/** As people read it in English ("Admin", "Reserve", …): the words of errors and files. */
 std::string roleTitle(Role role);
+/** As a screen names it, in the catalog's language (keys.role.<name>: "Reserve", "储备"). */
+std::string roleWord(Role role);
 /** The roles a vault holds keys for (not the beacon's nor a miner's). */
 const std::vector<Role> &vaultRoles();
 

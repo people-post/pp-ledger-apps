@@ -7,44 +7,53 @@
   <div class="front">
     <div data-model="nav"><p class="app-name">{{app}}</p></div>
     <div data-if="exists">
-      <p class="app-sub">Unlock to use your keys.</p>
+      <p class="app-sub">{{i18n:vault.unlock_sub}}</p>
       <div class="card">
-        <label>Passphrase</label>
+        <label>{{i18n:vault.passphrase}}</label>
         <input id="unlock-passphrase" class="field" type="password" data-value="passphrase"
                data-event-change="vault_submit()" data-attrif-disabled="busy"/>
-        <button id="unlock" class="primary big full" data-event-click="vault_unlock()" data-attrif-disabled="busy">Unlock</button>
-        <p class="sub" data-if="busy">Unlocking… this takes a few seconds.</p>
-        <p class="error" data-if="error != ''">{{error}}</p>
+        <button id="unlock" class="primary big full" data-event-click="vault_unlock()" data-attrif-disabled="busy">{{i18n:vault.unlock}}</button>
+        <p class="sub" data-if="busy">{{i18n:vault.unlocking}}</p>
+        <p id="vault-error" class="error" data-if="error != ''">{{error}}</p>
         <div class="fold-group">
           <input type="checkbox" id="fold-vault" class="fold-toggle"/>
-          <label for="fold-vault" class="fold"><span class="grow">About your vault</span><span class="chev">&#x203A;</span></label>
+          <label for="fold-vault" class="fold"><span class="grow">{{i18n:vault.about}}</span><span class="chev">&#x203A;</span></label>
           <div class="fold-body">
-            <p class="sub">Your keys are kept in it, encrypted with your passphrase.</p>
-            <p class="sub">Vault: {{dir}}</p>
+            <p class="sub">{{i18n:vault.about_text}}</p>
+            <p class="sub">{{i18n:vault.dir}}</p>
           </div>
         </div>
       </div>
     </div>
     <div data-if="!exists">
-      <p class="app-sub">Create a vault for your keys.</p>
+      <p class="app-sub">{{i18n:vault.create_sub}}</p>
       <div class="card">
-        <p class="sub">It keeps your keys on this computer, encrypted with a passphrase only you know.</p>
-        <p class="warning">Nobody can recover a forgotten passphrase. Choose a few words you will remember.</p>
-        <p class="sub">Use <b>at least 10 characters</b>, printable ASCII only (letters, digits, symbols, spaces).</p>
-        <label>Passphrase</label>
+        <p class="sub">{{i18n:vault.create_text}}</p>
+        <p class="warning">{{i18n:vault.create_warning}}</p>
+        <p class="sub">{{i18n:vault.create_rule}}</p>
+        <label>{{i18n:vault.passphrase}}</label>
         <input id="create-passphrase" class="field" type="password" data-value="passphrase"
                data-event-change="vault_submit()" data-attrif-disabled="busy"/>
         <p class="error" data-if="hint != ''">{{hint}}</p>
-        <label>The same passphrase again</label>
+        <label>{{i18n:vault.passphrase_again}}</label>
         <input id="create-confirm" class="field" type="password" data-value="confirm"
                data-event-change="vault_submit()" data-attrif-disabled="busy"/>
-        <button id="create" class="primary big full" data-event-click="vault_create()" data-attrif-disabled="busy">Create the vault</button>
-        <p class="sub" data-if="busy">Creating… this takes a few seconds.</p>
+        <button id="create" class="primary big full" data-event-click="vault_create()" data-attrif-disabled="busy">{{i18n:vault.create}}</button>
+        <p class="sub" data-if="busy">{{i18n:vault.creating}}</p>
         <p class="error" data-if="error != ''">{{error}}</p>
-        <p class="sub">Vault: {{dir}}</p>
+        <p class="sub">{{i18n:vault.dir}}</p>
       </div>
     </div>
     <p id="vault-notice" class="notice" data-if="notice != ''">{{notice}}</p>
+    <div class="language-row">
+      <label id="language-label">{{i18n:common.language.label}}</label>
+      <select id="language-pick" class="field" data-value="language_pick" data-event-focus="language_focus()" data-event-change="language_choose()">
+        <option value="system">{{i18n:common.language.system}}</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+      </select>
+    </div>
+    <p id="language-restart" class="sub language-restart" data-if="language_changed">{{i18n:common.language.restart}}</p>
   </div>
 </body>
 </rml>

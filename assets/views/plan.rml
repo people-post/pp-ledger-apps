@@ -44,7 +44,7 @@
     </div>
     <div class="card">
       <h2>Genesis miners</h2>
-      <p class="muted">The chain's first block producers (miner key cards), each with a stake from the supply.</p>
+      <p class="muted">The chain's first block producers (miner key cards), each with a stake from the supply, in {{native_units}}.</p>
       <p class="muted" data-if="miners.size == 0">None: no miner key cards.</p>
       <div class="item" data-for="miner : miners">
         <input type="checkbox" data-checked="miner.chosen"/>
@@ -66,10 +66,12 @@
     <div class="card">
       <h2>Settings</h2>
       <p class="muted">pp-ledger's defaults; slot timing cannot change after the start. The recovery delay: epochs between a recovery's announcement and the new admin set.</p>
+      <p class="muted" id="plan-units">{{units_hint}}</p>
       <div class="facts">
         <div class="item" data-for="setting : settings">
           <span class="label">{{setting.title}}</span>
           <input class="field" style="width: 220dp; margin: 0;" type="text" data-attr-id="'plan-' + setting.name" data-value="setting.value"/>
+          <span class="muted" data-attr-id="'plan-unit-' + setting.name">{{setting.unit}}</span>
         </div>
         <div class="item">
           <span class="label">Recovery delay (epochs)</span>

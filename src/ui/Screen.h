@@ -2,7 +2,9 @@
 // A screen: one RML view and the data model it binds. Shown by UiApp, one at a time.
 
 #include <ui/data/DataModelHandle.h>
+#include <ui/data/DataVariable.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,11 +28,14 @@ public:
 
   /**
    * Files dropped on the window while this screen is shown: an empty string when taken, else why not, said on the
-   * page (dropRefused). The extension alone is not proof of the content. A page that takes no files ignores them.
+   * page (dropRefused). The extension alone is not proof of the content.
    */
-  virtual std::string acceptDroppedFiles(const std::vector<std::string> &) { return ""; }
-  /** Say why a drop was refused, in the page's own error line, until the next action. */
-  virtual void dropRefused(const std::string &) {}
+  virtual std::string acceptDroppedFiles(const std::vector<std::string> &) { return "This page does not take files."; }
+  /**
+   * Say why a drop was refused in the page's own error line (its model's "error", its "notice" cleared), until the
+   * next action clears it, and scroll the page to that line.
+   */
+  void dropRefused(const std::string &reason);
 
   ui::ElementDocument *document() const { return document_; }
 
@@ -41,6 +46,12 @@ protected:
   virtual std::string viewName() const = 0;
   /** Bind the model's variables and events. */
   virtual void bind(ui::DataModelConstructor &model) = 0;
+  /**
+   * The "units_hint" line names this token's units (unitsHint); the native token's until a screen says. No token
+   * known (a typed token that is not a number, no issuer set): the line is empty, as a unit is named only for a known
+   * token.
+   */
+  void showUnitsOf(std::optional<uint64_t> tokenId);
   /** Mark the model's variables changed. */
   void refresh() { model_.DirtyAllVariables(); }
 
@@ -49,6 +60,12 @@ protected:
 private:
   ui::ElementDocument *document_{nullptr};
   ui::DataModelHandle model_;
+  /** Bound in every screen's model (UnitNames.h): "native_units" ("PP tokens") and "units_hint" (unitsHint). */
+  std::string nativeUnits_;
+  std::string unitsHint_;
+  /** The model's "error", the page's error line, and its "notice"; none when the model has none. */
+  std::optional<ui::DataVariable> error_;
+  std::optional<ui::DataVariable> notice_;
 };
 
 } // namespace apps::ui_host

@@ -1,6 +1,6 @@
 #pragma once
 // What an operation states before it is signed: the money it moves, from the operation itself, and (where a chain
-// is read) the balances around it. Network-free: the Signer shows the same rows without the balances.
+// is read) the balances around it. Network-free: the Signer shows the same rows without the balances (AD005).
 
 #include "ledger/operation/Operation.h"
 
@@ -12,13 +12,14 @@
 
 namespace apps {
 
-/** "Reserve", "Registrar", …, or "account 1,048,576". */
+/** A system account's name ("Reserve", …, in the catalog's language), else "account 1048576". */
 std::string accountTitle(uint64_t id);
 
-/** An account as people name it: "Reserve (1)", else "1,048,576, domain" (the domain when known). */
+/** An account as people name it: "Reserve (1)", else "1048576, domain" (the domain when known). */
 std::string accountLabel(uint64_t id, const std::string &domain = "");
 
-/** A token as people read it: its symbol, else "token N" ("native" for the native token). */
+/** A token as people read it: its symbol, else "token N" ("native" for the native token). Never a unit beside an
+ * amount: the native token's amounts are named by their unit (amountText). */
 std::string tokenName(uint64_t token, const std::string &symbol);
 
 /** What an operation moves, as its record says. */
@@ -45,7 +46,7 @@ Money moneyOf(const pp::ledger::operation::Operation &operation);
 /** The confirmation page's facts: `moneyOf`, plus what the caller proved around it. */
 struct TransferFacts {
   Money money;
-  /** The accounts as the wallet shows them. */
+  /** The accounts as the page shows them. */
   std::string payer;
   std::string payee;
   /** The receiving account's domain, proven; "" when none. */
@@ -64,9 +65,9 @@ struct TransferFacts {
   bool issues{false};
   /** The builder moves everything the account holds (a batch it made for that); not read from the operation. */
   bool everything{false};
-  /** The fee was computed from the chain's minimum by the caller; otherwise it is whatever the operation says. */
+  /** The caller computed the fee as the chain's least; otherwise the fee is named as the operation sets it. */
   bool feeIsMinimum{false};
-  /** The balances rows are listed: false where no chain is read (the Signer). */
+  /** The balance rows are listed: false where no chain is read (the Signer). */
   bool balances{true};
   uint32_t needed{0};
   uint32_t keys{0};
