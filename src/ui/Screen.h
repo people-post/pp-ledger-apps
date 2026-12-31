@@ -46,8 +46,12 @@ protected:
   virtual std::string viewName() const = 0;
   /** Bind the model's variables and events. */
   virtual void bind(ui::DataModelConstructor &model) = 0;
-  /** The "units_hint" line names this token's units (unitsHint); the native token's until a screen says. */
-  void showUnitsOf(uint64_t tokenId);
+  /**
+   * The "units_hint" line names this token's units (unitsHint); the native token's until a screen says. No token
+   * known (a typed token that is not a number, no issuer set): the line is empty, as a unit is named only for a known
+   * token.
+   */
+  void showUnitsOf(std::optional<uint64_t> tokenId);
   /** Mark the model's variables changed. */
   void refresh() { model_.DirtyAllVariables(); }
 

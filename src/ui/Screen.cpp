@@ -10,8 +10,8 @@
 
 namespace apps::ui_host {
 
-void Screen::showUnitsOf(uint64_t tokenId) {
-  unitsHint_ = unitsHint(tokenId);
+void Screen::showUnitsOf(std::optional<uint64_t> tokenId) {
+  unitsHint_ = tokenId ? unitsHint(*tokenId) : "";
   refresh();
 }
 

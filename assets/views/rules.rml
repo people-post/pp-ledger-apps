@@ -47,9 +47,9 @@
         <div class="grow">
           <label>Smallest payout, in {{native_units}} (less waits for a later round)</label>
           <input id="rules-min" class="field" type="text" data-value="min_payout" data-attrif-disabled="busy"/>
-          <p class="muted" id="rules-units">{{units_hint}}</p>
         </div>
       </div>
+      <p class="muted" id="rules-units">{{units_hint}}</p>
       <div class="item">
         <input id="rules-registered" type="checkbox" data-checked="registered_only" data-attrif-disabled="busy"/>
         <span class="grow">Leave out miners no longer registered</span>

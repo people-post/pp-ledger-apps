@@ -7,7 +7,7 @@
   <div class="page" data-model="send">
     <div class="card">
       <h1>Send from the issuer</h1>
-      <p class="muted">It holds: {{holdings}}. Its own token is issued (Issue), not sent from here.</p>
+      <p class="muted">It holds {{holdings}}. Its own token is issued (Issue), not sent from here.</p>
       <label>Token (its number; empty: the native token)</label>
       <input id="send-token" class="field" type="text" data-value="token" data-event-change="send_token()" data-attrif-disabled="busy"/>
       <label>To account (its number)</label>
@@ -22,7 +22,7 @@
           <input id="send-fee" class="field" type="text" data-value="fee" data-attrif-disabled="busy"/>
         </div>
       </div>
-      <p class="muted" id="send-units">{{units_hint}}</p>
+      <p class="muted" id="send-units" data-if="units_hint != ''">{{units_hint}}</p>
       <div class="row">
         <div class="grow">
           <label>Hours the signers have</label>

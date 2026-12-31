@@ -34,7 +34,7 @@
             </select>
           </div>
         </div>
-        <p class="muted" id="send-units">{{units_hint}}</p>
+        <p class="muted" id="send-units" data-if="units_hint != ''">{{units_hint}}</p>
         <p class="muted" id="send-token-note" data-if="token_note != ''">{{token_note}}</p>
         <button id="send-prepare" class="primary" data-event-click="send_prepare()" data-attrif-disabled="busy">Check and prepare</button>
       </div>

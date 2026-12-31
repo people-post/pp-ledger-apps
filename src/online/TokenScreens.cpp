@@ -32,6 +32,22 @@ std::string nameOf(const std::string &publicKey, ui_host::Session &session) {
   return signerName(publicKey, book ? book.value() : AddressBook{}, keys ? keys.value() : std::vector<KeyInfo>{});
 }
 
+/** The token the Send form's field names, as Make reads it: the native token while it is empty, none while it is
+ * not a number. */
+std::optional<uint64_t> typedToken(const std::string &typed) {
+  if (typed.empty()) {
+    return pp::ledger::AccountIds::ID_GENESIS;
+  }
+  const auto id = parseNumber(typed);
+  return id ? std::optional<uint64_t>(id.value()) : std::nullopt;
+}
+
+/** A balance of `token` with its unit or token after it ("0.5 PP tokens", "-2 of token 7"). */
+std::string signedAmount(int64_t value, uint64_t token) {
+  const uint64_t magnitude = value < 0 ? static_cast<uint64_t>(-(value + 1)) + 1 : static_cast<uint64_t>(value);
+  return (value < 0 ? "-" : "") + amountText(magnitude, token);
+}
+
 /** A balance of `token` in its units (AD011), with its sign (an issuer's own token is negative). */
 std::string signed64(int64_t value, uint64_t token) {
   const uint32_t decimals = tokenDecimals(token);
@@ -245,7 +261,7 @@ void IssueScreen::clearForm() {
 
 void IssueScreen::willShow() {
   const auto account = issuer_.account();
-  showUnitsOf(account.value_or(pp::ledger::AccountIds::ID_GENESIS)); // the issuer's own token
+  showUnitsOf(account); // the issuer's own token; none while no issuer is set
   if (!account) {
     issuerName_ = "not set";
     supply_ = "unknown";
@@ -354,8 +370,7 @@ void SendScreen::bind(ui::DataModelConstructor &model) {
 
 void SendScreen::tokenTyped(ui::DataModelHandle, ui::Event &event, const ui::VariantList &) {
   // The field's own value: the bound `token` may be written after this listener runs.
-  const auto typed = parseNumber(event.GetParameter<std::string>("value", token_));
-  showUnitsOf(typed ? typed.value() : pp::ledger::AccountIds::ID_GENESIS);
+  showUnitsOf(typedToken(event.GetParameter<std::string>("value", token_)));
 }
 
 void SendScreen::clearForm() {
@@ -364,11 +379,10 @@ void SendScreen::clearForm() {
 }
 
 void SendScreen::willShow() {
-  const auto typed = parseNumber(token_);
-  showUnitsOf(typed ? typed.value() : pp::ledger::AccountIds::ID_GENESIS);
+  showUnitsOf(typedToken(token_));
   const auto account = issuer_.account();
   if (!account) {
-    holdings_ = "unknown";
+    holdings_ = "an amount not known";
     say(kNoIssuer);
     return;
   }
@@ -392,9 +406,7 @@ void SendScreen::willShow() {
           if (token == id) {
             continue; // its own: issued (Issue)
           }
-          text += (text.empty() ? "" : " · ") +
-                  (token == pp::ledger::AccountIds::ID_GENESIS ? std::string("native") : "token " + formatNumber(token)) +
-                  " " + signed64(balance, token);
+          text += (text.empty() ? "" : " · ") + signedAmount(balance, token);
         }
         *holdings = text.empty() ? "nothing" : text;
         pp::ledger::Ledger::TxDefault probe;
@@ -408,7 +420,7 @@ void SendScreen::willShow() {
         return "";
       },
       [this, holdings, fee](const std::string &error) {
-        holdings_ = error.empty() ? *holdings : "unknown";
+        holdings_ = error.empty() ? *holdings : "an amount not known";
         if (fee_.empty()) {
           fee_ = *fee;
         }

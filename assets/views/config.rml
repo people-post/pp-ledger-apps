@@ -18,14 +18,14 @@
           <span class="label"><strong>Setting</strong></span>
           <span style="width: 110dp;"><strong>Current</strong></span>
           <span style="width: 200dp;"><strong>New</strong></span>
-          <span style="width: 90dp;"></span>
+          <span class="unit-col"></span>
           <span class="grow"><strong>What it is for</strong></span>
         </div>
         <div class="item" data-for="row : rows">
           <span class="label">{{row.title}}</span>
           <span style="width: 110dp;">{{row.current}}</span>
           <input class="field" style="width: 200dp; margin: 0;" type="text" data-attr-id="'config-' + row.name" data-value="row.next" data-class-changed="row.changed" data-event-change="config_edited()" data-attrif-disabled="busy"/>
-          <span class="muted" style="width: 90dp;" data-attr-id="'config-unit-' + row.name">{{row.unit}}</span>
+          <span class="muted unit-col" data-attr-id="'config-unit-' + row.name">{{row.unit}}</span>
           <span class="grow muted">{{row.purpose}}</span>
         </div>
       </div>
