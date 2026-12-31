@@ -25,6 +25,7 @@ struct AccountRow {
   ProofBadge badge{ProofBadge::NoAnswer};
   std::string badgeText; ///< the badge's words ("proven", "no answer")
   std::string alert;     ///< a warning that stays in view (a recovery announced); "" when none
+  std::string retryLine; ///< why the account was not read (no answer, or the node backing off); "" when it was: Retry reads it alone
 
   /** The badge as the view's class suffix; non-const for the data model's getter. */
   std::string badgeName() { return proofBadgeName(badge); }
@@ -56,6 +57,8 @@ struct AccountsView {
   bool canReceive{false};
   std::vector<AccountRow> yours;
   std::vector<AccountRow> watching; ///< accounts the vault holds no key of; never in the total
+  std::string undoLine; ///< "" or what was just taken off the list; Undo puts it back
+  std::string sort; ///< the order of both lists: "added", "name-asc" or "name-desc"
   AccountCheck check;
   // The add form (written back by the view).
   std::string newNumber; ///< a number, or an issuer's domain
@@ -64,6 +67,8 @@ struct AccountsView {
   std::string error;
   std::string notice;
   bool busy{false};
+  /** An account read alone, or a domain looked up for an add: the spinner shows, a full read is not held back. */
+  bool reading{false};
 };
 
 /** What the page asks for. The screen answers; the view never sees ledger or network types. */
@@ -75,6 +80,12 @@ public:
   virtual void receive() = 0;
   /** Add AccountsView::newNumber under AccountsView::newName. */
   virtual void add() = 0;
+  /** Put back the account just removed from the list, with its name and place. */
+  virtual void undoRemove() = 0;
+  /** Read the account with this number again, on its own (a row's Retry). */
+  virtual void retry(const std::string &number) = 0;
+  /** Order both lists as `order` (AccountsView::sort), kept for the pinned network. */
+  virtual void sortBy(const std::string &order) = 0;
   /** Read every account again ("Read again"; not named refresh, which a Screen uses to redraw). */
   virtual void readAgain() = 0;
   /** The person keeps the account under check (AccountsView::check). */

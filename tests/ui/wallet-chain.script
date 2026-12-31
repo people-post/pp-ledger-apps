@@ -85,10 +85,23 @@ expect-not #account-evacuate
 expect-not #account-recovery
 expect #account-remove
 click #account-more
+click #account-rename
+click #account-name
+clear
+type reg desk
+click #account-name-save
+expect-text #account-name-line reg desk
 shot @OUT@/wallet-2b-watched.png
-click #account-back
+click #account-more
+click #account-remove
 idle
 wait 3
+expect #accounts-undo
+expect-text #accounts-undo reg desk
+click #accounts-undo-button
+idle
+wait 5
+expect-text #accounts-watching reg desk
 click #account-row-1073742823
 idle
 wait 3
