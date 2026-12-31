@@ -138,6 +138,15 @@ bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
 
 bool inBackoff(const std::string &error) { return error.find("dial in backoff") != std::string::npos; }
 
+bool ReadStamps::take(uint64_t account, uint64_t stamp) {
+  uint64_t &newest = taken_[account];
+  if (stamp < newest) {
+    return false;
+  }
+  newest = stamp;
+  return true;
+}
+
 std::string provenWhere(bool exists, uint64_t provenAtBlock, const VerifiedTip &tip) {
   if (provenAtBlock >= tip.height) {
     return i18n::tr(exists ? "chain.proven_at_tip" : "chain.absent_at_tip", {{"block", plainNumber(provenAtBlock)}});

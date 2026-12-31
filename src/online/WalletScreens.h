@@ -156,6 +156,8 @@ private:
   bool keep(AccountRead read, const std::vector<std::string> &held, uint64_t stamp);
   /** WL015 for a read: queue the account for the person's answer when it breaks the wallet's rule unaccepted. */
   void queueCheck(const AccountRead &read, const std::vector<std::string> &held);
+  /** WL015 for every account read, in the wallet's list order. */
+  void queueChecks(const std::vector<std::string> &held);
   /** The order of the lists on the pinned network: "added" (the default), "name-asc" or "name-desc". */
   std::string order() const;
   /** The page from the desk's last reads. */
@@ -183,10 +185,8 @@ private:
   std::set<uint64_t> reading_;
   /** A domain is being looked up for an add. */
   bool adding_{false};
-  /** Reads started, counted: each read's stamp. */
-  uint64_t readCount_{0};
-  /** The stamp of the read kept for each account. */
-  std::map<uint64_t, uint64_t> keptRead_;
+  /** Which read of each account is kept: the one started last. */
+  net::ReadStamps stamps_;
 };
 
 /**

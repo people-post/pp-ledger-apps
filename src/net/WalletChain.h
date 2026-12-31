@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -169,6 +170,23 @@ pp::Roe<void> checkProofDepth(uint64_t tipHeight, uint64_t proofBlock);
  * answer, which is said too.
  */
 bool inBackoff(const std::string &error);
+
+/**
+ * Reads of the same accounts that overlap (a read of the whole list, and a read of one account alone): each read takes
+ * a stamp when it starts, and its answer for an account is taken only when no read started later was taken for it
+ * already. A read that began earlier and ended later never replaces a newer answer.
+ */
+class ReadStamps {
+public:
+  /** A read starts: its stamp, higher than every stamp before it. */
+  uint64_t start() { return ++started_; }
+  /** Whether the answer for `account` of the read stamped `stamp` is taken; when it is, it is the newest taken. */
+  bool take(uint64_t account, uint64_t stamp);
+
+private:
+  uint64_t started_{0};
+  std::map<uint64_t, uint64_t> taken_;
+};
 
 /** What a proof shows and where it stands, as people read it: "proven at block N, the tip", or "proven absent at
  * block N, M blocks under the tip T". */

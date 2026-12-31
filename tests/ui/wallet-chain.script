@@ -97,7 +97,7 @@ click #account-remove
 idle
 wait 3
 expect #accounts-undo
-expect-text #accounts-undo chain
+expect-text #accounts-undo reg desk
 click #accounts-undo-button
 idle
 wait 5

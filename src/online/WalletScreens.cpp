@@ -659,7 +659,7 @@ std::string AccountsScreen::order() const {
 
 void AccountsScreen::sortBy(const std::string &order) {
   auto &book = desk_.book();
-  if (!book.card || (order != "added" && order != "name-asc" && order != "name-desc")) {
+  if (!book.card || (order != "added" && order != "name-asc" && order != "name-desc") || order == this->order()) {
     return;
   }
   const auto before = book.accountSort;
@@ -679,11 +679,9 @@ void AccountsScreen::sortBy(const std::string &order) {
 bool AccountsScreen::keep(AccountRead r, const std::vector<std::string> &held, uint64_t stamp) {
   const uint64_t id = r.id;
   // A read started earlier never replaces one started later: a refresh that ran while a row's Retry did ends after it.
-  uint64_t &newest = keptRead_[id];
-  if (stamp < newest) {
+  if (!stamps_.take(id, stamp)) {
     return false;
   }
-  newest = stamp;
   const AccountFacts f = factsOf(r, held, desk_.seen.symbols, desk_.followed(id));
   WalletDesk::Proven kept;
   if (r.account && r.account->exists) {
@@ -717,9 +715,18 @@ void AccountsScreen::queueCheck(const AccountRead &r, const std::vector<std::str
   waiting_.push_back({r.id, named, shape, checkLines(check)});
 }
 
+void AccountsScreen::queueChecks(const std::vector<std::string> &held) {
+  waiting_.clear();
+  for (const auto &account : desk_.book().accounts) {
+    if (const auto it = desk_.seen.reads.find(account.id); it != desk_.seen.reads.end()) {
+      queueCheck(it->second, held);
+    }
+  }
+}
+
 void AccountsScreen::readOne(uint64_t id, std::function<void(AccountRead *, uint64_t)> done) {
   auto verifier = desk_.verifier();
-  const uint64_t stamp = ++readCount_;
+  const uint64_t stamp = stamps_.start();
   if (!verifier) {
     done(nullptr, stamp);
     return;
@@ -732,7 +739,7 @@ void AccountsScreen::readOne(uint64_t id, std::function<void(AccountRead *, uint
         readSymbols(*verifier, link, {*r}, *symbols);
         return "";
       },
-      [this, verifier, r, symbols, id, done, stamp](const std::string &error) {
+      [this, verifier, r, symbols, done, stamp](const std::string &error) {
         if (verifier != desk_.verifier()) {
           done(nullptr, stamp);
           return;
@@ -765,7 +772,7 @@ void AccountsScreen::retry(const std::string &number) {
     return;
   }
   const uint64_t account = *id;
-  say("", i18n::tr("accounts.reading", {{"id", number}}));
+  say("", i18n::tr("accounts.reading", {{"id", std::to_string(account)}}));
   readOne(account, [this, account](AccountRead *r, uint64_t stamp) {
     reading_.erase(account);
     if (!r) {
@@ -784,14 +791,15 @@ void AccountsScreen::tookOne(AccountRead r, uint64_t stamp) {
   if (desk_.followed(id)) { // not removed while it read
     const auto held = heldKeys(session_);
     if (keep(std::move(r), held, stamp)) {
-      waiting_.erase(std::remove_if(waiting_.begin(), waiting_.end(), [&](const Waiting &w) { return w.id == id; }),
-                     waiting_.end());
-      queueCheck(desk_.seen.reads[id], held);
+      queueChecks(held);
     }
   }
   showCheck();
   show();
-  say("", "");
+  // Only this read's own notice goes: a Read again under way keeps its notice, and an error stays said.
+  if (view_.notice == i18n::tr("accounts.reading", {{"id", std::to_string(id)}})) {
+    say(view_.error, "");
+  }
 }
 
 void AccountsScreen::read() {
@@ -800,7 +808,7 @@ void AccountsScreen::read() {
     return;
   }
   view_.busy = true;
-  const uint64_t stamp = ++readCount_;
+  const uint64_t stamp = stamps_.start();
   say("", desk_.book().accounts.empty() ? "" : i18n::tr("wallet.proving_all"));
   auto reads = std::make_shared<std::vector<AccountRead>>();
   auto tip = std::make_shared<std::optional<net::VerifiedTip>>();
@@ -848,10 +856,7 @@ void AccountsScreen::read() {
         }
         // WL015: every account proven with a key of the wallet's, against its own rule; one that breaks it is asked
         // about unless the person accepted it as it is.
-        waiting_.clear();
-        for (const auto &entry : desk_.seen.reads) {
-          queueCheck(entry.second, held);
-        }
+        queueChecks(held);
         showCheck();
         show();
         say(error.empty() ? "" : i18n::tr("common.sentence", {{"text", error}}));
@@ -916,7 +921,6 @@ void AccountsScreen::add() {
   }
   // The account joins the list whether or not it exists yet (a number about to be opened can be watched); only it is read.
   auto follow = [this, name = trimmed(view_.newName)](uint64_t id) {
-    const std::string number = std::to_string(id);
     if (desk_.followed(id)) {
       say(i18n::tr("wallet.add.listed"));
       return;
@@ -939,7 +943,7 @@ void AccountsScreen::add() {
     if (!reading_.insert(id).second) {
       return; // read already (a Retry of its earlier row)
     }
-    say("", i18n::tr("accounts.reading", {{"id", number}}));
+    say("", i18n::tr("accounts.reading", {{"id", std::to_string(id)}}));
     readOne(id, [this, id](AccountRead *r, uint64_t stamp) {
       reading_.erase(id);
       if (!r) {

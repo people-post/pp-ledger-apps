@@ -145,6 +145,19 @@ TEST(WalletChainTest, ALinkInBackoffIsToldApartFromANodeThatDidNotAnswer) {
   EXPECT_FALSE(inBackoff("")) << "no error, no backoff";
 }
 
+TEST(WalletChainTest, AnAccountKeepsTheAnswerOfTheReadStartedLast) {
+  ReadStamps stamps;
+  const uint64_t all = stamps.start(); // the whole list is read
+  const uint64_t retry = stamps.start(); // a row's Retry, while it runs
+  EXPECT_LT(all, retry);
+  EXPECT_TRUE(stamps.take(7, retry)) << "the Retry ends first";
+  EXPECT_FALSE(stamps.take(7, all)) << "the list's older answer for 7 does not replace it";
+  EXPECT_TRUE(stamps.take(8, all)) << "other accounts take the list's answer";
+  EXPECT_TRUE(stamps.take(7, stamps.start())) << "a read started later is taken";
+  EXPECT_TRUE(stamps.take(9, all));
+  EXPECT_TRUE(stamps.take(9, all)) << "the same read again is no older than itself";
+}
+
 TEST(WalletChainTest, WhereAProofStandsIsSaid) {
   VerifiedTip tip;
   tip.height = 1'052;

@@ -50,9 +50,9 @@
         <p class="sub" data-if="tip_line != ''">{{tip_line}}</p>
         <div class="actions" id="accounts-sort" data-if="yours.size + watching.size &gt; 1">
           <span class="sub">{{i18n:accounts.order}}</span>
-          <button id="sort-added" class="small" data-event-click="accounts_sort('added')" data-attrif-disabled="sort == 'added'">{{i18n:accounts.order_added}}</button>
-          <button id="sort-name-asc" class="small" data-event-click="accounts_sort('name-asc')" data-attrif-disabled="sort == 'name-asc'">{{i18n:accounts.order_name_asc}}</button>
-          <button id="sort-name-desc" class="small" data-event-click="accounts_sort('name-desc')" data-attrif-disabled="sort == 'name-desc'">{{i18n:accounts.order_name_desc}}</button>
+          <button id="sort-added" class="small" data-event-click="accounts_sort('added')" data-class-chosen="sort == 'added'">{{i18n:accounts.order_added}}</button>
+          <button id="sort-name-asc" class="small" data-event-click="accounts_sort('name-asc')" data-class-chosen="sort == 'name-asc'">{{i18n:accounts.order_name_asc}}</button>
+          <button id="sort-name-desc" class="small" data-event-click="accounts_sort('name-desc')" data-class-chosen="sort == 'name-desc'">{{i18n:accounts.order_name_desc}}</button>
         </div>
         <p class="sub" data-if="yours.size == 0">{{i18n:accounts.none}}</p>
         <div data-for="r : yours">
