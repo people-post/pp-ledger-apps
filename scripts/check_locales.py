@@ -22,7 +22,7 @@ LOCALES = ROOT / "assets" / "locales"
 VIEWS = ROOT / "assets" / "views"
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.]*)\}")
 TOKEN = re.compile(r"\{\{i18n:([^}]*)\}\}")
-TAG = re.compile(r"<[^!?/][^>]*>", re.S)
+TAG = re.compile(r"""<[^!?/](?:"[^"]*"|'[^']*'|[^>"'])*>""", re.S)  # a ">" in a quoted value ends no tag
 ATTRIBUTE = re.compile(r"""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""")
 
 
