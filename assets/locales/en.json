@@ -659,7 +659,6 @@
     "wallet.recovery.type_target": "Type the number of the account whose recovery keys you hold.",
     "wallet.recovery.type_target_first": "Type the number of the account to recover first.",
     "wallet.recovery.withdraw_check": "The announced keys never take over, and the account's keys sign again.",
-    "wallet.removed": "Removed account {id} from this wallet. The account itself is unchanged on the chain.",
     "wallet.renewal": "About {amount} a renewal (the node's word).",
     "wallet.renewal_unknown": "No renewal fee is shown: it could not be worked out from the node's answer ({why}).",
     "wallet.send.check_hour": "Check it. It is valid for an hour.",

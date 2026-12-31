@@ -38,5 +38,7 @@ idle
 wait 2
 expect-not #account-check
 expect-not #account-row-@FRIEND@
+expect #accounts-undo
+expect-not #accounts-notice
 shot @OUT@/wallet-18-removed.png
 quit

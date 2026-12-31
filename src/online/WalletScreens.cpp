@@ -935,7 +935,7 @@ void AccountsScreen::removeChecked() {
   waiting_.erase(waiting_.begin());
   showCheck();
   show();
-  say("", i18n::tr("wallet.removed", {{"id", std::to_string(id)}}));
+  say("", ""); // the undo line says it, with its Undo
 }
 
 void AccountsScreen::sayAdd(const std::string &error) {

@@ -835,7 +835,6 @@
     "wallet.recovery.type_target": "请输入你持有其恢复密钥的账户编号。",
     "wallet.recovery.type_target_first": "请先输入要恢复的账户编号。",
     "wallet.recovery.withdraw_check": "已公告的密钥不会接管，账户自己的密钥恢复签名。",
-    "wallet.removed": "已从此钱包移除账户 {id}。账户本身在链上没有变化。",
     "wallet.renewal": "每次续期约 {amount}（节点的说法）。",
     "wallet.renewal_unknown": "未显示续期费用：无法从节点的回答中算出（{why}）。",
     "wallet.send.check_hour": "请核对。它在一小时内有效。",
