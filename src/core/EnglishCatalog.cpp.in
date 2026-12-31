@@ -1,0 +1,5 @@
+// Generated from assets/locales/en.json by src/core/CMakeLists.txt: the built-in English catalog.
+namespace apps::i18n {
+extern const char *const kEnglishCatalogJson;
+const char *const kEnglishCatalogJson = R"en_json(@APPS_ENGLISH_CATALOG_JSON@)en_json";
+} // namespace apps::i18n

@@ -1,4 +1,5 @@
-# Unlock, add Bob's signed copy to Alice's, save the merged operation.
+# Unlock, add Bob's signed copy to the transfer kept in the vault, export it with every signature; then the kept list,
+# where Remove asks in its row before the operation goes.
 wait 5
 click #unlock-passphrase
 type fixture passphrase
@@ -9,7 +10,17 @@ answer @FIXTURE@/transfer.bob.json
 click #add-copies
 wait 5
 answer @OUT@/transfer.merged.json
-click #save-merged
+click #review-export
 wait 5
 shot @OUT@/merge.png
+click #review-back
+wait 3
+shot @OUT@/kept.png
+click .kept-remove
+wait 3
+expect .kept-confirm
+shot @OUT@/kept-remove.png
+click .kept-remove-confirm
+wait 3
+expect #kept-empty
 quit

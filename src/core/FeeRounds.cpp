@@ -1,6 +1,7 @@
 #include "core/FeeRounds.h"
 
 #include "core/MulDiv.h"
+#include "core/TokenUnits.h"
 
 #include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
@@ -397,7 +398,7 @@ pp::Roe<Table> computePayouts(const Report &report, const Rules &rules, uint64_t
     return pp::Error("The fees overflow");
   }
   if (report.feeBalance < table.keptBack + maxFees) {
-    return pp::Error("The fee account holds " + std::to_string(report.feeBalance) +
+    return pp::Error("The fee account holds " + amountText(report.feeBalance, 0) +
                      ": not enough for what is kept back and the payouts' fees");
   }
   table.pot = report.feeBalance - table.keptBack - maxFees;

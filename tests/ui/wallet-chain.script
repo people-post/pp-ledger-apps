@@ -143,7 +143,14 @@ wait 3
 click #send-to
 type REG
 click #send-amount
-type 5
+expect-text #send-units 1,500,000
+type 0
+click #send-prepare
+wait 1
+expect-text #send-error Type an amount above 0.
+click #send-amount
+clear
+type 0.000005
 click #send-prepare
 idle
 wait 5

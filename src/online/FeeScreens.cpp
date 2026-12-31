@@ -3,6 +3,7 @@
 #include "net/FeeOperations.h"
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "net/WalletChain.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/common/BinaryPack.hpp"
@@ -32,8 +33,11 @@ std::string trimmed(const std::string &text) {
   return first == std::string::npos ? "" : text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
 
+/** How many accounts a round pays: a count, so grouped ("1 account", "1,200 accounts"). */
+std::string accountsText(size_t count) { return formatNumber(count) + (count == 1 ? " account" : " accounts"); }
+
 std::string blocksText(const fees::Period &p) {
-  return formatAmount(p.fromBlock) + " to " + formatAmount(p.toBlock > 0 ? p.toBlock - 1 : 0);
+  return plainNumber(p.fromBlock) + " to " + plainNumber(p.toBlock > 0 ? p.toBlock - 1 : 0);
 }
 
 /** The fee for each payout of round `number` ending at `toBlock`: the metadata's length is known ahead. */
@@ -55,18 +59,18 @@ std::vector<PayoutRow> payoutRows(const fees::Table &table, const fees::Round *l
   std::vector<PayoutRow> rows;
   for (const auto &p : table.payouts) {
     const auto was = before.find(p.account);
-    rows.push_back({formatAmount(p.account), p.who, formatAmount(p.amount),
-                    was == before.end() ? "—" : formatAmount(was->second)});
+    rows.push_back({plainNumber(p.account), p.who, amountText(p.amount, pp::ledger::AccountIds::ID_GENESIS),
+                    was == before.end() ? "—" : amountText(was->second, pp::ledger::AccountIds::ID_GENESIS)});
   }
   return rows;
 }
 
 std::vector<FeeFact> tableFacts(const fees::Report &report, const fees::Table &table) {
-  return {{"Fee account balance", formatAmount(report.feeBalance)},
-          {"Kept back", formatAmount(table.keptBack)},
-          {"Shared out", formatAmount(table.total) + " to " + std::to_string(table.payouts.size()) + " accounts"},
-          {"Fees", formatAmount(table.fees) + " (" + formatAmount(table.feeEach) + " each)"},
-          {"Stays in the fee account", formatAmount(table.left)}};
+  return {{"Fee account balance", amountText(report.feeBalance, pp::ledger::AccountIds::ID_GENESIS)},
+          {"Kept back", amountText(table.keptBack, pp::ledger::AccountIds::ID_GENESIS)},
+          {"Shared out", amountText(table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + accountsText(table.payouts.size())},
+          {"Fees", amountText(table.fees, pp::ledger::AccountIds::ID_GENESIS) + " (" + amountText(table.feeEach, pp::ledger::AccountIds::ID_GENESIS) + " each)"},
+          {"Stays in the fee account", amountText(table.left, pp::ledger::AccountIds::ID_GENESIS)}};
 }
 
 } // namespace
@@ -129,7 +133,7 @@ void RoundsScreen::willShow() {
   const auto &rounds = desk_.book().rounds;
   for (auto it = rounds.rbegin(); it != rounds.rend(); ++it) {
     rows_.push_back({std::to_string(it->number), blocksText(it->report.period),
-                     formatAmount(it->table.total) + " to " + std::to_string(it->table.payouts.size()),
+                     amountText(it->table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + accountsText(it->table.payouts.size()),
                      it->digest.substr(0, 16)});
   }
   balance_ = "…";
@@ -143,8 +147,8 @@ void RoundsScreen::willShow() {
         }
         const auto &balances = fee.value().wallet.mBalances;
         const auto native = balances.find(pp::ledger::AccountIds::ID_GENESIS);
-        *balance = formatAmount(native == balances.end() || native->second < 0 ? 0
-                                                                               : static_cast<uint64_t>(native->second));
+        *balance = amountText(native == balances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second),
+                              pp::ledger::AccountIds::ID_GENESIS);
         return "";
       },
       [this, balance](const std::string &error) {
@@ -260,7 +264,7 @@ void PeriodScreen::willShow() {
 }
 
 void PeriodScreen::show(const fees::Report &report) {
-  std::string slots = formatAmount(report.period.firstSlot) + " to " + formatAmount(report.period.lastSlot);
+  std::string slots = plainNumber(report.period.firstSlot) + " to " + plainNumber(report.period.lastSlot);
   if (slotSeconds_ > 0 && report.period.lastSlot >= report.period.firstSlot && report.period.lastSlot > 0) {
     const uint64_t gap = report.period.lastSlot - report.period.firstSlot;
     const auto length = gap < std::numeric_limits<uint64_t>::max() ? net::slotsSeconds(gap + 1, slotSeconds_)
@@ -284,15 +288,15 @@ void PeriodScreen::show(const fees::Report &report) {
     quiet += ", as an empty heartbeat when the chain is idle (its config now), or empty by a miner that is due";
   }
   quiet += ", so a range can hold far fewer blocks than slots.";
-  facts_ = {{"Blocks", blocksText(report.period) + " (" + formatAmount(report.blocks) + " blocks)", ""},
+  facts_ = {{"Blocks", blocksText(report.period) + " (" + formatNumber(report.blocks) + " blocks)", ""},
             {"Slots", slots, quiet},
-            {"Fees in them", formatAmount(report.fees), "The fees paid in the blocks of this range only."},
-            {"Fee account balance", formatAmount(report.feeBalance),
+            {"Fees in them", amountText(report.fees, pp::ledger::AccountIds::ID_GENESIS), "The fees paid in the blocks of this range only."},
+            {"Fee account balance", amountText(report.feeBalance, pp::ledger::AccountIds::ID_GENESIS),
              "What the fee account holds now: all that reached it, inside this range or not, less what earlier "
              "rounds paid out, so it need not match the fees above."}};
   miners_.clear();
   for (const auto &m : report.miners) {
-    miners_.push_back({formatAmount(m.account), formatAmount(m.blocks), formatAmount(m.fees), formatAmount(m.misses),
+    miners_.push_back({plainNumber(m.account), formatNumber(m.blocks), amountText(m.fees, pp::ledger::AccountIds::ID_GENESIS), formatNumber(m.misses),
                        m.registered ? "yes" : "no"});
   }
   refresh();
@@ -302,7 +306,7 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
   if (busy_) {
     return;
   }
-  auto from = parseAmount(from_);
+  auto from = parseNumber(from_);
   if (!from || from.value() == 0) {
     say("Type the block the period starts at (1 or later).");
     return;
@@ -317,7 +321,7 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
   }
   std::string warning;
   if (from.value() != desk_.nextStart()) {
-    warning = desk_.book().last() ? " The last round ended before block " + formatAmount(desk_.nextStart()) +
+    warning = desk_.book().last() ? " The last round ended before block " + plainNumber(desk_.nextStart()) +
                                         ": this period " +
                                         (from.value() < desk_.nextStart() ? "overlaps it." : "leaves a gap.")
                                   : "";
@@ -344,7 +348,7 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
         }
         auto read = net::readPeriod(link, *verifier, start, to, [this](uint64_t done, uint64_t total) {
           app_->post([this, done, total] {
-            notice_ = "Reading the chain: " + formatAmount(done) + " of " + formatAmount(total) + " blocks…";
+            notice_ = "Reading the chain: " + formatNumber(done) + " of " + formatNumber(total) + " blocks…";
             refresh();
           });
         });
@@ -440,7 +444,7 @@ void RelaysScreen::willShow() {
 bool RelaysScreen::apply() {
   std::vector<fees::RelayLine> lines;
   for (const auto &row : rows_) {
-    auto account = parseAmount(row.account);
+    auto account = parseNumber(row.account);
     if (trimmed(row.name).empty() || !account || account.value() == 0) {
       say("Each relay needs a name and the account it is paid to.");
       return false;
@@ -474,7 +478,7 @@ bool RelaysScreen::apply() {
 }
 
 void RelaysScreen::add(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  auto account = parseAmount(newAccount_);
+  auto account = parseNumber(newAccount_);
   if (trimmed(newName_).empty() || !account || account.value() == 0) {
     say("Type the relay's name and the account it is paid to (its peer id, from its operator, too).");
     return;
@@ -624,8 +628,8 @@ void RulesScreen::willShow() {
   byFees_ = fees::formatPercent(rules.minersByFees);
   byUptime_ = fees::formatPercent(rules.relaysByUptime);
   equal_ = fees::formatPercent(rules.everyoneEqual);
-  missPenalty_ = formatAmount(rules.missPenalty);
-  minPayout_ = formatAmount(rules.minPayout);
+  missPenalty_ = formatNumber(rules.missPenalty);
+  minPayout_ = unitsText(rules.minPayout, pp::ledger::AccountIds::ID_GENESIS);
   registeredOnly_ = rules.registeredOnly;
   inForce_ = desk_.book().rules ? "\"" + rules.name + "\" (" + fees::rulesHash(rules).substr(0, 16) + ")"
                                 : "none kept yet: these are a starting point";
@@ -653,10 +657,14 @@ std::optional<fees::Rules> RulesScreen::read() {
     }
     f.into = value.value();
   }
-  auto penalty = parseAmount(missPenalty_);
-  auto minimum = parseAmount(minPayout_);
-  if (!penalty || !minimum) {
-    say("Type the blocks a miss costs and the smallest payout as numbers.");
+  auto penalty = parseNumber(missPenalty_);
+  if (!penalty) {
+    say("Type the blocks a miss costs as a number.");
+    return std::nullopt;
+  }
+  auto minimum = parseAmountOf(minPayout_, pp::ledger::AccountIds::ID_GENESIS);
+  if (!minimum) {
+    say("The smallest payout: " + minimum.error().message + ".");
     return std::nullopt;
   }
   rules.missPenalty = penalty.value();
@@ -905,7 +913,7 @@ void compareWithRounds(Online &online, FeeDesk &desk, const op::Operation &opera
   }
   std::vector<std::pair<std::string, std::string>> lines;
   lines.emplace_back("Round", std::to_string(mark->number) + ": blocks up to " +
-                                 formatAmount(mark->toBlock > 0 ? mark->toBlock - 1 : 0));
+                                 plainNumber(mark->toBlock > 0 ? mark->toBlock - 1 : 0));
   if (!round) {
     lines.emplace_back("Its round file", "not kept here: import it (Rounds) to check these payouts against it");
     done(lines);

@@ -21,16 +21,15 @@ namespace apps::ui_host {
 
 namespace {
 
-const std::vector<FileFilter> kKeyBackups = {{"Key backups", "ppkey"}};
+std::vector<FileFilter> keyBackupFiles() { return {{i18n::tr("files.key_backups"), "ppkey"}}; }
 
-const char *kKeyNameRule = "A key's name is 1 to 64 characters, with no line break: it is its key card's name.";
 int64_t nowMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
       .count();
 }
 
-const std::vector<FileFilter> kKeyFiles = {{"Private keys (pp-client keygen)", "key"}};
-const std::vector<FileFilter> kBackups = {{"Vault backups", "ppbackup"}};
+std::vector<FileFilter> privateKeyFiles() { return {{i18n::tr("files.private_keys"), "key"}}; }
+std::vector<FileFilter> vaultBackupFiles() { return {{i18n::tr("files.vault_backups"), "ppbackup"}}; }
 
 std::string trimmed(std::string text) {
   text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char c) { return std::isspace(c); }), text.end());
@@ -100,14 +99,14 @@ void KeysScreen::reload() {
   cardKeys_.clear();
   if (auto keys = session_.vault.keys()) {
     for (const auto &key : keys.value()) {
-      keys_.push_back({key.id, key.label, roleTitle(key.role), pp::ledger::operation::fingerprint(key.publicKey)});
+      keys_.push_back({key.id, key.label, roleWord(key.role), pp::ledger::operation::fingerprint(key.publicKey)});
     }
   } else {
     error_ = keys.error().message;
   }
   if (auto book = AddressBook::load(session_.vault)) {
     for (const auto &card : book.value().cards()) {
-      cards_.push_back({card.name, roleTitle(card.role), pp::ledger::operation::fingerprint(card.publicKey)});
+      cards_.push_back({card.name, roleWord(card.role), pp::ledger::operation::fingerprint(card.publicKey)});
       cardKeys_.push_back(card.publicKey);
     }
   } else {
@@ -126,11 +125,11 @@ void KeysScreen::say(const std::string &error, const std::string &notice) {
 void KeysScreen::generate(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   const auto role = roleFromName(newRole_);
   if (newLabel_.empty() || !role) {
-    say("Name the key (whose it is, what for) and choose its role.");
+    say(i18n::tr("keys.name_and_role"));
     return;
   }
   if (!isKeyCardName(newLabel_)) {
-    say(kKeyNameRule);
+    say(i18n::tr("keys.name_rule"));
     return;
   }
   auto key = session_.vault.generateKey(newLabel_, *role);
@@ -140,14 +139,13 @@ void KeysScreen::generate(ui::DataModelHandle, ui::Event &, const ui::VariantLis
   }
   newLabel_.clear();
   reload();
-  say("", "Made key " + pp::ledger::operation::fingerprint(key.value().publicKey) +
-              ". Back up the vault now: a lost key cannot be made again.");
+  say("", i18n::tr("keys.made", {{"fingerprint", pp::ledger::operation::fingerprint(key.value().publicKey)}}));
 }
 
 bool KeysScreen::keyImportReady(Role &role) {
   const auto chosen = roleFromName(newRole_);
   if (!chosen) {
-    say("Choose the key's role first.");
+    say(i18n::tr("keys.role_first"));
     return false;
   }
   role = *chosen;
@@ -159,7 +157,7 @@ void KeysScreen::importKey(ui::DataModelHandle, ui::Event &, const ui::VariantLi
   if (!keyImportReady(role)) {
     return;
   }
-  app_->chooseFileToOpen(kKeyFiles, [this, role](std::optional<std::string> path) {
+  app_->chooseFileToOpen(privateKeyFiles(), [this, role](std::optional<std::string> path) {
     if (path) {
       importKeyFile(*path, role);
     }
@@ -173,14 +171,14 @@ void KeysScreen::importKeyFile(const std::string &path, Role role) {
   auto privateKey = pp::ledger::utl::readPrivateKey(keyPath.string(), "");
   auto pubText = readFile(pubPath.string());
   if (!privateKey || !pubText) {
-    say("Cannot read " + keyPath.filename().string() + " and " + pubPath.filename().string() +
-        " (pp-client keygen writes both).");
+    say(i18n::tr("keys.import_unreadable",
+                 {{"key", keyPath.filename().string()}, {"pub", pubPath.filename().string()}}));
     return;
   }
   std::string secret = std::move(privateKey.value());
   const std::string label = newLabel_.empty() ? keyPath.stem().string() : newLabel_;
   if (!isKeyCardName(label)) {
-    say(kKeyNameRule);
+    say(i18n::tr("keys.name_rule"));
     return;
   }
   auto key = session_.vault.importKey(label, role, secret, pp::ledger::utl::hexDecode(trimmed(pubText.value())));
@@ -191,8 +189,7 @@ void KeysScreen::importKeyFile(const std::string &path, Role role) {
   }
   newLabel_.clear();
   reload();
-  say("", "Imported " + label + ". Delete " + keyPath.filename().string() +
-              " from where it was: the vault keeps it encrypted.");
+  say("", i18n::tr("keys.imported_file", {{"label", label}, {"file", keyPath.filename().string()}}));
 }
 
 void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
@@ -206,13 +203,13 @@ void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
     return;
   }
   if (!isKeyCardName(key.value().label)) {
-    say("This key's name is not one a key card can carry (1 to 64 characters, no line break): the card is not made.");
+    say(i18n::tr("keys.card_name_bad"));
     return;
   }
   KeyCard card{key.value().label, key.value().role, key.value().publicKey};
   std::string suggested = key.value().label;
   std::replace_if(suggested.begin(), suggested.end(), [](unsigned char c) { return !std::isalnum(c); }, '-');
-  const std::vector<FileFilter> cardFile = {{"Key cards", kKeyCardExtension}};
+  const std::vector<FileFilter> cardFile = {{i18n::tr("files.key_cards"), kKeyCardExtension}};
   const std::string id = key.value().id;
   suggested += std::string(".") + kKeyCardExtension;
   app_->chooseFileToSave(cardFile, suggested, [this, card, id](std::optional<std::string> path) {
@@ -224,12 +221,12 @@ void KeysScreen::exportCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
       say(saved.error().message);
       return;
     }
-    say("", "Key card saved: hand it to whoever builds the operations you sign.");
+    say("", i18n::tr("keys.card_saved"));
   });
 }
 
 void KeysScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(kKeyCardFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(keyCardFiles(), [this](std::optional<std::string> path) {
     if (path) {
       addCardFile(*path);
     }
@@ -240,12 +237,12 @@ void KeysScreen::addCardFile(const std::string &path) {
   auto text = readFile(path);
   auto preview = text ? previewKeyCard(text.value(), nowMs()) : pp::Roe<KeyCardPreview>(text.error());
   if (!preview) {
-    say(path + ": " + preview.error().message);
+    say(i18n::tr("keys.card_unread", {{"path", path}, {"error", preview.error().message}}));
     return;
   }
   // Shown first: nothing is added until the person compares the fingerprint and confirms.
   previewing_ = true;
-  previewName_ = preview.value().name.empty() ? "This card" : preview.value().name;
+  previewName_ = preview.value().name.empty() ? i18n::tr("keys.this_card") : preview.value().name;
   previewLines_.clear();
   for (const auto &line : preview.value().lines) {
     previewLines_.push_back({line.what, line.fingerprint, line.usable});
@@ -273,7 +270,7 @@ void KeysScreen::confirmCard(ui::DataModelHandle, ui::Event &, const ui::Variant
   }
   clearPreview();
   reload();
-  say("", "Added " + card.name + " (" + pp::ledger::operation::fingerprint(card.publicKey) + ").");
+  say("", i18n::tr("keys.card_added", {{"name", card.name}, {"fingerprint", pp::ledger::operation::fingerprint(card.publicKey)}}));
 }
 
 void KeysScreen::cancelCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -311,16 +308,16 @@ void KeysScreen::removeCard(ui::DataModelHandle, ui::Event &, const ui::VariantL
 void KeysScreen::backup(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   if (auto problem = Vault::passphraseProblem(backupPassphrase_); !problem.empty()) {
     say("");
-    backupProblem_ = problem + ".";
+    backupProblem_ = i18n::tr("common.sentence", {{"text", problem}});
     refresh();
     return;
   }
-  app_->chooseFileToSave(kBackups, "pp-ledger-apps.ppbackup", [this](std::optional<std::string> path) {
+  app_->chooseFileToSave(vaultBackupFiles(), "pp-ledger-apps.ppbackup", [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
     busy_ = true;
-    say("", "Writing the backup…");
+    say("", i18n::tr("keys.writing_backup"));
     auto passphrase = std::make_shared<std::string>(backupPassphrase_);
     auto result = std::make_shared<std::string>();
     app_->runInBackground(
@@ -334,7 +331,7 @@ void KeysScreen::backup(ui::DataModelHandle, ui::Event &, const ui::VariantList 
           busy_ = false;
           sodium_memzero(backupPassphrase_.data(), backupPassphrase_.size());
           backupPassphrase_.clear();
-          say(*result, result->empty() ? "Backup written. Keep it on a stick, away from this machine." : "");
+          say(*result, result->empty() ? i18n::tr("keys.backup_written") : "");
         });
   });
 }
@@ -346,19 +343,19 @@ void KeysScreen::exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::Var
   }
   if (auto problem = Vault::passphraseProblem(backupPassphrase_); !problem.empty()) {
     say("");
-    backupProblem_ = problem + ". Set the key backup's passphrase under Backup first.";
+    backupProblem_ = i18n::tr("keys.key_backup_passphrase_first", {{"problem", problem}});
     refresh();
     return;
   }
   const KeyRow row = keys_[static_cast<size_t>(index)];
   std::string suggested = row.label;
   std::replace_if(suggested.begin(), suggested.end(), [](unsigned char c) { return !std::isalnum(c); }, '-');
-  app_->chooseFileToSave(kKeyBackups, suggested + ".ppkey", [this, row](std::optional<std::string> path) {
+  app_->chooseFileToSave(keyBackupFiles(), suggested + ".ppkey", [this, row](std::optional<std::string> path) {
     if (!path) {
       return;
     }
     busy_ = true;
-    say("", "Sealing the key…");
+    say("", i18n::tr("keys.sealing"));
     auto passphrase = std::make_shared<std::string>(backupPassphrase_);
     auto result = std::make_shared<std::string>();
     app_->runInBackground(
@@ -375,9 +372,7 @@ void KeysScreen::exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::Var
         },
         [this, result, label = row.label] {
           busy_ = false;
-          say(*result, result->empty() ? "Key backup of " + label +
-                                             " written: any wallet that reads key backups takes it, with its passphrase."
-                                       : "");
+          say(*result, result->empty() ? i18n::tr("keys.key_backup_written", {{"label", label}}) : "");
         });
   });
 }
@@ -385,7 +380,7 @@ void KeysScreen::exportKeyBackup(ui::DataModelHandle, ui::Event &, const ui::Var
 bool KeysScreen::keyBackupImportReady(Role &role) {
   const auto chosen = roleFromName(newRole_);
   if (backupPassphrase_.empty() || !chosen) {
-    say("Choose the key's role (Add a key), and type the key backup's passphrase (Backup) first.");
+    say(i18n::tr("keys.backup_import_ready"));
     return false;
   }
   role = *chosen;
@@ -397,7 +392,7 @@ void KeysScreen::importKeyBackup(ui::DataModelHandle, ui::Event &, const ui::Var
   if (!keyBackupImportReady(role)) {
     return;
   }
-  app_->chooseFileToOpen(kKeyBackups, [this, role](std::optional<std::string> path) {
+  app_->chooseFileToOpen(keyBackupFiles(), [this, role](std::optional<std::string> path) {
     if (path) {
       importKeyBackupFile(*path, role);
     }
@@ -411,7 +406,7 @@ void KeysScreen::importKeyBackupFile(const std::string &path, Role role) {
     return;
   }
   busy_ = true;
-  say("", "Opening the key backup…");
+  say("", i18n::tr("keys.opening_backup"));
   auto passphrase = std::make_shared<std::string>(backupPassphrase_);
   auto result = std::make_shared<std::string>();
   auto json = std::make_shared<std::string>(text.value());
@@ -424,13 +419,13 @@ void KeysScreen::importKeyBackupFile(const std::string &path, Role role) {
       [this, result] {
         busy_ = false;
         reload();
-        say(*result, result->empty() ? "Key imported. Back the vault up." : "");
+        say(*result, result->empty() ? i18n::tr("keys.key_imported") : "");
       });
 }
 
 bool KeysScreen::restoreReady() {
   if (backupPassphrase_.empty()) {
-    say("Type the backup's passphrase first.");
+    say(i18n::tr("keys.passphrase_first"));
     return false;
   }
   return true;
@@ -440,7 +435,7 @@ void KeysScreen::restore(ui::DataModelHandle, ui::Event &, const ui::VariantList
   if (!restoreReady()) {
     return;
   }
-  app_->chooseFileToOpen(kBackups, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(vaultBackupFiles(), [this](std::optional<std::string> path) {
     if (path) {
       restoreFile(*path);
     }
@@ -449,7 +444,7 @@ void KeysScreen::restore(ui::DataModelHandle, ui::Event &, const ui::VariantList
 
 void KeysScreen::restoreFile(const std::string &path) {
   busy_ = true;
-  say("", "Reading the backup…");
+  say("", i18n::tr("keys.reading_backup"));
   auto passphrase = std::make_shared<std::string>(backupPassphrase_);
   auto result = std::make_shared<std::string>();
   auto added = std::make_shared<size_t>(0);
@@ -467,42 +462,42 @@ void KeysScreen::restoreFile(const std::string &path) {
         sodium_memzero(backupPassphrase_.data(), backupPassphrase_.size());
         backupPassphrase_.clear();
         reload();
-        say(*result, result->empty() ? "Restored " + std::to_string(*added) + " key(s)." : "");
+        say(*result, result->empty() ? i18n::counted("keys.restored", *added) : "");
       });
 }
 
 std::string KeysScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
   if (paths.size() != 1) {
-    return "Drop one file at a time.";
+    return i18n::tr("keys.drop.one_file");
   }
   if (busy_) {
-    return "Wait for the current step to finish.";
+    return i18n::tr("keys.drop.wait");
   }
   const std::string &path = paths.front();
   const std::string extension = fileExtension(path);
   Role role = Role::Admin;
   if (extension == "pub") {
-    return "Drop the .key file: its .pub beside it is read with it.";
+    return i18n::tr("keys.drop.key_not_pub");
   }
   if (extension == "key") {
     if (keyImportReady(role)) {
       importKeyFile(path, role);
     }
-  } else if (matchesFilters(path, kKeyBackups)) {
+  } else if (matchesFilters(path, keyBackupFiles())) {
     if (keyBackupImportReady(role)) {
       importKeyBackupFile(path, role);
     }
-  } else if (matchesFilters(path, kBackups)) {
+  } else if (matchesFilters(path, vaultBackupFiles())) {
     if (restoreReady()) {
       restoreFile(path);
     }
-  } else if (matchesFilters(path, kKeyCardFiles)) {
+  } else if (matchesFilters(path, keyCardFiles())) {
     if (previewing_) {
-      return "Add the key card shown to people, or cancel it, first.";
+      return i18n::tr("keys.drop.card_shown");
     }
     addCardFile(path);
   } else {
-    return "Drop a key (.key), a key backup (.ppkey), a vault backup (.ppbackup) or a key card (.ppcard).";
+    return i18n::tr("keys.drop.what");
   }
   return "";
 }

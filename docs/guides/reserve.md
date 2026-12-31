@@ -12,4 +12,5 @@ accounts, as agreed.
 4. Hand a copy to each other holder. Combine the signed copies they send back, then *Submit to the
    chain*.
 
-Amounts are the chain's whole units, written with or without commas ("1,000,000").
+Amounts are in the token's units, written with or without commas: "1,000,000" or "1.5" (the native
+token has 6 decimals; more digits after the point are refused).

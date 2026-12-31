@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
   AccountScreen account(online, session, desk);
   ReceiveScreen receive(online, session, desk);
   auto made = [&](const std::string &path) {
-    review.open(path);
+    review.openMade(path);
     session.navigate("review");
   };
   WalletSendScreen send(online, session, desk, made);
@@ -56,12 +56,12 @@ int main(int argc, char **argv) {
   // from its page, and the bar shows Accounts meanwhile. Recovery under More is for a recovery set's holder acting
   // on an account typed in, so no account is chosen for it.
   const std::set<std::string> fromAnAccount = {"account", "receive", "send", "open", "evacuate", "recovery"};
-  if (!nav.build(app.context(), "Wallet",
-                 {{"accounts", "Accounts"},
-                  {"keys", "Keys"},
-                  {"network", "Network"},
-                  {"review", "Review and sign"},
-                  {"recover", "Recover an account"}}) ||
+  if (!nav.build(app.context(), i18n::tr("nav.app.wallet"),
+                 {{"accounts", i18n::tr("nav.accounts")},
+                  {"keys", i18n::tr("nav.keys")},
+                  {"network", i18n::tr("nav.network")},
+                  {"review", i18n::tr("nav.review")},
+                  {"recover", i18n::tr("nav.recover")}}) ||
       !vault.build(app)) {
     return 1;
   }

@@ -27,8 +27,8 @@ std::string proofBadgeName(ProofBadge badge);
     different units. */
 struct Amount {
   std::string amount; ///< "12,480", "−5,000"; "" when it cannot be known
-  std::string unit;   ///< "PPL", "ACME"
-  std::string note;   ///< words after it ("issued by this account"); "" when none
+  std::string unit;   ///< "PP tokens", "ACME"
+  std::string note;   ///< words after it, with their separator (", issued by this account"); "" when none
 };
 
 /** A note about an account, in view beside it; a danger one shows as a warning. */

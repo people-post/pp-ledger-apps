@@ -2,6 +2,9 @@
 
 #include "net/AccountRule.h"
 
+#include "core/Amounts.h"
+#include "core/TokenUnits.h"
+
 #include "ledger/chain/AccountPolicy.h"
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/common/Utilities.h"
@@ -16,7 +19,8 @@ namespace op = pp::ledger::operation;
 
 namespace {
 
-std::string grouped(uint64_t value) { return op::groupDigits(value); }
+/** Native token base units in the token's units. */
+std::string native(uint64_t value) { return amountText(value, pp::ledger::AccountIds::ID_GENESIS); }
 
 std::string accountName(uint64_t id) {
   switch (id) {
@@ -31,7 +35,7 @@ std::string accountName(uint64_t id) {
   case pp::ledger::AccountIds::ID_RECYCLE:
     return "the recycle account";
   default:
-    return "account " + grouped(id);
+    return "account " + plainNumber(id);
   }
 }
 
@@ -78,23 +82,23 @@ pp::Roe<uint64_t> leastFee(const ChainInfo &chain, const op::Operation &operatio
 /** Built with `fee`, refused below the least fee. */
 pp::Roe<op::Operation> withFee(const ChainInfo &chain, pp::Roe<op::Operation> built, uint64_t fee) {
   if (!built) {
-    return built;
+    return pp::Error(withBaseUnitsNote(built.error().message)); // the library's words: amounts as the chain holds them
   }
   auto least = leastFee(chain, built.value());
   if (!least) {
     return least.error();
   }
   if (fee < least.value()) {
-    return pp::Error("The fee must be at least " + grouped(least.value()));
+    return pp::Error("The fee must be at least " + native(least.value()));
   }
   return built;
 }
 
 pp::Roe<void> checkNative(const pp::ledger::UserAccount &state, uint64_t needed, const std::string &what) {
-  const int64_t native = balanceOf(state, pp::ledger::AccountIds::ID_GENESIS);
-  if (native < 0 || static_cast<uint64_t>(native) < needed) {
-    return pp::Error("The account holds " + grouped(native < 0 ? 0 : static_cast<uint64_t>(native)) +
-                     " of the native token: not enough for " + what + " (" + grouped(needed) + ")");
+  const int64_t held = balanceOf(state, pp::ledger::AccountIds::ID_GENESIS);
+  if (held < 0 || static_cast<uint64_t>(held) < needed) {
+    return pp::Error("The account holds " + native(held < 0 ? 0 : static_cast<uint64_t>(held)) +
+                     ": not enough for " + what + " (" + native(needed) + ")");
   }
   return {};
 }
@@ -106,34 +110,36 @@ TokenActivity describe(uint64_t account, const pp::ledger::Ledger::Record &recor
   }
   const auto &tx = typed.value();
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxDefault>(&tx)) {
-    const std::string token = t->tokenId == pp::ledger::AccountIds::ID_GENESIS ? ""
+    // The native token's amounts name their unit (amountText); another token's say which token.
+    const std::string token = t->tokenId == pp::ledger::AccountIds::ID_GENESIS ? " " + nativeUnitFor(t->amount)
                               : t->tokenId == account                ? " of its token"
-                                                                     : " of token " + grouped(t->tokenId);
+                                                                     : " of token " + plainNumber(t->tokenId);
+    const std::string amount = formatUnits(t->amount, tokenDecimals(t->tokenId));
     std::string what;
     if (t->fromWalletId == account && t->tokenId == account) {
-      what = "Issued " + grouped(t->amount) + " to " + accountName(t->toWalletId);
+      what = "Issued " + amount + " to " + accountName(t->toWalletId);
     } else if (t->toWalletId == account && t->tokenId == account) {
-      what = "Came back: " + grouped(t->amount) + " from " + accountName(t->fromWalletId);
+      what = "Came back: " + amount + " from " + accountName(t->fromWalletId);
     } else if (t->fromWalletId == account) {
-      what = "Sent " + grouped(t->amount) + token + " to " + accountName(t->toWalletId);
+      what = "Sent " + amount + token + " to " + accountName(t->toWalletId);
     } else {
-      what = "Received " + grouped(t->amount) + token + " from " + accountName(t->fromWalletId);
+      what = "Received " + amount + token + " from " + accountName(t->fromWalletId);
     }
-    return {what, t->fromWalletId == account ? grouped(t->fee) : ""};
+    return {what, t->fromWalletId == account ? native(t->fee) : ""};
   }
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxNewUser>(&tx)) {
     return {t->toWalletId == account ? "Created by " + accountName(t->fromWalletId)
                                      : "Created " + accountName(t->toWalletId),
-            t->fromWalletId == account ? grouped(t->fee) : ""};
+            t->fromWalletId == account ? native(t->fee) : ""};
   }
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxUserUpdate>(&tx)) {
-    return {"Updated: its keys or its recovery", grouped(t->fee)};
+    return {"Updated: its keys or its recovery", native(t->fee)};
   }
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxAccountRecovery>(&tx)) {
-    return {"Its recovery set announced new keys", grouped(t->fee)};
+    return {"Its recovery set announced new keys", native(t->fee)};
   }
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxRenewal>(&tx)) {
-    return {"Renewed", grouped(t->fee)};
+    return {"Renewed", native(t->fee)};
   }
   if (std::holds_alternative<pp::ledger::Ledger::TxEndUser>(tx)) {
     return {"Ended: it could not pay its renewal", ""};
@@ -157,8 +163,8 @@ pp::Roe<uint64_t> renewalFee(const ChainInfo &chain, uint64_t account, const pp:
 pp::Roe<TokenOverview> tokenOverview(const ChainInfo &chain, uint64_t account, const pp::ledger::UserAccount &state,
                                      const std::vector<pp::ledger::Ledger::Record> &transactions) {
   if (!isIssuedId(account)) {
-    return pp::Error("Account " + grouped(account) + " is not an issued account: tokens are issued by accounts " +
-                     grouped(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " + grouped(pp::ledger::AccountIds::ID_FIRST_USER - 1));
+    return pp::Error("Account " + plainNumber(account) + " is not an issued account: tokens are issued by accounts " +
+                     plainNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " + plainNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1));
   }
   TokenOverview overview;
   overview.account = account;
@@ -254,8 +260,7 @@ pp::Roe<op::Operation> makeSend(const ChainInfo &chain, const op::SignerSet &fro
   } else {
     const int64_t held = balanceOf(state, token);
     if (held < 0 || static_cast<uint64_t>(held) < amount) {
-      return pp::Error("The account holds " + grouped(held < 0 ? 0 : static_cast<uint64_t>(held)) + " of token " +
-                       grouped(token));
+      return pp::Error("The account holds " + amountText(held < 0 ? 0 : static_cast<uint64_t>(held), token));
     }
     if (auto ok = checkNative(state, fee, "the fee"); !ok) {
       return ok.error();
@@ -279,7 +284,7 @@ pp::Roe<op::Operation> makeUserAccount(const ChainInfo &chain, const op::SignerS
   }
   if (!isUserId(id)) {
     return pp::Error("An account opened for someone has a number from " +
-                     grouped(pp::ledger::AccountIds::ID_FIRST_USER) + " up");
+                     plainNumber(pp::ledger::AccountIds::ID_FIRST_USER) + " up");
   }
   if (key.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
     return pp::Error("Their key is not an ML-DSA-65 public key");
@@ -431,7 +436,7 @@ pp::Roe<op::SignerSet> setSigners(const ChainInfo &chain, uint64_t account, cons
 pp::Roe<void> checkNotFrozen(const pp::ledger::UserAccount &state) {
   if (state.wallet.recovery.pending) {
     return pp::Error("The account is frozen: its recovery set announced new keys, taking over at epoch " +
-                     grouped(state.wallet.recovery.applyEpoch) + "; only that set can withdraw it");
+                     plainNumber(state.wallet.recovery.applyEpoch) + "; only that set can withdraw it");
   }
   return {};
 }
@@ -457,7 +462,7 @@ pp::Roe<uint64_t> delaySecondsFor(const ChainInfo &chain, uint64_t days) {
   const uint64_t seconds = days * 86400;
   const uint64_t least = pp::ledger::chain_tx::minRecoveryDelaySeconds(chain.meta.config);
   if (seconds < least) {
-    return pp::Error("The chain's least delay is half an epoch: " + grouped(least) + " seconds");
+    return pp::Error("The chain's least delay is half an epoch: " + formatNumber(least) + " seconds");
   }
   return seconds;
 }
@@ -491,7 +496,7 @@ pp::Roe<op::Operation> makeRecoverySet(const ChainInfo &chain, const op::SignerS
 pp::Roe<op::SignerSet> recoverySignersOf(uint64_t account, const pp::ledger::UserAccount &state) {
   const auto &recovery = state.wallet.recovery;
   if (!recovery.hasSet()) {
-    return pp::Error("Account " + grouped(account) + " has no recovery set");
+    return pp::Error("Account " + plainNumber(account) + " has no recovery set");
   }
   op::SignerSet signers;
   signers.account = account;
@@ -509,7 +514,7 @@ pp::Roe<op::Operation> makeRecoveryAnnouncement(const ChainInfo &chain, uint64_t
   }
   if (state.wallet.recovery.pending) {
     return pp::Error("A recovery is announced already: it takes over at epoch " +
-                     grouped(state.wallet.recovery.applyEpoch) + ", unless the set withdraws it");
+                     plainNumber(state.wallet.recovery.applyEpoch) + ", unless the set withdraws it");
   }
   if (keys.empty() || minSignatures == 0 || minSignatures > keys.size()) {
     return pp::Error("The new keys: at least one, and between 1 and that many to sign");
@@ -526,7 +531,7 @@ pp::Roe<op::Operation> makeRecoveryWithdrawal(const ChainInfo &chain, uint64_t a
     return signers.error();
   }
   if (!state.wallet.recovery.pending) {
-    return pp::Error("No recovery is announced for account " + grouped(account));
+    return pp::Error("No recovery is announced for account " + plainNumber(account));
   }
   return withLeastFee(chain, state, [&](uint64_t fee) {
     return op::withdrawRecovery(commonFor(chain, signers.value(), making), account, fee);
