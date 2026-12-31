@@ -46,6 +46,12 @@ int64_t now() {
 
 
 
+/** An account as a sentence names it: its name in this wallet with its number, else its number alone. */
+std::string accountName(uint64_t id, const std::string &name) {
+  return name.empty() ? i18n::tr("wallet.unnamed", {{"id", plainNumber(id)}})
+                      : i18n::tr("wallet.named", {{"name", name}, {"id", plainNumber(id)}});
+}
+
 /** Where an account's proof stands, and, under a tip that is not fresh, that its balance may be old. */
 std::string provenText(const net::VerifiedAccount &account) {
   const std::string proof = net::provenWhere(account.exists, account.provenAtBlock, account.tip);
@@ -1024,8 +1030,7 @@ void AccountScreen::showActivity() {
       if (id == r->accountId) {
         return i18n::tr("wallet.activity.this_account");
       }
-      const std::string name = desk_.nameOf(id);
-      return name.empty() ? std::to_string(id) : i18n::tr("wallet.named", {{"name", name}, {"id", std::to_string(id)}});
+      return accountName(id, desk_.nameOf(id));
     };
     for (const auto &row : r->rows) {
       views::ActivityRow v;
@@ -1344,8 +1349,7 @@ std::optional<uint64_t> WalletAction::fromAccount() {
   choices_.clear();
   for (const auto &a : desk_.book().accounts) {
     if (!desk_.seen.cannotAct.count(a.id)) {
-      choices_.push_back({std::to_string(a.id), a.label.empty() ? plainNumber(a.id)
-                                                                : i18n::tr("wallet.named", {{"name", a.label}, {"id", plainNumber(a.id)}})});
+      choices_.push_back({std::to_string(a.id), accountName(a.id, a.label)});
     }
   }
   if (!desk_.selected && choices_.size() == 1) {
@@ -1358,10 +1362,10 @@ std::optional<uint64_t> WalletAction::fromAccount() {
     return std::nullopt;
   }
   pick_ = std::to_string(*desk_.selected);
-  from_ = plainNumber(*desk_.selected);
+  from_ = accountName(*desk_.selected, "");
   for (const auto &a : desk_.book().accounts) {
-    if (a.id == *desk_.selected && !a.label.empty()) {
-      from_ = i18n::tr("wallet.named", {{"name", a.label}, {"id", from_}});
+    if (a.id == *desk_.selected) {
+      from_ = accountName(a.id, a.label);
     }
   }
   return desk_.selected;

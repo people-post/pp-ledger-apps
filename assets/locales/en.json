@@ -642,6 +642,7 @@
     "wallet.total.more_tokens.other": "{line} and {count} more tokens",
     "wallet.total.unproven.one": "An account is not proven yet, so the total is not shown.",
     "wallet.total.unproven.other": "{count} accounts are not proven yet, so the total is not shown.",
+    "wallet.unnamed": "{id}",
     "wallet_evacuate.holds": "Now: {holds} (proven).",
     "wallet_evacuate.keys": "Replace its keys with a new one",
     "wallet_evacuate.keys_text": "A new key, made in this wallet, becomes the account's only key; the keys in force sign the change, and can sign nothing after it.",
