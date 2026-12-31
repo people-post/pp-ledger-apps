@@ -253,7 +253,7 @@ void UiApp::copyClicked(ui::Element &element) {
   ui::ElementPtr made = document->CreateElement("div");
   made->SetClass("copied-tip", true);
   made->SetId("copied-tip");
-  made->SetInnerRML(copied ? "Copied" : "Not copied");
+  made->SetInnerRML(i18n::tr(copied ? "common.copied" : "common.not_copied"));
   const ui::Vector2f at = element.GetAbsoluteOffset(ui::BoxArea::Border) - document->GetAbsoluteOffset(ui::BoxArea::Content);
   made->SetProperty("left", std::to_string(static_cast<int>(at.x)) + "px");
   made->SetProperty("top",
@@ -391,7 +391,7 @@ void UiApp::dropFiles(const std::vector<std::string> &paths) {
     std::error_code ec;
     // symlink_status: a link is refused, not followed.
     if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, ec)) || ec) {
-      shown_->dropRefused(std::filesystem::path(path).filename().string() + " is not a file this page can take.");
+      shown_->dropRefused(i18n::tr("common.drop_refused", {{"file", std::filesystem::path(path).filename().string()}}));
       return;
     }
   }

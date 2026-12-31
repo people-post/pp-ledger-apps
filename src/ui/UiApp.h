@@ -2,6 +2,7 @@
 // An app's frame: the window, the UI engine, assets, the main loop, work off the UI thread, native
 // file dialogs. Screens (Screen.h) are shown in it, one at a time.
 
+#include "core/Localization.h"
 #include "ui/ViewFiles.h"
 #include "ui/WindowHost.h"
 
@@ -54,10 +55,10 @@ struct FileFilter {
  * Files to open (pp-specs contracts/sharing/FILES.md): key cards, `.ppcard` (one saved before them is refused when
  * read); operation files, `.ppop` and the `.json` ones saved before them (still read).
  */
-inline const std::vector<FileFilter> kKeyCardFiles = {{"Key cards", "ppcard"}};
-inline const std::vector<FileFilter> kOperationFiles = {{"Operation files", "ppop;json"}};
+inline std::vector<FileFilter> keyCardFiles() { return {{i18n::tr("files.key_cards"), "ppcard"}}; }
+inline std::vector<FileFilter> operationFiles() { return {{i18n::tr("files.operation_files"), "ppop;json"}}; }
 /** Operation files to save. */
-inline const std::vector<FileFilter> kNewOperationFiles = {{"Operation files", "ppop"}};
+inline std::vector<FileFilter> newOperationFiles() { return {{i18n::tr("files.operation_files"), "ppop"}}; }
 
 /** `path`'s extension without the dot, lower case. */
 std::string fileExtension(const std::string &path);

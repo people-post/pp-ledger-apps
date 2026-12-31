@@ -177,7 +177,7 @@ void RegistrarScreen::addKey(const std::string &publicKey, const std::string &na
 }
 
 void RegistrarScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }

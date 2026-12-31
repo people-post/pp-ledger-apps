@@ -15,7 +15,7 @@ namespace apps::online {
 
 namespace {
 
-const std::vector<ui_host::FileFilter> kCards = {{"Network cards", "json"}};
+std::vector<ui_host::FileFilter> networkCardFiles() { return {{i18n::tr("files.network_cards"), "json"}}; }
 
 std::string trimmed(const std::string &text) {
   const auto first = text.find_first_not_of(" \t\r\n");
@@ -119,7 +119,7 @@ void NetworkCardScreen::pin(const pp::ledger::NetworkCard &card, bool typed) {
 }
 
 void NetworkCardScreen::importCard() {
-  app_->chooseFileToOpen(kCards, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(networkCardFiles(), [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }

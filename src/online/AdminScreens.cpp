@@ -371,7 +371,7 @@ void BeaconScreen::willShow() {
 }
 
 void BeaconScreen::chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
     if (path) {
       chooseCardFile(*path);
     }
@@ -402,7 +402,7 @@ std::string BeaconScreen::acceptDroppedFiles(const std::vector<std::string> &pat
   if (paths.size() != 1) {
     return "Drop one key card.";
   }
-  if (!ui_host::matchesFilters(paths.front(), ui_host::kKeyCardFiles)) {
+  if (!ui_host::matchesFilters(paths.front(), ui_host::keyCardFiles())) {
     return "Drop the beacon's key card (.ppcard).";
   }
   chooseCardFile(paths.front());

@@ -322,7 +322,7 @@ void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::Var
   }
   auto made = std::make_shared<op::Operation>(std::move(plan.value()));
   const std::string suggested = "genesis-" + networkId_ + ".ppop";
-  app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, made](std::optional<std::string> path) {
+  app_->chooseFileToSave(ui_host::newOperationFiles(), suggested, [this, made](std::optional<std::string> path) {
     if (!path) {
       say("", "Not saved.");
       return;
