@@ -2131,6 +2131,7 @@ void OpenAccountScreen::setOwner(const std::string &publicKey, const std::string
     say(i18n::tr("wallet.open.key_while_step"));
     return;
   }
+  closeKnownKeys(); // a key is chosen: the list it may have come from has done its part
   key_ = publicKey;
   ownerName_ = name;
   owner_ = ownerName_.empty() ? i18n::tr("wallet.open.their_key") : ownerName_;
@@ -2224,6 +2225,7 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
   if (!from || !verifier || busy_) {
     return;
   }
+  closeKnownKeys(); // the step is for the key chosen; a list left open would offer another meanwhile
   opened_.clear();
   openedId_.clear();
   if (key_.empty()) {
