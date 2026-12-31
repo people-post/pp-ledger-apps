@@ -58,7 +58,7 @@ pp::Roe<void> checkFree(net::ChainLink &link, net::Verifier &verifier, const std
     return fresh.error();
   }
   if (found.value().accountId) {
-    return pp::Error("Domain " + domain + " is account " + formatNumber(*found.value().accountId) + "'s (proven)");
+    return pp::Error("Domain " + domain + " is account " + plainNumber(*found.value().accountId) + "'s (proven)");
   }
   return {};
 }
@@ -285,8 +285,8 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
   auto amount = parseAmountOf(amount_, pp::ledger::AccountIds::ID_GENESIS);
   auto fee = parseAmountOf(fee_, pp::ledger::AccountIds::ID_GENESIS);
   if (!id || !net::isIssuedId(id.value())) {
-    say("Type the account's number (from " + formatNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
-        formatNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1) + "), or pick a free one.");
+    say("Type the account's number (from " + plainNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+        plainNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1) + "), or pick a free one.");
     return;
   }
   if (keyBytes_.empty()) {
@@ -324,7 +324,7 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
           return taken.error();
         }
         if (taken.value()) {
-          return pp::Error("Account " + formatNumber(idValue) + " exists already (proven)");
+          return pp::Error("Account " + plainNumber(idValue) + " exists already (proven)");
         }
         if (!named.empty()) {
           if (auto free = checkFree(link, verifier, named); !free) {
@@ -359,7 +359,7 @@ void RegistrarScreen::makeAssignment(ui::DataModelHandle, ui::Event &, const ui:
           const std::string &notes) -> pp::Roe<op::Operation> {
         auto account = verifier.state(link, idValue);
         if (!account) {
-          return pp::Error("Account " + formatNumber(idValue) + ": " + account.error().message);
+          return pp::Error("Account " + plainNumber(idValue) + ": " + account.error().message);
         }
         if (auto free = checkFree(link, verifier, named); !free) {
           return free.error();

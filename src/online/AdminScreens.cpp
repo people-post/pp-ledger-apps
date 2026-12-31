@@ -144,7 +144,7 @@ void ConfigScreen::willShow() {
         }
         if (chain.value().meta.hasPending) {
           *pending = "An update is pending: it applies from epoch " +
-                     formatNumber(chain.value().meta.pending.activationEpoch) +
+                     plainNumber(chain.value().meta.pending.activationEpoch) +
                      ". Another can be made once it does.";
         }
         return "";

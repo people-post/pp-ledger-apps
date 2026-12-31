@@ -94,6 +94,8 @@ pp::Roe<uint64_t> parseNumber(const std::string &text) {
 
 std::string formatNumber(uint64_t value) { return pp::ledger::operation::groupDigits(value); }
 
+std::string plainNumber(uint64_t value) { return std::to_string(value); }
+
 std::string formatUnits(uint64_t value, uint32_t decimals) {
   if (decimals == 0) {
     return formatNumber(value);

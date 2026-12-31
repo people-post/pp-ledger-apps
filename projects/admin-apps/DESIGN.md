@@ -155,6 +155,10 @@ token's own units, from its decimals (AD011):
   `src/core/UnitNames.h`, and `scripts/check_unit_names.py` fails on either spelled anywhere else.
 - **Numbers are not amounts.** Account numbers, token ids, blocks, epochs, counts and sizes are
   whole numbers, never in units.
+- **A number that names something is plain.** An account, a token, a block, an epoch or a slot is
+  written in plain digits ("account 1075425", "block 1052"), as people type and copy it and as the
+  chain writes it (`plainNumber`). Counts, sizes and amounts are grouped ("4,194,304 bytes",
+  "1,500,000 base units"; `formatNumber`).
 - **Sign screens show base units too.** What an operation does reads in units; the same amounts in
   base units, as the chain holds them, are one tap away on every review (the wallet lists them as
   rows), so a signer can check the exact number signed.

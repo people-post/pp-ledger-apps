@@ -390,7 +390,7 @@ void RecoveryScreen::willShow() {
                   std::to_string(meta->genesis.wallet.publicKeys.size());
         if (meta->authority.hasPendingRecovery) {
           say("A recovery is pending already: it applies from epoch " +
-              formatNumber(meta->authority.pendingRecovery.applyEpoch) + ".");
+              plainNumber(meta->authority.pendingRecovery.applyEpoch) + ".");
           return;
         }
         say("");

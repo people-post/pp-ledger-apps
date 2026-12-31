@@ -57,7 +57,7 @@ TEST(TransferFactsTest, TokenOptionsListNativeFirstAndSkipEmptyOnes) {
   EXPECT_EQ(options[0].label, "native");
   EXPECT_EQ(options[1].value, "1048600");
   EXPECT_EQ(options[1].label, "ABCD");
-  EXPECT_EQ(options[2].label, "token 1,048,900");
+  EXPECT_EQ(options[2].label, "token 1048900");
 }
 
 TEST(TransferFactsTest, TokenOptionsOfNothingOfferTheNativeToken) {

@@ -33,8 +33,11 @@ std::string trimmed(const std::string &text) {
   return first == std::string::npos ? "" : text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
 
+/** How many accounts a round pays: a count, so grouped ("1 account", "1,200 accounts"). */
+std::string accountsText(size_t count) { return formatNumber(count) + (count == 1 ? " account" : " accounts"); }
+
 std::string blocksText(const fees::Period &p) {
-  return formatNumber(p.fromBlock) + " to " + formatNumber(p.toBlock > 0 ? p.toBlock - 1 : 0);
+  return plainNumber(p.fromBlock) + " to " + plainNumber(p.toBlock > 0 ? p.toBlock - 1 : 0);
 }
 
 /** The fee for each payout of round `number` ending at `toBlock`: the metadata's length is known ahead. */
@@ -56,7 +59,7 @@ std::vector<PayoutRow> payoutRows(const fees::Table &table, const fees::Round *l
   std::vector<PayoutRow> rows;
   for (const auto &p : table.payouts) {
     const auto was = before.find(p.account);
-    rows.push_back({formatNumber(p.account), p.who, amountText(p.amount, pp::ledger::AccountIds::ID_GENESIS),
+    rows.push_back({plainNumber(p.account), p.who, amountText(p.amount, pp::ledger::AccountIds::ID_GENESIS),
                     was == before.end() ? "—" : amountText(was->second, pp::ledger::AccountIds::ID_GENESIS)});
   }
   return rows;
@@ -65,7 +68,7 @@ std::vector<PayoutRow> payoutRows(const fees::Table &table, const fees::Round *l
 std::vector<FeeFact> tableFacts(const fees::Report &report, const fees::Table &table) {
   return {{"Fee account balance", amountText(report.feeBalance, pp::ledger::AccountIds::ID_GENESIS)},
           {"Kept back", amountText(table.keptBack, pp::ledger::AccountIds::ID_GENESIS)},
-          {"Shared out", amountText(table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + std::to_string(table.payouts.size()) + " accounts"},
+          {"Shared out", amountText(table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + accountsText(table.payouts.size())},
           {"Fees", amountText(table.fees, pp::ledger::AccountIds::ID_GENESIS) + " (" + amountText(table.feeEach, pp::ledger::AccountIds::ID_GENESIS) + " each)"},
           {"Stays in the fee account", amountText(table.left, pp::ledger::AccountIds::ID_GENESIS)}};
 }
@@ -130,7 +133,7 @@ void RoundsScreen::willShow() {
   const auto &rounds = desk_.book().rounds;
   for (auto it = rounds.rbegin(); it != rounds.rend(); ++it) {
     rows_.push_back({std::to_string(it->number), blocksText(it->report.period),
-                     amountText(it->table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + std::to_string(it->table.payouts.size()),
+                     amountText(it->table.total, pp::ledger::AccountIds::ID_GENESIS) + " to " + accountsText(it->table.payouts.size()),
                      it->digest.substr(0, 16)});
   }
   balance_ = "…";
@@ -261,7 +264,7 @@ void PeriodScreen::willShow() {
 }
 
 void PeriodScreen::show(const fees::Report &report) {
-  std::string slots = formatNumber(report.period.firstSlot) + " to " + formatNumber(report.period.lastSlot);
+  std::string slots = plainNumber(report.period.firstSlot) + " to " + plainNumber(report.period.lastSlot);
   if (slotSeconds_ > 0 && report.period.lastSlot >= report.period.firstSlot && report.period.lastSlot > 0) {
     const uint64_t gap = report.period.lastSlot - report.period.firstSlot;
     const auto length = gap < std::numeric_limits<uint64_t>::max() ? net::slotsSeconds(gap + 1, slotSeconds_)
@@ -293,7 +296,7 @@ void PeriodScreen::show(const fees::Report &report) {
              "rounds paid out, so it need not match the fees above."}};
   miners_.clear();
   for (const auto &m : report.miners) {
-    miners_.push_back({formatNumber(m.account), formatNumber(m.blocks), amountText(m.fees, pp::ledger::AccountIds::ID_GENESIS), formatNumber(m.misses),
+    miners_.push_back({plainNumber(m.account), formatNumber(m.blocks), amountText(m.fees, pp::ledger::AccountIds::ID_GENESIS), formatNumber(m.misses),
                        m.registered ? "yes" : "no"});
   }
   refresh();
@@ -318,7 +321,7 @@ void PeriodScreen::read(ui::DataModelHandle, ui::Event &, const ui::VariantList 
   }
   std::string warning;
   if (from.value() != desk_.nextStart()) {
-    warning = desk_.book().last() ? " The last round ended before block " + formatNumber(desk_.nextStart()) +
+    warning = desk_.book().last() ? " The last round ended before block " + plainNumber(desk_.nextStart()) +
                                         ": this period " +
                                         (from.value() < desk_.nextStart() ? "overlaps it." : "leaves a gap.")
                                   : "";
@@ -910,7 +913,7 @@ void compareWithRounds(Online &online, FeeDesk &desk, const op::Operation &opera
   }
   std::vector<std::pair<std::string, std::string>> lines;
   lines.emplace_back("Round", std::to_string(mark->number) + ": blocks up to " +
-                                 formatNumber(mark->toBlock > 0 ? mark->toBlock - 1 : 0));
+                                 plainNumber(mark->toBlock > 0 ? mark->toBlock - 1 : 0));
   if (!round) {
     lines.emplace_back("Its round file", "not kept here: import it (Rounds) to check these payouts against it");
     done(lines);

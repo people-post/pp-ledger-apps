@@ -45,7 +45,7 @@ std::string tokenName(uint64_t token, const std::string &symbol) {
   if (!symbol.empty()) {
     return symbol;
   }
-  return token == AccountIds::ID_GENESIS ? "native" : "token " + formatNumber(token);
+  return token == AccountIds::ID_GENESIS ? "native" : "token " + plainNumber(token);
 }
 
 bool issuesToken(uint64_t account, uint64_t token) { return pp::ledger::AccountBuffer::issuesToken(account, token); }

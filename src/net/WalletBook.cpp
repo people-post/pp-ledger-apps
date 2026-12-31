@@ -193,7 +193,7 @@ bool WalletBook::setStatus(uint64_t idempotentId, PaidRequest::Status status, ui
 
 std::string paidBeforeNote(const PaidRequest &earlier, int64_t now) {
   const std::string when = pp::ledger::utl::formatTimestampLocal(earlier.sentAt);
-  const std::string what = amountText(earlier.amount, 0) + " from account " + formatNumber(earlier.from);
+  const std::string what = amountText(earlier.amount, 0) + " from account " + plainNumber(earlier.from);
   const bool ended = earlier.validUntil > 0 && earlier.validUntil < now;
   const std::string end = earlier.validUntil > 0 ? pp::ledger::utl::formatTimestampLocal(earlier.validUntil) : "";
   const std::string sentOn = "You sent a payment for this request on " + when + " (" + what + "). ";
