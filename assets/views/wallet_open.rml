@@ -18,7 +18,7 @@
         <p class="muted">{{i18n:wallet_open.text}}</p>
         <label>{{i18n:wallet_open.key}}</label>
         <div class="row">
-          <span class="grow" data-if="owner != ''"><strong>{{owner}}</strong> · <span class="mono fp">{{owner_fingerprint}}</span></span>
+          <span id="open-owner" class="grow" data-if="owner != ''"><strong>{{owner}}</strong> · <span class="mono fp">{{owner_fingerprint}}</span></span>
           <span class="grow muted" data-if="owner == ''">{{i18n:wallet_open.card_none}}</span>
           <button id="open-known" data-event-click="open_known()" data-attrif-disabled="busy">{{i18n:wallet_open.known_choose}}</button>
           <button id="open-card" data-event-click="open_card()" data-attrif-disabled="busy">{{i18n:wallet_open.card_add}}</button>
@@ -63,8 +63,8 @@
         <button id="open-copy" class="small neutral" data-event-click="open_copy()">{{i18n:common.copy_number}}</button>
       </div>
       <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
-      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
-      <p class="error" data-if="error != ''">{{error}}</p>
+      <p id="open-notice" class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
+      <p id="open-error" class="error" data-if="error != ''">{{error}}</p>
     </div>
   </div>
 </body>
