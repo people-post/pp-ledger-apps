@@ -84,10 +84,14 @@ std::string resolveLanguage(const std::string &preference, const std::vector<std
 
 /**
  * The language a person chose ("system", "en", "zh-Hans"), as the apps' settings file at `path` keeps it (one file
- * for every app on the computer, beside the vault): "system" when the file keeps none or does not read.
+ * for every app on the computer, beside the vault): "system" when the file keeps none, keeps a language no app ships,
+ * or does not read.
  */
 std::string keptLanguage(const std::string &path);
-/** Keep `preference` in the settings file at `path`, its other settings as they were. */
+/**
+ * Keep `preference` in the settings file at `path`, its other settings as they were. Refused when `path` is there but
+ * does not read: it is never written over.
+ */
 pp::Roe<void> keepLanguage(const std::string &path, const std::string &preference);
 
 } // namespace apps::i18n

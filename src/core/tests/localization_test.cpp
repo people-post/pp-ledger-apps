@@ -1,5 +1,7 @@
 #include "core/Localization.h"
 
+#include "core/AtomicFile.h"
+
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -99,6 +101,30 @@ TEST(LocalizationTest, TheChosenLanguageIsKeptBesideTheOtherSettings) {
   EXPECT_EQ(keptLanguage(path), "en") << "a refused choice leaves the kept one";
   ASSERT_TRUE(keepLanguage(path, "system"));
   EXPECT_EQ(keptLanguage(path), "system");
+
+  // A language no app ships, kept by a later version or a hand edit, reads as "system".
+  ASSERT_TRUE(apps::writeFileAtomic(path, R"({"language":"fr","other":"kept"})"));
+  EXPECT_EQ(keptLanguage(path), "system");
+  ASSERT_TRUE(keepLanguage(path, "en"));
+  EXPECT_EQ(keptLanguage(path), "en");
+  EXPECT_NE(apps::readFile(path).value().find("\"other\":\"kept\""), std::string::npos) << "its other settings stay";
+
+  // A settings file that is there but does not read is never written over.
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(std::filesystem::path(path) / "inside");
+  EXPECT_EQ(keptLanguage(path), "system");
+  EXPECT_FALSE(keepLanguage(path, "zh-Hans"));
+  EXPECT_TRUE(std::filesystem::is_directory(std::filesystem::path(path) / "inside"));
+  std::filesystem::remove_all(dir);
+
+  // A link to a file not there now (a drive not mounted yet): not read, so not written over either.
+  std::filesystem::create_directories(dir);
+  std::error_code linkError;
+  std::filesystem::create_symlink(dir / "elsewhere" / "settings.json", path, linkError);
+  if (!linkError) { // some systems let only an administrator make one
+    EXPECT_FALSE(keepLanguage(path, "zh-Hans"));
+    EXPECT_TRUE(std::filesystem::is_symlink(path));
+  }
   std::filesystem::remove_all(dir);
 }
 

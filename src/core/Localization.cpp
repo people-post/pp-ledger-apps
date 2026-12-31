@@ -227,7 +227,10 @@ std::string keptLanguage(const std::string &path) {
   if (!json || !pp::common::io::objectFromJsonString(root, json.value())) {
     return "system";
   }
-  return root.getString("language").value_or("system");
+  // Only what the reader knows: a value no app ships (a later version's, or a hand edit) reads as "system".
+  const std::string kept = root.getString("language").value_or("system");
+  const auto &shipped = shippedLanguages();
+  return std::find(shipped.begin(), shipped.end(), kept) == shipped.end() ? "system" : kept;
 }
 
 pp::Roe<void> keepLanguage(const std::string &path, const std::string &preference) {
@@ -236,8 +239,11 @@ pp::Roe<void> keepLanguage(const std::string &path, const std::string &preferenc
   if (preference != "system" && std::find(shipped.begin(), shipped.end(), preference) == shipped.end()) {
     return pp::Error("Not a language the apps ship: " + preference);
   }
+  // Its other settings stay: a file that is there but does not read is never written over.
   pp::common::Object root;
-  if (auto json = apps::readFile(path); json && !pp::common::io::objectFromJsonString(root, json.value())) {
+  if (auto json = apps::readFile(path); json ? !pp::common::io::objectFromJsonString(root, json.value())
+                                             : std::filesystem::symlink_status(path).type() !=
+                                                   std::filesystem::file_type::not_found) {
     return pp::Error("The settings file does not read: " + path);
   }
   root.set("language", preference);
