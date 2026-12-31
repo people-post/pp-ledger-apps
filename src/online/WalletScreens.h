@@ -290,7 +290,9 @@ protected:
    * Show `operation` for the person to send or save. With `facts` (the balances proven around it), the page is the
    * full confirmation: the operation's own amounts, fee and deadline, and the balances before and after.
    */
-  void present(pp::ledger::operation::Operation operation, std::optional<net::TransferFacts> facts = std::nullopt);
+  /** Shows `operation`'s check; false when it is refused (its reason said, nothing pending): the caller stops. */
+  [[nodiscard]] bool present(pp::ledger::operation::Operation operation,
+                             std::optional<net::TransferFacts> facts = std::nullopt);
   /** An account as the wallet shows it: its label and number when it is in the wallet's list, else number and domain. */
   std::string accountText(uint64_t id, const std::string &domain);
   void clearPending();

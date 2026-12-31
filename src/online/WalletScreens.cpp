@@ -1408,7 +1408,7 @@ std::string WalletAction::accountText(uint64_t id, const std::string &domain) {
   return formatNumber(id) + (domain.empty() ? "" : ", " + domain);
 }
 
-void WalletAction::present(pp::ledger::operation::Operation operation, std::optional<net::TransferFacts> facts) {
+bool WalletAction::present(pp::ledger::operation::Operation operation, std::optional<net::TransferFacts> facts) {
   lines_.clear();
   const auto keys = session_.vault.keys();
   const auto mine = apps::keysToSign(operation, keys ? keys.value() : std::vector<KeyInfo>{});
@@ -1420,7 +1420,7 @@ void WalletAction::present(pp::ledger::operation::Operation operation, std::opti
   if (!lines) { // what it does cannot be shown: nothing is pending, so nothing can be sent
     clearPending();
     say(lines.error().message + ".");
-    return;
+    return false;
   }
   for (auto &[label, value] : lines.value()) {
     lines_.push_back({std::move(label), std::move(value)});
@@ -1433,6 +1433,7 @@ void WalletAction::present(pp::ledger::operation::Operation operation, std::opti
   pending_ = std::move(operation);
   hasPending_ = true;
   refresh();
+  return true;
 }
 
 void WalletAction::sendIt(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
@@ -1661,7 +1662,9 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
           say(error + ".");
           return;
         }
-        present(*made, *facts);
+        if (!present(*made, *facts)) {
+          return; // its reason is said
+        }
         say("", "Check it. It is valid for an hour.");
       });
 }
@@ -1773,7 +1776,9 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
           paidBefore_ = wallet::paidBeforeNote(*earlier, now());
           payAgain_ = earlier->counts();
         }
-        present(*made, *facts);
+        if (!present(*made, *facts)) {
+          return; // its reason is said
+        }
         // The request as it reads (PAYMENT.md: the five fields, the fee on top), after the transfer's network (the summary's
         // line, which makePayment checked is the request's).
         const std::vector<Line> asked = {
@@ -1957,7 +1962,9 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
           say(error + ". The new key stays in the vault, unused.");
           return;
         }
-        present(*made, *facts);
+        if (!present(*made, *facts)) {
+          return; // its reason is said
+        }
         say("", "From now on only the new key (" + pp::ledger::operation::fingerprint(newKey) +
                     ", in this wallet) signs for the account. Back the vault up once it is done.");
       });
@@ -2030,7 +2037,9 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
           say(error + ".");
           return;
         }
-        present(*made, *facts);
+        if (!present(*made, *facts)) {
+          return; // its reason is said
+        }
         say("", "Everything it holds goes, the native token last less the fees. With nothing left for its "
                 "renewal, the account ends at its next one.");
       });
@@ -2233,8 +2242,10 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
           return;
         }
         sending_ = idValue;
+        if (!present(*made, *facts)) {
+          return; // its reason is said; nothing to add to a check that is not shown
+        }
         total_ = amountText(value + *fee, pp::ledger::AccountIds::ID_GENESIS);
-        present(*made, *facts);
         lines_.push_back({"It belongs to", (ownKey_ ? "your key " + owner_ + ", in this wallet," : owner_ + "'s key") +
                                                " alone (" + ownerFingerprint_ + ")"});
         say("", "");
@@ -2487,7 +2498,9 @@ void AccountRecoveryScreen::setIt(ui::DataModelHandle, ui::Event &, const ui::Va
     }
     actedOn_.reset();
     signersAre_ = "the account's";
-    present(op.value());
+    if (!present(op.value())) {
+      return; // its reason is said
+    }
     say("", std::to_string(n) + " of these recovery keys will stand above the account's own: they can give it new "
             "keys — freezing it until then, at least " + std::to_string(d) + (d == 1 ? " day" : " days") +
             " — and only they change the set. Choose people, or places, you trust.");
@@ -2516,7 +2529,9 @@ void AccountRecoveryScreen::bySet(
     from_ = "account " + formatNumber(target) + ", as its recovery set";
     signersAre_ = "its recovery set's";
     actedOn_ = target;
-    present(op.value());
+    if (!present(op.value())) {
+      return; // its reason is said
+    }
     say("", notice(account, chain));
   });
 }
