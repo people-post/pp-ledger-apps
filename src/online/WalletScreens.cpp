@@ -2113,6 +2113,7 @@ void OpenAccountScreen::bind(ui::DataModelConstructor &model) {
   bindAction(model);
   model.Bind("owner", &owner_);
   model.Bind("owner_fingerprint", &ownerFingerprint_);
+  model.Bind("owner_name", &ownerName_);
   model.Bind("number", &number_);
   model.Bind("amount", &amount_);
   model.Bind("total", &total_);
@@ -2196,6 +2197,7 @@ void OpenAccountScreen::toggleKnownKeys(ui::DataModelHandle, ui::Event &, const 
   const bool open = !choosing_;
   closeKnownKeys();
   if (!open) {
+    refresh();
     return;
   }
   choosing_ = true;
@@ -2208,7 +2210,11 @@ void OpenAccountScreen::toggleKnownKeys(ui::DataModelHandle, ui::Event &, const 
     knownKeys_.push_back(key.publicKey);
     knownNames_.push_back(key.name);
   }
-  say(known.problem);
+  if (known.problem.empty()) {
+    refresh(); // the notice showing (the key to check, say) stays
+  } else {
+    say(known.problem);
+  }
 }
 
 void OpenAccountScreen::pickKnownKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {

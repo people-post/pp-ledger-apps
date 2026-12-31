@@ -1,7 +1,8 @@
 # Against a running chain, after wallet-open.script: the owner's wallet opens an account for a key it holds, picked
-# from the vault's owner keys on the page of the account it is made from, and the card says the account is the
-# person's own; once in a block, it offers to add it, and added it is proven, can be sent from, and is not asked
-# about (WL015: one key, the wallet's).
+# from the vault's owner keys (the row checked by the key's fingerprint) on the page of the account it is made from,
+# and the card says the account is the person's own; a key card dropped while the list is open is chosen and closes
+# it, and one dropped once the step is prepared is refused; once in a block, it offers to add the account, and added
+# it is proven, can be sent from, and is not asked about (WL015: one key, the wallet's).
 wait 5
 click #unlock-passphrase
 type wallet passphrase
@@ -24,6 +25,14 @@ expect-text #open-title issuer
 click #open-known
 idle
 wait 3
+drop @OUT@/friend.ppcard
+wait 3
+expect-not #open-key-0
+expect-text #open-owner Friend
+click #open-known
+idle
+wait 3
+expect-text #open-key-name-0 @OWNER_FP@
 click #open-key-0
 wait 3
 expect-not #open-key-0
@@ -40,6 +49,10 @@ expect #open-own
 expect-not #open-warning
 expect #action-send
 shot @OUT@/wallet-16a-open-own.png
+drop @OUT@/friend.ppcard
+wait 3
+expect-text #open-error Finish or cancel
+expect #open-own
 click #action-send
 idle
 wait 5

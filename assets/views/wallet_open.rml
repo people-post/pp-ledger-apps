@@ -26,7 +26,7 @@
         <div data-if="choosing">
           <p class="muted" data-if="known_keys.size == 0 &amp;&amp; error == ''">{{i18n:wallet_open.known_none}}</p>
           <div class="item" data-for="key : known_keys">
-            <span class="grow">{{key.label}} (<span class="fp">{{key.value}}</span>)</span>
+            <span class="grow" data-attr-id="'open-key-name-' + it_index">{{key.label}} (<span class="fp">{{key.value}}</span>)</span>
             <button class="small" data-attr-id="'open-key-' + it_index" data-event-click="open_pick_key(it_index)" data-attrif-disabled="busy">{{i18n:common.choose}}</button>
           </div>
         </div>
@@ -48,8 +48,8 @@
             <span class="value">{{line.value}}</span>
           </div>
         </div>
-        <p id="open-warning" class="warning" data-if="!own_key">{{i18n:wallet_open.warning}}</p>
-        <p id="open-own" class="note" data-if="own_key">{{i18n:wallet_open.own}}</p>
+        <p id="open-warning" class="warning" data-if="!own_key"><span data-if="owner_name != ''">{{i18n:wallet_open.warning}}</span><span data-if="owner_name == ''">{{i18n:wallet_open.warning_unnamed}}</span></p>
+        <p id="open-own" class="note" data-if="own_key"><span data-if="owner_name != ''">{{i18n:wallet_open.own}}</span><span data-if="owner_name == ''">{{i18n:wallet_open.own_unnamed}}</span></p>
         <p class="muted">{{signers}}</p>
         <div class="actions">
           <button id="action-send" class="primary" data-if="can_send" data-event-click="action_send()" data-attrif-disabled="busy">{{i18n:common.sign_and_send}}</button>
