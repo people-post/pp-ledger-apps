@@ -29,7 +29,7 @@
     "accounts.tip_age": "出块时间",
     "accounts.tip_ahead": "这个最新区块比这台电脑的时钟超前：这台电脑的时钟落后于链的时钟。请校准时钟。",
     "accounts.tip_block": "最新区块",
-    "accounts.tip_epoch_old": "这个最新区块已超过一个纪元：这里显示的内容可能落后于链。",
+    "accounts.tip_epoch_old": "这个最新区块是一个多纪元以前的：这里显示的内容可能落后于链。",
     "accounts.tip_not_current": "已验证，但不是最新的",
     "accounts.tip_proof": "验证",
     "accounts.tip_proven": "已验证",
