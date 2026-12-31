@@ -44,6 +44,7 @@ public:
   bool addsNodes() const override { return true; }
   std::vector<std::string> addedNodes() const override { return added_; }
   pp::Roe<void> addNode(const std::string &address, const pp::ledger::NetworkCard &checkedAgainst) override;
+  ui_host::Session &session() const { return session_; }
   /** Checked reads from the card's block 0; null while no card is set. */
   std::shared_ptr<net::Verifier> verifier() const { return verifier_; }
 

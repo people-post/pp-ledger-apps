@@ -1876,6 +1876,7 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto balance = std::make_shared<std::string>();
   auto facts = std::make_shared<net::TransferFacts>();
+  facts->feeIsMinimum = true;
   const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
   online_.withChain(
@@ -1991,6 +1992,7 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto balance = std::make_shared<std::string>();
   auto facts = std::make_shared<net::TransferFacts>();
+  facts->feeIsMinimum = true;
   auto fee = std::make_shared<uint64_t>(0);
   const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
@@ -2218,6 +2220,7 @@ void EvacuateScreen::replaceKeys(ui::DataModelHandle, ui::Event &, const ui::Var
   say("", i18n::tr("wallet.evacuate.proving_keys"));
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto facts = std::make_shared<net::TransferFacts>();
+  facts->feeIsMinimum = true;
   const Ticket ticket = this->ticket();
   const uint64_t id = *from;
   const std::string newKey = key.value().publicKey;
@@ -2277,6 +2280,7 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
   say("", i18n::tr("wallet.evacuate.proving_move"));
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto facts = std::make_shared<net::TransferFacts>();
+  facts->feeIsMinimum = true;
   const Ticket ticket = this->ticket();
   const uint64_t id = *from;
   online_.withChain(
@@ -2496,6 +2500,7 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
   auto made = std::make_shared<pp::ledger::operation::Operation>();
   auto fee = std::make_shared<uint64_t>(0);
   auto facts = std::make_shared<net::TransferFacts>();
+  facts->feeIsMinimum = true;
   const Ticket ticket = this->ticket();
   const uint64_t fromId = *from;
   const uint64_t idValue = id.value();

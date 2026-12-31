@@ -37,8 +37,18 @@ click #transfer-more
 click #transfer-notes
 type chain smoke: reserve to registrar
 shot @OUT@/2-transfer.png
-answer @OUT@/transfer.json
 click #transfer-make
+idle
+wait 5
+expect-text #transfer-check Fee (as set in the operation)
+expect-text #transfer-check Reserve (1)
+expect-text #transfer-check Registrar (2)
+expect-text #transfer-check Paying account balance after
+expect-text #transfer-check Receiving account balance after
+expect-text-not #transfer-check the chain's minimum
+shot @OUT@/2-transfer-check.png
+answer @OUT@/transfer.json
+click #transfer-file
 idle
 wait 5
 click .sign-key
