@@ -196,9 +196,12 @@ TEST(TransferFactsTest, MoneyNamesThePayerTheRecordNames) {
   transfer.fromWalletId = 11;
   transfer.toWalletId = 22;
   transfer.amount = 5;
+  transfer.fee = 7; // unlike every other field, so each is read from its own
   const auto sent = moneyOf(operationOf(Ledger::T_DEFAULT, pp::ledger::utl::binaryPack(transfer)));
   EXPECT_EQ(sent.from, std::optional<uint64_t>(11));
   EXPECT_EQ(sent.to, std::optional<uint64_t>(22));
+  EXPECT_EQ(sent.amount, std::optional<uint64_t>(5));
+  EXPECT_EQ(sent.fee, 7u);
 
   Ledger::TxNewUser created;
   created.fromWalletId = 33;
