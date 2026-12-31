@@ -150,6 +150,8 @@ TEST(AmountsTest, ADeadlineBeyondTheChainsLongestWindowIsFlagged) {
   EXPECT_EQ(hoursOverLimit("25", 86400), "The chain lets an operation wait at most 24 hours.");
   EXPECT_EQ(hoursOverLimit("25", 90000), ""); // 25 h exactly
   EXPECT_EQ(hoursOverLimit("26", 90000), "The chain lets an operation wait at most 25 hours.");
+  EXPECT_EQ(hoursOverLimit("2", 5400), "The chain lets an operation wait at most 1 hour."); // 1.5 h: 1 whole hour
+  EXPECT_EQ(hoursOverLimit("1,001", 3600000), "The chain lets an operation wait at most 1,000 hours.");
   EXPECT_EQ(hoursOverLimit("1,000", 0), ""); // the longest is not known
   EXPECT_EQ(hoursOverLimit("many", 86400), ""); // not a number: Make says so
   EXPECT_EQ(hoursOverLimit("", 86400), "");

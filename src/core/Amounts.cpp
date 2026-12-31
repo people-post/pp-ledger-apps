@@ -1,5 +1,6 @@
 #include "core/Amounts.h"
 
+#include "core/Localization.h"
 #include "core/UnitNames.h"
 
 #include <ctime>
@@ -174,7 +175,8 @@ std::string hoursOverLimit(const std::string &typed, uint64_t longestSeconds) {
   if (!hours || longestSeconds == 0 || hours.value() <= longestSeconds / 3600) {
     return "";
   }
-  return "The chain lets an operation wait at most " + formatNumber(longestSeconds / 3600) + " hours.";
+  const uint64_t most = longestSeconds / 3600;
+  return i18n::counted("common.hours_over_limit", most, {{"hours", formatNumber(most)}});
 }
 
 bool olderThanEpoch(int64_t tipTime, int64_t now, uint64_t epochSeconds) {

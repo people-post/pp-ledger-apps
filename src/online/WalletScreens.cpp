@@ -57,14 +57,13 @@ views::TipFacts tipFacts(const net::VerifiedTip &tip) {
   }
   f.stale = !tip.fresh || olderThanEpoch(tip.timestamp, now(), epoch);
   f.proven = tip.fresh;
-  f.proof = tip.fresh ? "proven" : "proven, but not current";
+  f.proof = tip.fresh ? i18n::tr("accounts.tip_proven") : i18n::tr("accounts.tip_not_current");
   if (!tip.fresh && net::clockBehind(tip.timestamp, now())) {
-    f.note = "This tip is ahead of this computer's clock: the clock is behind the chain's. Set the clock.";
+    f.note = i18n::tr("accounts.tip_ahead");
   } else if (!tip.fresh) {
-    f.note = "This tip is older than the chain allows: the node is behind, or this computer's clock is wrong. Choose "
-             "another node.";
+    f.note = i18n::tr("accounts.tip_too_old");
   } else if (f.stale) {
-    f.note = "This tip is more than one epoch old: what is shown may be behind the chain.";
+    f.note = i18n::tr("accounts.tip_epoch_old");
   }
   return f;
 }
