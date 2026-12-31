@@ -31,7 +31,7 @@ std::string accountTitle(uint64_t id) {
   case pp::ledger::AccountIds::ID_RECYCLE:
     return "Recycle";
   default:
-    return "account " + formatNumber(id);
+    return "account " + plainNumber(id);
   }
 }
 

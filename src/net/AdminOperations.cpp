@@ -86,8 +86,6 @@ template <typename Tx> void stamp(Tx &tx, const op::Common &common) {
   tx.validationTsMax = common.window.until;
 }
 
-std::string grouped(uint64_t value) { return formatNumber(value); }
-
 /** Native token base units in the token's units. */
 std::string native(uint64_t value) { return amountText(value, 0); }
 
@@ -152,11 +150,11 @@ const std::vector<ConfigField> &configFields() {
 }
 
 std::string configValueText(const ConfigField &field, uint64_t value) {
-  return field.amount ? amountText(value, 0) : grouped(value);
+  return field.amount ? amountText(value, 0) : formatNumber(value);
 }
 
 std::string configFieldText(const ConfigField &field, uint64_t value) {
-  return field.amount ? unitsText(value, 0) : grouped(value);
+  return field.amount ? unitsText(value, 0) : formatNumber(value);
 }
 
 pp::Roe<uint64_t> parseConfigValue(const ConfigField &field, const std::string &text) {
@@ -211,7 +209,7 @@ pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::ledger
   }
   const auto &now = chain.meta.config;
   if (chain.meta.hasPending) {
-    return pp::Error("A config update is pending already (from epoch " + grouped(chain.meta.pending.activationEpoch) +
+    return pp::Error("A config update is pending already (from epoch " + plainNumber(chain.meta.pending.activationEpoch) +
                      "): one at a time");
   }
   if (auto frozen = pp::ledger::chain_tx::requireAdminSetNotFrozen(chain.meta.authority, "A config update"); !frozen) {
@@ -347,8 +345,8 @@ pp::Roe<op::Operation> makeIssuedAccount(const ChainInfo &chain, const op::Signe
     return ok.error();
   }
   if (!isIssuedId(id)) {
-    return pp::Error("Issued account numbers run from " + grouped(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
-                     grouped(pp::ledger::AccountIds::ID_FIRST_USER - 1));
+    return pp::Error("Issued account numbers run from " + plainNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+                     plainNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1));
   }
   if (keys.empty()) {
     return pp::Error("Add the owner's key");
@@ -402,7 +400,7 @@ pp::Roe<op::Operation> makeDomainAssignment(const ChainInfo &chain, const op::Si
     return pp::Error("Only issued accounts get a domain from the registrar");
   }
   if (!state.wallet.domain.empty()) {
-    return pp::Error("Account " + grouped(id) + " has its domain already: " + state.wallet.domain);
+    return pp::Error("Account " + plainNumber(id) + " has its domain already: " + state.wallet.domain);
   }
   if (auto valid = pp::ledger::chain_domain::validateFor(domain, id); !valid) {
     return pp::Error(valid.error().message);

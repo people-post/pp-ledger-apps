@@ -140,13 +140,13 @@ bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
 }
 
 std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
-  const std::string at = "at block " + formatNumber(provenAtBlock);
+  const std::string at = "at block " + plainNumber(provenAtBlock);
   if (provenAtBlock >= tip.height) {
     return at + ", the tip";
   }
   const uint64_t under = tip.height - provenAtBlock;
   return at + ", " + std::to_string(under) + (under == 1 ? " block" : " blocks") + " under the tip " +
-         formatNumber(tip.height);
+         plainNumber(tip.height);
 }
 
 pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {

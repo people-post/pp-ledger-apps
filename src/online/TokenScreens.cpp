@@ -177,7 +177,7 @@ void TokenOverviewScreen::willShow() {
         }
         const auto &o = *overview;
         const uint64_t native = o.native < 0 ? 0 : static_cast<uint64_t>(o.native);
-        facts_ = {{"Its token", (o.domain.empty() ? "" : o.domain + ", ") + "token " + formatNumber(o.account) +
+        facts_ = {{"Its token", (o.domain.empty() ? "" : o.domain + ", ") + "token " + plainNumber(o.account) +
                                     " (the account's number)"},
                   {"Its symbol", o.domain.empty() ? "none yet: the registrar gives it (its domain)" : o.domain},
                   {"Issued and out", formatUnits(o.supply, tokenDecimals(o.account))},
@@ -186,7 +186,7 @@ void TokenOverviewScreen::willShow() {
                   {"Signed by", std::to_string(o.minSignatures) + " of " + std::to_string(o.publicKeys.size())}};
         facts_.push_back({"Recovery", o.recovery.hasSet() ? recoveryText(o.recovery) : "none"});
         for (const auto &[token, balance] : o.otherTokens) {
-          facts_.push_back({"Holds token " + formatNumber(token), signed64(balance, token)});
+          facts_.push_back({"Holds token " + plainNumber(token), signed64(balance, token)});
         }
         if (o.low) {
           const uint64_t left = o.renewalFee == 0 ? 0 : native / o.renewalFee;
@@ -216,8 +216,8 @@ void TokenOverviewScreen::saveAccount(ui::DataModelHandle, ui::Event &, const ui
   }
   auto id = parseNumber(account_);
   if (!id || !net::isIssuedId(id.value())) {
-    say("Type the issuer account's number (from " + formatNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
-        formatNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1) + ").");
+    say("Type the issuer account's number (from " + plainNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+        plainNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1) + ").");
     return;
   }
   busy_ = true;
@@ -268,7 +268,7 @@ void IssueScreen::willShow() {
     say(kNoIssuer);
     return;
   }
-  issuerName_ = formatNumber(*account);
+  issuerName_ = plainNumber(*account);
   supply_ = "…";
   say("");
   auto supply = std::make_shared<std::string>();
@@ -347,7 +347,7 @@ void IssueScreen::makeIssue(ui::DataModelHandle, ui::Event &, const ui::VariantL
           return there.error();
         }
         if (!there.value()) {
-          return pp::Error("Account " + formatNumber(toId) + " is not on the chain (proven)");
+          return pp::Error("Account " + plainNumber(toId) + " is not on the chain (proven)");
         }
         return net::makeIssue(chain, held.value().signers, held.value().state, toId, amountValue, feeValue,
                               making(validFor, notes));

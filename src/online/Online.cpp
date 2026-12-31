@@ -73,7 +73,7 @@ void Online::compare(const op::Operation &operation,
           }
           if (now.hasPending) {
             lines->emplace_back("Refused while", "another update is pending (from epoch " +
-                                                     formatNumber(now.pending.activationEpoch) + ")");
+                                                     plainNumber(now.pending.activationEpoch) + ")");
           }
         } else if (operation.kind == op::Kind::BeaconCertificate) {
           auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxBeaconCert>(operation.record.data);

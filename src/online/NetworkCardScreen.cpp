@@ -54,7 +54,7 @@ views::NodeRow rowOf(const net::NodeView &v, bool current, bool added) {
 
 std::string ago(int64_t timestamp) { return net::spanText(now() - timestamp) + " ago"; }
 std::string tipText(const net::VerifiedTip &tip) {
-  return "block " + formatNumber(tip.height) + ", signed by the beacon (generation " + std::to_string(tip.generation) +
+  return "block " + plainNumber(tip.height) + ", signed by the beacon (generation " + std::to_string(tip.generation) +
          "), " + ago(tip.timestamp) +
          (!tip.fresh && net::clockBehind(tip.timestamp, now())
               ? " — AHEAD of this computer's clock: this computer's clock is behind the chain's; set the clock"

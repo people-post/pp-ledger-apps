@@ -13,8 +13,13 @@ namespace apps {
 
 /** A number: "1,000,000", "1 000 000", "1_000_000" or "1000000"; refused if anything else, or above 2^63-1. */
 pp::Roe<uint64_t> parseNumber(const std::string &text);
-/** A number, digits grouped: "1,000,000". */
+/** A count, a size or an amount, digits grouped: "1,000,000". */
 std::string formatNumber(uint64_t value);
+/**
+ * A number that names something: an account, a token, a block, an epoch or a slot. Plain digits ("1075425"), as
+ * people type and copy it and as the chain writes it.
+ */
+std::string plainNumber(uint64_t value);
 
 /**
  * `value` base units of a token with `decimals` decimals, as people read it: the whole part grouped, the fraction with

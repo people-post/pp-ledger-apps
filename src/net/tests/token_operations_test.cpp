@@ -93,7 +93,7 @@ TEST(TokenOperationsTest, TheOverviewReadsTheSupplyAndWatchesTheRenewal) {
   ASSERT_EQ(overview.value().otherTokens.size(), 1u);
   EXPECT_EQ(overview.value().otherTokens[0].first, kIssuer + 1);
   ASSERT_EQ(overview.value().recent.size(), 2u);
-  EXPECT_EQ(overview.value().recent[0].what, "Issued 2.5 to account 1,073,741,831");
+  EXPECT_EQ(overview.value().recent[0].what, "Issued 2.5 to account 1073741831");
   EXPECT_EQ(overview.value().recent[0].fee, "0.003 " + kPPTokens);
   EXPECT_EQ(overview.value().recent[1].what, "Received 5 " + kPPTokens + " from the registrar");
   EXPECT_EQ(overview.value().recent[1].fee, "");

@@ -1058,13 +1058,13 @@ void AccountScreen::showActivity() {
         const std::string fee = "fee " + amountText(row.fee, pp::ledger::AccountIds::ID_GENESIS);
         v.note = words.empty() ? fee : words + " \xC2\xB7 " + fee;
       }
-      v.blockLine = "in block " + formatNumber(row.height) + ", proven";
+      v.blockLine = "in block " + plainNumber(row.height) + ", proven";
       v.isFinal = row.final;
       view_.activity.push_back(std::move(v));
     }
     // What each row's proof does not say (a node can leave a transfer out) is the card's caveat, under this line.
     view_.activityLine = std::string(r->both ? "Transfers" : "Transfers to this account") + " in blocks " +
-                         formatNumber(r->listedFrom) + " to " + formatNumber(r->tipHeight) +
+                         plainNumber(r->listedFrom) + " to " + plainNumber(r->tipHeight) +
                          ", as the node listed them. Payments to or from programs are not listed.";
     if (!r->both) {
       notes.push_back("This node lists only what came in: payments from this account are not shown.");
@@ -1356,8 +1356,8 @@ std::optional<uint64_t> WalletAction::fromAccount() {
   choices_.clear();
   for (const auto &a : desk_.book().accounts) {
     if (!desk_.seen.cannotAct.count(a.id)) {
-      choices_.push_back({std::to_string(a.id), a.label.empty() ? formatNumber(a.id)
-                                                                : a.label + " (" + formatNumber(a.id) + ")"});
+      choices_.push_back({std::to_string(a.id), a.label.empty() ? plainNumber(a.id)
+                                                                : a.label + " (" + plainNumber(a.id) + ")"});
     }
   }
   if (!desk_.selected && choices_.size() == 1) {
@@ -1370,7 +1370,7 @@ std::optional<uint64_t> WalletAction::fromAccount() {
     return std::nullopt;
   }
   pick_ = std::to_string(*desk_.selected);
-  from_ = formatNumber(*desk_.selected);
+  from_ = plainNumber(*desk_.selected);
   for (const auto &a : desk_.book().accounts) {
     if (a.id == *desk_.selected && !a.label.empty()) {
       from_ = a.label + " (" + from_ + ")";
@@ -1402,10 +1402,10 @@ void WalletAction::clearPending() {
 std::string WalletAction::accountText(uint64_t id, const std::string &domain) {
   for (const auto &a : desk_.book().accounts) {
     if (a.id == id && !a.label.empty()) {
-      return a.label + " (" + formatNumber(id) + ")";
+      return a.label + " (" + plainNumber(id) + ")";
     }
   }
-  return formatNumber(id) + (domain.empty() ? "" : ", " + domain);
+  return plainNumber(id) + (domain.empty() ? "" : ", " + domain);
 }
 
 bool WalletAction::present(pp::ledger::operation::Operation operation, std::optional<net::TransferFacts> facts) {
@@ -1631,7 +1631,7 @@ void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Varia
           return fresh.error().message;
         }
         if (!target.value().exists) {
-          return "Account " + formatNumber(toId.value()) + " does not exist (proven): check the number";
+          return "Account " + plainNumber(toId.value()) + " does not exist (proven): check the number";
         }
         facts->payeeDomain = target.value().wallet.domain;
         facts->payeeToken = held(target.value().wallet, token);
@@ -1726,7 +1726,7 @@ void WalletSendScreen::payRequest(ui::DataModelHandle, ui::Event &, const ui::Va
           return fresh.error().message;
         }
         if (!target.value().exists) {
-          return "Account " + formatNumber(request.pay_to) + ", which the request pays, does not exist (proven)";
+          return "Account " + plainNumber(request.pay_to) + ", which the request pays, does not exist (proven)";
         }
         facts->payeeDomain = target.value().wallet.domain;
         facts->payeeToken = native(target.value().wallet);
@@ -1894,7 +1894,7 @@ void WalletSendScreen::afterSent() {
         }
         to_.clear();
         amount_.clear();
-        say("", "Sent. Proven at block " + formatNumber((*proven)->provenAtBlock) + ": the account holds " + balance_ +
+        say("", "Sent. Proven at block " + plainNumber((*proven)->provenAtBlock) + ": the account holds " + balance_ +
                     ".");
       });
 }
@@ -2018,7 +2018,7 @@ void EvacuateScreen::moveAll(ui::DataModelHandle, ui::Event &, const ui::Variant
           return fresh.error().message;
         }
         if (!target.value().exists) {
-          return "Account " + formatNumber(toId) + " does not exist (proven)";
+          return "Account " + plainNumber(toId) + " does not exist (proven)";
         }
         facts->everything = true; // makeMoveAll below: one transfer per token, all to toId
         facts->payerNative = facts->payerToken = native(account.value().wallet);
@@ -2080,7 +2080,7 @@ void EvacuateScreen::afterSent() {
         holds_ = amountText(native(w), pp::ledger::AccountIds::ID_GENESIS) + "; " + std::to_string(w.minSignatures) + " of " +
                  std::to_string(w.publicKeys.size()) + " keys";
         moveTo_.clear();
-        say("", "Done. Proven at block " + formatNumber((*proven)->provenAtBlock) + ": the account holds " + holds_ +
+        say("", "Done. Proven at block " + plainNumber((*proven)->provenAtBlock) + ": the account holds " + holds_ +
                     ". Back the vault up now.");
       });
 }
@@ -2183,7 +2183,7 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
   }
   auto id = parseNumber(number_);
   if (!id || !net::isUserId(id.value())) {
-    say("Type the new account's number (from " + formatNumber(pp::ledger::AccountIds::ID_FIRST_USER) +
+    say("Type the new account's number (from " + plainNumber(pp::ledger::AccountIds::ID_FIRST_USER) +
         " up), or pick a free one.");
     return;
   }
@@ -2215,13 +2215,13 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
         facts->payerNative = facts->payerToken = native(source.value().wallet);
         auto target = verifier->account(link, idValue);
         if (!target) {
-          return "Whether account " + formatNumber(idValue) + " is free could not be proven: " + target.error().message;
+          return "Whether account " + plainNumber(idValue) + " is free could not be proven: " + target.error().message;
         }
         if (auto fresh = net::requireFresh(target.value().tip, std::time(nullptr)); !fresh) {
           return fresh.error().message;
         }
         if (target.value().exists) {
-          return "Account " + formatNumber(idValue) + " exists already (proven): pick another number";
+          return "Account " + plainNumber(idValue) + " exists already (proven): pick another number";
         }
         auto state = net::provenState(link, source.value());
         auto chain = verifier->chain(link);
@@ -2279,19 +2279,19 @@ void OpenAccountScreen::afterSent() {
       },
       [this, proven, id](const std::string &error) {
         if (!error.empty() || !*proven || !(*proven)->exists) {
-          say("", "Sent and in a block. Proving account " + formatNumber(id) + " failed for now" +
+          say("", "Sent and in a block. Proving account " + plainNumber(id) + " failed for now" +
                       (error.empty() ? "" : ": " + error) + ".");
           return;
         }
         openedId_ = std::to_string(id);
-        opened_ = formatNumber(id);
+        opened_ = plainNumber(id);
         number_.clear();
         amount_.clear();
         total_.clear();
         const auto &accounts = desk_.book().accounts;
         canAdd_ = ownKey_ && std::none_of(accounts.begin(), accounts.end(),
                                           [&](const wallet::FollowedAccount &a) { return a.id == id; });
-        say("", "Opened. Account " + opened_ + " is proven at block " + formatNumber((*proven)->provenAtBlock) +
+        say("", "Opened. Account " + opened_ + " is proven at block " + plainNumber((*proven)->provenAtBlock) +
                     ", holding " + amountText(native((*proven)->wallet), pp::ledger::AccountIds::ID_GENESIS) + "." +
                     (ownKey_ ? " Its key is in this wallet: add it to your accounts here."
                              : " Give " + owner_ + " its number: they add it under Accounts."));
@@ -2401,10 +2401,10 @@ void AccountRecoveryScreen::withProven(
       [verifier, read, id](net::ChainLink &link) -> std::string {
         auto account = verifier->account(link, id);
         if (!account) {
-          return "Account " + formatNumber(id) + " could not be proven: " + account.error().message;
+          return "Account " + plainNumber(id) + " could not be proven: " + account.error().message;
         }
         if (!account.value().exists) {
-          return "Account " + formatNumber(id) + " does not exist (proven)";
+          return "Account " + plainNumber(id) + " does not exist (proven)";
         }
         auto state = net::provenState(link, account.value());
         auto chain = verifier->chain(link);
@@ -2444,7 +2444,7 @@ void AccountRecoveryScreen::read() {
     if (target_.empty()) {
       target_ = std::to_string(*desk_.selected);
     }
-    say("", "Proven at block " + formatNumber(account.provenAtBlock) + ".");
+    say("", "Proven at block " + plainNumber(account.provenAtBlock) + ".");
   });
 }
 
@@ -2535,7 +2535,7 @@ void AccountRecoveryScreen::bySet(
       say(op.error().message + ".");
       return;
     }
-    from_ = "account " + formatNumber(target) + ", as its recovery set";
+    from_ = "account " + plainNumber(target) + ", as its recovery set";
     signersAre_ = "its recovery set's";
     actedOn_ = target;
     if (!present(op.value())) {
@@ -2666,7 +2666,7 @@ void AccountRecoveryScreen::afterSent() {
       newKeys_.clear();
       changeKeys_.clear();
       const auto &r = account.wallet.recovery;
-      say("", "Done. Proven at block " + formatNumber(account.provenAtBlock) + ": " +
+      say("", "Done. Proven at block " + plainNumber(account.provenAtBlock) + ": " +
                   (r.pending ? announcedText(r, account.tip.epoch, net::epochSeconds(chain), "")
                    : r.hasSet() ? "its recovery: " + recoveryText(r) + "."
                                 : "it has no recovery set."));
