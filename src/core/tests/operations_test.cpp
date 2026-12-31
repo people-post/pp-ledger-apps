@@ -1,6 +1,7 @@
 // The operation workflow: open for review, sign with vault keys, merge — on pp-ledger's operation
 // files (OPERATION_FILE.md).
 #include "core/Operations.h"
+#include "core/UnitNames.h"
 #include "TempDir.h"
 
 #include "ledger/ledger/AccountIds.h"
@@ -13,6 +14,9 @@
 
 using namespace apps;
 namespace op = pp::ledger::operation;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kBaseUnits = apps::baseUnits();
 
 namespace {
 
@@ -182,6 +186,38 @@ TEST(OperationsTest, OnlyTheLinesTheSummaryMarksMayFold) {
   const auto marks = detailLines(shown);
   EXPECT_EQ(marks.size(), shown.lines.size());
   EXPECT_EQ(std::count(marks.begin(), marks.end(), true), 0);
+}
+
+TEST(OperationsTest, AmountsInBaseUnitsPairLineByLineOrTheOperationDoesNotOpen) {
+  op::Summary shown;
+  shown.headline = "Send 1.5 from 1 to 2";
+  shown.lines = {{"To", "2"}, {"Amount", "1.5"}, {"Fee", "0.000001"}};
+  op::Summary base = shown;
+  base.headline = "Send 1,500,000 from 1 to 2";
+  base.lines[1].second = "1,500,000";
+  base.lines[2].second = "1";
+  auto paired = pairSummaries(shown, base);
+  ASSERT_TRUE(paired) << paired.error().message;
+  EXPECT_EQ(paired.value().summary.headline, shown.headline) << "what it does reads in units";
+  EXPECT_EQ(paired.value().baseHeadline, base.headline);
+  const std::vector<std::pair<std::string, std::string>> lines = {{"Amount, in " + kBaseUnits, "1,500,000"},
+                                                                  {"Fee, in " + kBaseUnits, "1"}};
+  EXPECT_EQ(paired.value().baseLines, lines) << "only the lines holding an amount";
+
+  op::Summary relabelled = base;
+  relabelled.lines[1].first = "Paid";
+  auto other = pairSummaries(shown, relabelled);
+  ASSERT_FALSE(other) << "as many lines, one labelled otherwise: no pairing";
+  EXPECT_NE(other.error().message.find("line 2 is \"Amount\" against \"Paid\""), std::string::npos)
+      << other.error().message;
+
+  base.lines.pop_back();
+  auto fewer = pairSummaries(shown, base);
+  ASSERT_FALSE(fewer) << "a line short in base units: no pairing is shown, short or not";
+  EXPECT_NE(fewer.error().message.find("not opened"), std::string::npos) << fewer.error().message;
+  shown.lines.pop_back();
+  shown.lines.pop_back();
+  EXPECT_FALSE(pairSummaries(shown, base)) << "a line more in base units";
 }
 
 TEST(OperationsTest, AnOperationPastItsWindowHasExpired) {

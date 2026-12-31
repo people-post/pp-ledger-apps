@@ -1,6 +1,8 @@
 // The operation store: operations kept in the vault, each with every signature that came back for it.
 #include "core/OperationStore.h"
+#include "core/UnitNames.h"
 #include "TempDir.h"
+#include "core/TokenUnits.h"
 
 #include "common/io/Json.h"
 #include "ledger/chain/Types.h"
@@ -21,6 +23,10 @@
 using namespace apps;
 namespace op = pp::ledger::operation;
 using pp::common::Object;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kPPToken = apps::unitNamed(apps::kNativeUnit, true);
+const std::string kBaseUnits = apps::baseUnits();
 
 namespace {
 
@@ -118,8 +124,6 @@ TEST(OperationStoreTest, AnOperationIsKeptOnceWithEverySignatureThatCameBack) {
   EXPECT_EQ(meta.id, OperationStore::idOf(original));
   EXPECT_EQ(meta.id.size(), 64u) << "the whole digest";
   EXPECT_EQ(meta.origin, "admin");
-  EXPECT_EQ(meta.title, op::summarize(original).value().headline) << "what it does, in one line";
-  EXPECT_FALSE(meta.title.empty());
   EXPECT_EQ(meta.kind, op::kindName(op::Kind::Transfer));
   EXPECT_EQ(meta.networkId, "test-net");
   EXPECT_EQ(meta.createdAt, 1'800'000'000);
@@ -152,12 +156,21 @@ TEST(OperationStoreTest, AnOperationIsKeptOnceWithEverySignatureThatCameBack) {
   const auto listed = f.store.list();
   EXPECT_TRUE(listed.problem.empty()) << listed.problem;
   ASSERT_EQ(listed.entries.size(), 1u);
-  EXPECT_EQ(listed.entries[0].signedBy.size(), 2u);
-  EXPECT_EQ(listed.entries[0].copies.size(), 2u);
+  EXPECT_EQ(listed.entries[0].meta.signedBy.size(), 2u);
+  EXPECT_EQ(listed.entries[0].meta.copies.size(), 2u);
+  EXPECT_EQ(listed.entries[0].headline, op::summarize(original, std::nullopt, amountText).value().headline)
+      << "what it does, in one line, from the operation";
+  EXPECT_EQ(listed.entries[0].headline.rfind("Send 1 " + kPPToken + " from ", 0), 0u) << "in the token's units: " << listed.entries[0].headline;
   const auto opened = f.store.open(meta.id);
   ASSERT_TRUE(opened) << opened.error().message;
-  EXPECT_TRUE(opened.value().review.signatures.complete());
-  EXPECT_EQ(opened.value().review.summary.title, "Transfer");
+  const auto &review = opened.value().review;
+  EXPECT_TRUE(review.signatures.complete());
+  EXPECT_EQ(review.summary.title, "Transfer");
+  EXPECT_EQ(review.summary.headline, listed.entries[0].headline);
+  EXPECT_EQ(review.baseHeadline.rfind("Send 1,000,000 from ", 0), 0u) << "and in base units: " << review.baseHeadline;
+  const std::vector<std::pair<std::string, std::string>> base = {{"Amount, in " + kBaseUnits, "1,000,000"},
+                                                                 {"Fee, in " + kBaseUnits, "1"}};
+  EXPECT_EQ(review.baseLines, base);
   EXPECT_EQ(opened.value().meta.copies.size(), 2u);
 }
 
@@ -271,7 +284,7 @@ TEST(OperationStoreTest, AnEntryEditedOnDiskIsRefusedAtOpen) {
   ASSERT_FALSE(opened);
   EXPECT_NE(opened.error().message.find("signature by no signer"), std::string::npos);
 
-  // What the list shows is only the list's: open reads the operation.
+  // What the list shows is only the list's: open reads the operation. Its headline is never the entry's word.
   const auto third = f.store.keep(f.transfer(4), "admin", "c.ppop").value().meta.id;
   f.edit(third, [](Object &root) {
     root.set("title", "Something else");
@@ -279,12 +292,12 @@ TEST(OperationStoreTest, AnEntryEditedOnDiskIsRefusedAtOpen) {
   });
   const auto listed = f.store.list();
   const auto it = std::find_if(listed.entries.begin(), listed.entries.end(),
-                               [&](const EntryMeta &m) { return m.id == third; });
+                               [&](const ListedEntry &e) { return e.meta.id == third; });
   ASSERT_NE(it, listed.entries.end());
-  EXPECT_EQ(it->title, "Something else");
+  EXPECT_EQ(it->meta.needed, 0u) << "the list's copy";
   const auto reopened = f.store.open(third).value();
   ASSERT_FALSE(reopened.review.summary.headline.empty());
-  EXPECT_EQ(reopened.meta.title, reopened.review.summary.headline) << "open reads the operation, not the list's copy";
+  EXPECT_EQ(it->headline, reopened.review.summary.headline) << "recomputed from the operation, not a field it wrote";
   EXPECT_EQ(f.store.open(third).value().meta.needed, 2u);
 
   // More copies than the operation has signers.
@@ -316,6 +329,22 @@ TEST(OperationStoreTest, AnEntryInANewerFormatIsNotShownAndNotCalledDamaged) {
 
   f.edit(id, [](Object &root) { root.setJsonUInt("version", 0); });
   EXPECT_FALSE(f.store.list().unread[0].newer) << "an older or missing version is damaged";
+}
+
+TEST(OperationStoreTest, AnEntryWhoseOperationCannotBeReadListsAsDamaged) {
+  Fixture f;
+  const auto unread = f.store.keep(f.transfer(1'000'000), "admin", "a.ppop").value().meta.id;
+  const auto kept = f.store.keep(f.transfer(3'000'000), "admin", "c.ppop").value().meta.id;
+  // Its headline is computed from its operation each time the list is read: one it cannot read has none.
+  f.edit(unread, [](Object &root) { root.set("operation", "not an operation"); });
+  const auto listed = f.store.list();
+  ASSERT_EQ(listed.entries.size(), 1u) << "the readable one still lists";
+  EXPECT_EQ(listed.entries[0].meta.id, kept);
+  ASSERT_EQ(listed.unread.size(), 1u);
+  EXPECT_EQ(listed.unread[0].id, unread);
+  EXPECT_NE(listed.unread[0].problem.find("is damaged"), std::string::npos) << listed.unread[0].problem;
+  EXPECT_FALSE(listed.unread[0].newer) << "a page offers its removal";
+  EXPECT_FALSE(f.store.open(unread));
 }
 
 TEST(OperationStoreTest, ATimePastWhatASignedSecondHoldsNeverReadsNegative) {
@@ -480,8 +509,8 @@ TEST(OperationStoreTest, ABackupCarriesTheEntriesAndTheirSignatures) {
   OperationStore store{restored};
   const auto listed = store.list();
   ASSERT_EQ(listed.entries.size(), 1u);
-  EXPECT_EQ(listed.entries[0].id, id);
-  EXPECT_EQ(listed.entries[0].copies.size(), 1u);
+  EXPECT_EQ(listed.entries[0].meta.id, id);
+  EXPECT_EQ(listed.entries[0].meta.copies.size(), 1u);
   EXPECT_EQ(store.open(id).value().review.signatures.signedBy.size(), 1u);
 }
 

@@ -29,7 +29,7 @@ click #open-number
 clear
 type @FRIEND@
 click #open-amount
-type 90
+type 0.00009
 click #open-prepare
 idle
 wait 5

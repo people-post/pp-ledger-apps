@@ -14,7 +14,7 @@
           <option data-for="c : choices" data-attr-value="c.id">{{c.label}}</option>
         </select>
       </div>
-      <p class="muted" data-if="balance != ''">It holds {{balance}} of the native token (proven).</p>
+      <p class="muted" data-if="balance != ''">It holds {{balance}} (proven).</p>
       <div data-if="!has_pending">
         <label>Pay a request: paste it (it starts pp-pay-v1:)</label>
         <input id="pay-request" class="field" type="text" data-value="request" data-attrif-disabled="busy"/>
@@ -55,7 +55,7 @@
         </div>
       </div>
       <p class="notice" data-if="notice != ''">{{notice}}</p>
-      <p class="error" data-if="error != ''">{{error}}</p>
+      <p class="error" id="send-error" data-if="error != ''">{{error}}</p>
     </div>
   </div>
 </body>

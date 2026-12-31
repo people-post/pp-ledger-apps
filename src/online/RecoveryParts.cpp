@@ -66,7 +66,7 @@ std::string announcedText(const pp::ledger::AccountRecovery &r, uint64_t tipEpoc
   }
   const uint64_t left = r.applyEpoch > tipEpoch ? r.applyEpoch - tipEpoch : 0;
   return "Its recovery set announced new keys, " + keysText(r.nextPublicKeys, r.nextMinSignatures) + ", at block " +
-         formatAmount(r.announcedAt) + ". They take over at epoch " + formatAmount(r.applyEpoch) +
+         formatNumber(r.announcedAt) + ". They take over at epoch " + formatNumber(r.applyEpoch) +
          (epochSeconds ? " (" + aboutTime(left * epochSeconds) + " from now)" : "") +
          ". Until then the account is frozen: its keys sign nothing." + (advice.empty() ? "" : " " + advice);
 }

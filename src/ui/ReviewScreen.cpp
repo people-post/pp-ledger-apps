@@ -3,6 +3,7 @@
 #include "ui/UiApp.h"
 
 #include "core/SharedFiles.h"
+#include "core/UnitNames.h"
 #include "ledger/common/Utilities.h"
 
 #include <algorithm>
@@ -177,11 +178,12 @@ void ReviewScreen::showList() {
   const auto book = AddressBook::load(session_.vault);
   const auto known = keyNames(book ? book.value() : AddressBook{},
                                 vaultKeys ? vaultKeys.value() : std::vector<KeyInfo>{});
-  for (const auto &meta : listed.entries) {
+  for (const auto &entry : listed.entries) {
+    const EntryMeta &meta = entry.meta;
     views::KeptRow row;
     row.id = meta.id;
     row.kind = kindLabel(meta.kind);
-    row.title = namedIn(meta.title, known);
+    row.title = namedIn(entry.headline, known);
     row.network = meta.networkId;
     row.origin = originText(meta.origin);
     row.created = shortTime(meta.createdAt);
@@ -237,6 +239,7 @@ void ReviewScreen::showOpen() {
   view_.lines.clear();
   view_.headline.clear();
   view_.detailCount = 0;
+  view_.detailLabel.clear();
   view_.signers.clear();
   view_.signable.clear();
   view_.copies.clear();
@@ -261,6 +264,21 @@ void ReviewScreen::showOpen() {
     view_.lines.push_back({label, namedIn(value, known), detail[i]});
     view_.detailCount += detail[i] ? 1 : 0;
   }
+  // What it sets beyond the deciding lines, then its amounts as the chain holds them (AD011): one fold.
+  const int sets = view_.detailCount;
+  const size_t before = view_.lines.size();
+  const auto &review = open_->review;
+  if (!review.baseHeadline.empty()) {
+    view_.lines.push_back({"What it does, in " + baseUnits(), namedIn(review.baseHeadline, known), true});
+  }
+  for (const auto &[label, value] : review.baseLines) {
+    view_.lines.push_back({label, namedIn(value, known), true});
+  }
+  const bool base = view_.lines.size() > before;
+  view_.detailCount = sets + static_cast<int>(view_.lines.size() - before);
+  view_.detailLabel = sets == 0 ? "In " + baseUnits()
+                      : base    ? std::to_string(sets) + " more it sets, and " + baseUnits()
+                                : std::to_string(sets) + " more it sets";
   std::string starts;
   if (operation.kind == op::Kind::Genesis) {
     // Who holds the chain first (keys, accounts: "2 of 3: …"), then its settings.

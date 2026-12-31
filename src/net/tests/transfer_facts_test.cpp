@@ -1,7 +1,10 @@
 // The confirmation page's rows and the Send form's token options.
 #include "net/TransferFacts.h"
+#include "core/Operations.h"
+#include "core/UnitNames.h"
 
 #include "ledger/common/BinaryPack.hpp"
+#include "ledger/ledger/AccountIds.h"
 #include "ledger/ledger/Ledger.h"
 
 #include <limits>
@@ -9,6 +12,10 @@
 #include <gtest/gtest.h>
 
 using namespace apps::net;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kPPTokens = apps::unitNamed(apps::kNativeUnit, false);
+const std::string kPPToken = apps::unitNamed(apps::kNativeUnit, true);
 
 namespace {
 
@@ -25,13 +32,14 @@ TransferFacts nativeSend() {
   TransferFacts f;
   f.money.known = true;
   f.money.to = 2'000'000'000;
-  f.money.amount = 100;
-  f.money.fee = 3;
+  // In base units: every token has 6 decimals (AD011), so 100'000'000 reads as 100.
+  f.money.amount = 100'000'000;
+  f.money.fee = 3'500;
   f.payer = "Savings (1,073,741,900)";
   f.payee = "2,000,000,000";
-  f.payerNative = 1000;
-  f.payerToken = 1000;
-  f.payeeToken = 50;
+  f.payerNative = 1'000'000'000;
+  f.payerToken = 1'000'000'000;
+  f.payeeToken = 50'000'000;
   f.needed = 2;
   f.keys = 3;
   f.held = 1;
@@ -76,19 +84,19 @@ TEST(TransferFactsTest, AnIssuersOwnTokenSendNeedsOnlyTheFee) {
   f.symbol = "ABCD";
   f.issues = true;
   f.payerToken = 0;
-  EXPECT_EQ(rowOf(f, "Paying account balance before"), "ABCD: issued by this account; 1,000 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "ABCD: issued by this account; 997 native");
+  EXPECT_EQ(rowOf(f, "Paying account balance before"), "ABCD: issued by this account; 1,000 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "ABCD: issued by this account; 999.9965 " + kPPTokens);
   f.payerNative = 2;
   EXPECT_EQ(rowOf(f, "Paying account balance after"), "not enough: the chain would refuse it");
 }
 
 TEST(TransferFactsTest, NativeSendTakesAmountAndFeeFromOneBalance) {
   const TransferFacts f = nativeSend();
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "103 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance before"), "1,000 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "897 native");
-  EXPECT_EQ(rowOf(f, "Receiving account balance before"), "50 native");
-  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "150 native");
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100.0035 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance before"), "1,000 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "899.9965 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Receiving account balance before"), "50 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "150 " + kPPTokens);
   EXPECT_EQ(rowOf(f, "Signatures needed"), "2 of 3 keys");
   EXPECT_EQ(rowOf(f, "Held by this wallet"), "1");
 }
@@ -97,11 +105,27 @@ TEST(TransferFactsTest, TokenSendKeepsTheFeeSeparate) {
   TransferFacts f = nativeSend();
   f.money.token = 1'048'600;
   f.symbol = "ABCD";
-  f.payerToken = 500;
-  f.payeeToken = 7;
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100 ABCD; 3 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "400 ABCD; 997 native");
+  f.payerToken = 500'000'000;
+  f.payeeToken = 7'000'000;
+  EXPECT_EQ(rowOf(f, "Amount"), "100 ABCD") << "in the token's own units";
+  EXPECT_EQ(rowOf(f, "Fee (the chain's minimum, not selectable)"), "0.0035 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100 ABCD; 0.0035 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "400 ABCD; 999.9965 " + kPPTokens);
   EXPECT_EQ(rowOf(f, "Receiving account balance after"), "107 ABCD");
+}
+
+TEST(TransferFactsTest, TheNativeTokensSymbolNamesTheTokenNeverTheUnitOfAnAmount) {
+  TransferFacts f = nativeSend();
+  f.symbol = "MARK"; // the chain's symbol for the native token: which token, not which unit
+  EXPECT_EQ(rowOf(f, "Token"), "MARK");
+  for (const auto &[label, value] : confirmationLines(f)) {
+    if (label != "Token") {
+      EXPECT_EQ(value.find("MARK"), std::string::npos) << label << ": " << value;
+    }
+  }
+  EXPECT_EQ(rowOf(f, "Amount"), "100 " + kPPTokens);
+  f.money.amount = 1'000'000;
+  EXPECT_EQ(rowOf(f, "Amount"), "1 " + kPPToken) << "one of it";
 }
 
 TEST(TransferFactsTest, UnknownBalancesAreSaidNotGuessed) {
@@ -127,7 +151,7 @@ TEST(TransferFactsTest, ANewAccountStartsFromNothing) {
   f.payeeToken.reset();
   EXPECT_EQ(rowOf(f, "Receiving account"), "1,073,741,999 (new account)");
   EXPECT_EQ(rowOf(f, "Receiving account balance before"), "none: the account does not exist yet");
-  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "100 native");
+  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "100 " + kPPTokens);
 }
 
 TEST(TransferFactsTest, AKeyReplacementOnlyPaysTheFee) {
@@ -137,8 +161,8 @@ TEST(TransferFactsTest, AKeyReplacementOnlyPaysTheFee) {
   f.payer = "Savings (1)";
   f.payerNative = 10;
   EXPECT_EQ(rowOf(f, "Receiving account"), "none: nothing goes to another account");
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "4 native");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "6 native");
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "0.000004 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "0.000006 " + kPPTokens);
   EXPECT_EQ(rowOf(f, "Receiving account balance before"), "<missing>");
 }
 
@@ -235,3 +259,45 @@ TEST(TransferFactsTest, SumsPastAnyBalanceSayTheChainWouldRefuse) {
   EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "more than any account can hold: the chain would refuse it")
       << "one past the most a balance can be";
 }
+
+namespace {
+
+/** A native transfer of 1.5 PP tokens from the reserve, 2 of 2 keys, as a wallet's send would make it. */
+pp::ledger::operation::Operation aTransfer() {
+  namespace op = pp::ledger::operation;
+  op::Common common;
+  common.networkId = "test-net";
+  common.signers.account = pp::ledger::AccountIds::ID_RESERVE;
+  common.signers.minSignatures = 2;
+  common.signers.publicKeys = {std::string(32, 'a'), std::string(32, 'b')};
+  common.window = op::windowFrom(1'800'000'000, 86400);
+  common.createdAt = 1'800'000'000;
+  common.idempotentId = 77;
+  auto made = op::transfer(common, pp::ledger::AccountIds::ID_REGISTRAR, 1'500'000, 1);
+  EXPECT_TRUE(made) << made.error().message;
+  return made.value();
+}
+
+std::string named(uint64_t id, const std::string &) { return "account " + std::to_string(id); }
+
+} // namespace
+
+TEST(TransferFactsTest, TheWalletsCheckListsItsRowsThenItsAmountsInBaseUnits) {
+  const auto lines = checkLines(aTransfer(), nativeSend(), named, 1);
+  ASSERT_TRUE(lines) << lines.error().message;
+  ASSERT_FALSE(lines.value().empty());
+  EXPECT_EQ(lines.value().front().first, "What");
+  EXPECT_EQ(lines.value().back().first, "Fee, in " + apps::baseUnits());
+  EXPECT_EQ(lines.value().back().second, "1");
+}
+
+TEST(TransferFactsTest, ACheckWhoseSummaryCannotBeMadeIsRefusedNotShownEmpty) {
+  auto operation = aTransfer();
+  operation.record.data = std::string("\x01\x02", 2); // no transaction: its summary cannot be made
+  ASSERT_FALSE(apps::summarizeOperation(operation)) << "(the case this test needs)";
+  const auto lines = checkLines(operation, nativeSend(), named, 1);
+  ASSERT_FALSE(lines) << "nothing is shown as checked, so nothing can be sent";
+  EXPECT_FALSE(lines.error().message.empty());
+  EXPECT_FALSE(checkLines(operation, std::nullopt, named, 1)) << "without facts too";
+}
+

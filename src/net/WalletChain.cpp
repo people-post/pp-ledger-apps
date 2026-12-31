@@ -1,6 +1,9 @@
 #include "net/WalletChain.h"
 
 #include "net/TokenOperations.h"
+
+#include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "ledger/chain/AccountBuffer.h"
 #include "ledger/chain/ClientVerify.h"
 #include "ledger/chain/Domains.h"
@@ -137,13 +140,13 @@ bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
 }
 
 std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
-  const std::string at = "at block " + pp::ledger::operation::groupDigits(provenAtBlock);
+  const std::string at = "at block " + formatNumber(provenAtBlock);
   if (provenAtBlock >= tip.height) {
     return at + ", the tip";
   }
   const uint64_t under = tip.height - provenAtBlock;
   return at + ", " + std::to_string(under) + (under == 1 ? " block" : " blocks") + " under the tip " +
-         pp::ledger::operation::groupDigits(tip.height);
+         formatNumber(tip.height);
 }
 
 pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
@@ -507,8 +510,7 @@ pp::Roe<std::pair<int64_t, int64_t>> recordWindow(const pp::ledger::Ledger::Reco
 std::string recordWhat(const pp::ledger::Ledger::Record &record) {
   if (record.type == pp::ledger::Ledger::T_DEFAULT) {
     if (auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(record.data)) {
-      return pp::ledger::operation::groupDigits(tx.value().amount) +
-             (tx.value().tokenId ? " of token " + std::to_string(tx.value().tokenId) : "") + " to account " +
+      return amountText(tx.value().amount, tx.value().tokenId) + " to account " +
              std::to_string(tx.value().toWalletId);
     }
   }
@@ -1079,8 +1081,8 @@ pp::Roe<pp::ledger::operation::Operation> makeMoveAll(const ChainInfo &chain, co
   const uint64_t held = native == state.wallet.mBalances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second);
   const uint64_t fees = fee * (payments.size() + 1);
   if (held <= fees) {
-    return pp::Error("The account holds " + pp::ledger::operation::groupDigits(held) + " of the native token: not enough for " +
-                     std::to_string(payments.size() + 1) + " transfers' fees (" + pp::ledger::operation::groupDigits(fees) + ")");
+    return pp::Error("The account holds " + amountText(held, 0) + ": not enough for " +
+                     std::to_string(payments.size() + 1) + " transfers' fees (" + amountText(fees, 0) + ")");
   }
   payments.push_back({to, held - fees, 0});
   pp::ledger::operation::Common common;

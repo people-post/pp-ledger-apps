@@ -27,7 +27,7 @@ wait 3
 click #open-number
 type @MINE@
 click #open-amount
-type 20
+type 0.00002
 click #open-prepare
 idle
 wait 5

@@ -27,6 +27,9 @@ add_library(apps_core STATIC
     SharedFiles.h
     SigningLog.cpp
     SigningLog.h
+    TokenUnits.cpp
+    TokenUnits.h
+    UnitNames.h
     Vault.cpp
     Vault.h
 )

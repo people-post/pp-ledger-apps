@@ -88,6 +88,8 @@ struct ReviewView {
   std::vector<ReviewLine> lines;
   /** How many of `lines` are detail. */
   int detailCount{0};
+  /** The detail fold's label: "3 more it sets", "In base units", or both. */
+  std::string detailLabel;
   std::string deadline;
   bool expired{false};
   std::vector<ReviewSigner> signers;

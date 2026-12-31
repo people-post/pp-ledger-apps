@@ -1,6 +1,7 @@
 #include "core/Operations.h"
 
 #include "core/SharedFiles.h"
+#include "core/TokenUnits.h"
 #include "ledger/common/Utilities.h"
 
 #include <algorithm>
@@ -9,6 +10,51 @@
 namespace apps {
 
 namespace op = pp::ledger::operation;
+
+pp::Roe<Summarized> summarizeOperation(const op::Operation &operation,
+                                       const std::optional<op::ConfigBaseline> &against) {
+  auto shown = op::summarize(operation, against, amountText);
+  if (!shown) {
+    return shown.error();
+  }
+  auto base = op::summarize(operation, against);
+  if (!base) {
+    return base.error();
+  }
+  return pairSummaries(std::move(shown.value()), base.value());
+}
+
+pp::Roe<Summarized> pairSummaries(op::Summary shown, const op::Summary &base) {
+  // pp-ledger's amount text changes how an amount reads, never which lines a summary has nor their labels: line i
+  // of one is line i of the other. Should that ever not hold, the pairing would be wrong, so the operation does not
+  // open.
+  const auto refused = [&](const std::string &why) {
+    return pp::Error("This operation's amounts cannot be shown in " + baseUnits() + " beside its tokens' units (" +
+                     why + "), so it is not opened");
+  };
+  if (shown.lines.size() != base.lines.size()) {
+    return refused(std::to_string(shown.lines.size()) + " lines against " + std::to_string(base.lines.size()));
+  }
+  for (size_t i = 0; i < shown.lines.size(); ++i) {
+    if (shown.lines[i].first != base.lines[i].first) {
+      return refused("line " + std::to_string(i + 1) + " is \"" + shown.lines[i].first + "\" against \"" +
+                     base.lines[i].first + "\"");
+    }
+  }
+  Summarized out;
+  out.summary = std::move(shown);
+  const op::Summary &s = out.summary;
+  // The same summary but for its amounts' text: what differs holds an amount.
+  if (base.headline != s.headline) {
+    out.baseHeadline = base.headline;
+  }
+  for (size_t i = 0; i < s.lines.size(); ++i) {
+    if (base.lines[i].second != s.lines[i].second) {
+      out.baseLines.emplace_back(s.lines[i].first + ", in " + baseUnits(), base.lines[i].second);
+    }
+  }
+  return out;
+}
 
 pp::Roe<Review> openOperation(const std::string &path) {
   auto text = readSharedFile(path);
@@ -25,11 +71,13 @@ pp::Roe<Review> openOperation(const std::string &path) {
     return pp::Error(path + " carries " + std::to_string(review.signatures.invalid) +
                      " signature(s) by no signer: it was changed, or mixed with another operation. Ask for a fresh copy");
   }
-  auto summary = op::summarize(operation.value());
+  auto summary = summarizeOperation(operation.value());
   if (!summary) {
     return pp::Error(path + ": " + summary.error().message);
   }
-  review.summary = std::move(summary.value());
+  review.summary = std::move(summary.value().summary);
+  review.baseHeadline = std::move(summary.value().baseHeadline);
+  review.baseLines = std::move(summary.value().baseLines);
   review.operation = std::move(operation.value());
   return review;
 }

@@ -3,6 +3,7 @@
 #include "net/AdminOperations.h"
 #include "core/AddressBook.h"
 #include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "core/Operations.h"
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/common/Utilities.h"
@@ -55,12 +56,12 @@ void MintScreen::willShow() {
           return chain.error().message;
         }
         const uint64_t most = chain.value().meta.config.maxIssuancePerEpoch;
-        *cap = most == 0 ? "nothing (the cap is 0: raise it under Config first)" : formatAmount(most);
+        *cap = most == 0 ? "nothing (the cap is 0: raise it under Config first)" : amountText(most, pp::ledger::AccountIds::ID_GENESIS);
         if (auto account = provenAccount(link, verifier, pp::ledger::AccountIds::ID_RESERVE)) {
           const auto &balances = account.value().wallet.mBalances;
           const auto native = balances.find(pp::ledger::AccountIds::ID_GENESIS);
-          *reserve = formatAmount(native == balances.end() || native->second < 0 ? 0
-                                                                                 : static_cast<uint64_t>(native->second));
+          *reserve = amountText(native == balances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second),
+                                pp::ledger::AccountIds::ID_GENESIS);
         }
         pp::ledger::Ledger::TxDefault probe;
         probe.fromWalletId = pp::ledger::AccountIds::ID_GENESIS;
@@ -69,7 +70,7 @@ void MintScreen::willShow() {
         record.type = pp::ledger::Ledger::T_DEFAULT;
         record.data = pp::ledger::utl::binaryPack(probe);
         if (auto least = net::minimumFee(chain.value(), record)) {
-          *fee = formatAmount(least.value());
+          *fee = unitsText(least.value(), pp::ledger::AccountIds::ID_GENESIS);
         }
         return "";
       },
@@ -84,8 +85,8 @@ void MintScreen::willShow() {
 }
 
 void MintScreen::makeMint(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  auto amount = parseAmount(amount_);
-  auto fee = parseAmount(fee_);
+  auto amount = parseAmountOf(amount_, pp::ledger::AccountIds::ID_GENESIS);
+  auto fee = parseAmountOf(fee_, pp::ledger::AccountIds::ID_GENESIS);
   if (!amount || amount.value() == 0) {
     say(amount ? "Type an amount above 0." : amount.error().message + ".");
     return;
@@ -136,12 +137,12 @@ void ConfigScreen::willShow() {
         }
         const auto &config = chain.value().meta.config;
         for (const auto &field : net::configFields()) {
-          const std::string value = formatAmount(field.get(config));
-          rows->push_back({field.name, field.title, value, value, field.purpose, field.get(config), false});
+          rows->push_back({field.name, field.title, net::configValueText(field, field.get(config)),
+                           net::configFieldText(field, field.get(config)), field.purpose, field.get(config), false});
         }
         if (chain.value().meta.hasPending) {
           *pending = "An update is pending: it applies from epoch " +
-                     formatAmount(chain.value().meta.pending.activationEpoch) +
+                     formatNumber(chain.value().meta.pending.activationEpoch) +
                      ". Another can be made once it does.";
         }
         return "";
@@ -154,9 +155,23 @@ void ConfigScreen::willShow() {
       });
 }
 
+namespace {
+
+/** A setting's value as typed: in the native token's units when it is an amount (net::parseConfigValue). */
+pp::Roe<uint64_t> parseSetting(const std::string &name, const std::string &text) {
+  for (const auto &field : net::configFields()) {
+    if (field.name == name) {
+      return net::parseConfigValue(field, text);
+    }
+  }
+  return parseNumber(text);
+}
+
+} // namespace
+
 bool ConfigScreen::Row::differs() const {
   // A value that does not read as a number differs too: Make says what is wrong with it.
-  auto typed = parseAmount(next);
+  auto typed = parseSetting(name, next);
   return !typed || typed.value() != value;
 }
 
@@ -175,7 +190,7 @@ void ConfigScreen::makeUpdate(ui::DataModelHandle, ui::Event &, const ui::Varian
   std::vector<std::pair<std::string, uint64_t>> shown;
   std::vector<std::pair<std::string, uint64_t>> values;
   for (const auto &row : rows_) {
-    auto value = parseAmount(row.next);
+    auto value = parseSetting(row.name, row.next);
     if (!value) {
       say(row.title + ": " + value.error().message + ".");
       return;
@@ -294,7 +309,7 @@ void AdminKeysScreen::makeRotation(ui::DataModelHandle, ui::Event &, const ui::V
       next.publicKeys.push_back(candidateKeys_[i]);
     }
   }
-  auto threshold = parseAmount(threshold_);
+  auto threshold = parseNumber(threshold_);
   if (!threshold || threshold.value() == 0 || threshold.value() > next.publicKeys.size() || threshold.value() > 255) {
     say("Choose how many must sign: between 1 and the keys chosen.");
     return;

@@ -67,7 +67,7 @@ operators exchange the same files. In outline, JSON:
 
 Rules the apps hold to:
 
-- **The meaning comes from the bytes.** What an app shows ("Mint 1,000,000 to Reserve, valid until
+- **The meaning comes from the bytes.** What an app shows ("Mint 1.5 to Reserve, valid until
   Tue 14:00") is recomputed from `transaction`; nothing else in the file is trusted. Any change to
   the bytes breaks every signature, so tampering shows.
 - **Every signature is checked** against `signers` on opening; a copy with a bad one is refused.
@@ -130,11 +130,33 @@ The stack follows pp-browser (C++, pp-cpp-ui, pp-cpp-crypto); pp-ledger comes in
 (`PP_LEDGER_BUILD_APPS=OFF`), so every transaction is built and checked by the chain's own code.
 Packages: AppImage / `.deb` on Linux, a signed and notarized `.dmg` on macOS.
 
-## Amounts
+## Amounts and units
 
-The native token is an integer on chain (the whole supply is 2^30); apps show whole units with digit
-grouping — "1,000,000" — and take input the same way (AD009). If pp-ledger defines a display unit
-later, the apps follow it.
+An amount on chain is an integer: base units of one token. Every app shows and takes amounts in the
+token's own units, from its decimals (AD011):
+
+- **One lookup.** The apps ask one place for a token's decimals, every time they show or take an
+  amount: the native token for fees, mint, stakes, config amounts and new accounts' funding; the
+  token itself for its balances and transfers. It answers 6 for every token today.
+- **A token's decimals never change.** "1.5" of a token with 6 decimals is 1,500,000 base units.
+  The whole part is grouped ("1,234.5"), trailing zeros are dropped, and a whole amount has no point.
+- **Input refuses extra digits.** An amount is typed with or without grouping (",", " ", "_") and at
+  most the token's decimals after one "."; more is refused, never rounded ("This token has 6
+  decimals"), and so is anything past the most a balance holds.
+- **Two names, held once.** An amount of the native token in its units is followed by its unit's
+  name, "PP token" ("1 PP token", "1.5 PP tokens"); another token's by its symbol, else "of token N".
+  The smallest unit of any token is a "base unit". The chain's symbol for the native token names the
+  token (a token list, an account's domain), never the unit beside an amount. Both names live in
+  `src/core/UnitNames.h`, and `scripts/check_unit_names.py` fails on either spelled anywhere else.
+- **Numbers are not amounts.** Account numbers, token ids, blocks, epochs, counts and sizes are
+  whole numbers, never in units.
+- **Sign screens show base units too.** What an operation does reads in units; the same amounts in
+  base units, as the chain holds them, are one tap away on every review (the wallet lists them as
+  rows), so a signer can check the exact number signed.
+- **Words from elsewhere are in base units.** A refusal in a library's or a node's words that holds a
+  number is followed by "Amounts in this message are in base units."
+- **Kept operations keep no text.** The vault's list reads each operation's headline from the
+  operation itself, in units, each time it lists.
 
 ## What it does not do
 
