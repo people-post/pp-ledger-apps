@@ -46,7 +46,8 @@ h1 { font-size: 26dp; margin: 0 0 12dp 0; color: #111827; }
 h2 { font-size: 20dp; margin: 0 0 10dp 0; color: #111827; }
 h3 { font-size: 16dp; margin: 16dp 0 8dp 0; color: #374151; }
 p { margin: 0 0 8dp 0; line-height: 1.4; }
-strong { font-weight: bold; }
+/* Only regular faces ship (Lato, Noto Mono, Noto Sans SC), so a name stands out by colour, not weight. */
+strong { font-weight: normal; color: #111827; }
 
 .muted { color: #6b7280; font-size: 14dp; }
 /* What a person compares character by character (a hash, a fingerprint, an address): one width per character, 0/O
@@ -346,3 +347,9 @@ button.chosen { background-color: #eff6ff; color: #1d4ed8; }
 .kept-row .badge { font-size: 12dp; padding: 1dp 8dp; margin-left: 6dp; }
 .kept-actions { display: flex; flex-direction: row; gap: 6dp; flex-shrink: 0; }
 .kept-confirm { display: flex; flex-direction: row; align-items: center; gap: 8dp; }
+
+/* The vault page's language choice: one quiet row under the cards. */
+.language-row { display: flex; flex-direction: row; align-items: center; gap: 10dp; margin-top: 16dp; }
+.language-row label { margin: 0; color: #6b7280; font-size: 14dp; }
+.language-row select.field { width: 180dp; margin: 0; }
+.language-restart { margin-top: 6dp; }
