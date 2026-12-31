@@ -15,9 +15,14 @@ namespace apps {
 namespace op = pp::ledger::operation;
 
 SaidSummary saySummary(const op::Summary &summary) {
-  // The phrases are the summary's only when their English is its text: a summary made by hand has none.
-  const bool keyed = summary.keyed.lines.size() == summary.lines.size() && summary.keyed.title.text == summary.title &&
-                     summary.keyed.headline.text == summary.headline;
+  // The phrases are the summary's only when their English is its text, every line's too: a summary made by hand has
+  // none, and one changed after it was made is not said from phrases that no longer match it.
+  bool keyed = summary.keyed.lines.size() == summary.lines.size() && summary.keyed.title.text == summary.title &&
+               summary.keyed.headline.text == summary.headline;
+  for (size_t i = 0; keyed && i < summary.lines.size(); ++i) {
+    keyed = summary.keyed.lines[i].label.text == summary.lines[i].first &&
+            summary.keyed.lines[i].value.text == summary.lines[i].second;
+  }
   SaidSummary english{summary.title, summary.headline, {}, false};
   for (size_t i = 0; i < summary.lines.size(); ++i) {
     english.lines.push_back(
@@ -50,6 +55,12 @@ SaidSummary saySummary(const op::Summary &summary) {
     return english;
   }
   return said;
+}
+
+bool genesisFirst(const SaidLine &line) {
+  const op::SummaryLine &keyed = line.keyed;
+  return keyed.label.key == "op.line.network" || keyed.label.key == "op.line.starts" ||
+         says(keyed.value, "op.value.keys") || says(keyed.value, "op.value.no_keys");
 }
 
 bool says(const op::Phrase &phrase, const std::string &key) {

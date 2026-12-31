@@ -140,6 +140,36 @@ TEST(SummaryWordsTest, AmountsInBaseUnitsAreSaidAsTheSummaryIs) {
   EXPECT_EQ(paired.value().baseHeadline.find("Send"), std::string::npos) << paired.value().baseHeadline;
 }
 
+TEST(SummaryWordsTest, ASummaryChangedAfterItWasMadeIsSaidInEnglish) {
+  const auto summary = op::summarize(aTransfer(), std::nullopt, apps::amountText);
+  ASSERT_TRUE(summary) << summary.error().message;
+  op::Summary changed = summary.value();
+  ASSERT_FALSE(changed.lines.empty());
+  changed.lines.back().second = "something else";
+  UsingCatalog using_(Catalog("zh-Hans", shipped("zh-Hans"), apps::i18n::englishTexts()));
+  EXPECT_TRUE(apps::saySummary(summary.value()).inLanguage) << "(the case this test needs)";
+  const apps::SaidSummary said = apps::saySummary(changed);
+  EXPECT_FALSE(said.inLanguage) << "its phrases no longer match its text";
+  EXPECT_EQ(said.lines.back().value, "something else");
+}
+
+TEST(SummaryWordsTest, AGenesisShowsItsNetworkStartAndKeySetsFirstEmptyOrNot) {
+  const auto line = [](const std::string &label, const op::Phrase &value) {
+    return apps::SaidLine{"", "", op::SummaryLine{op::Phrase{label, {}, ""}, value}};
+  };
+  const op::Phrase keys{"op.value.keys", {}, "2 of 3: aa, bb, cc"};
+  const op::Phrase none{"op.value.no_keys", {}, "1 of 0, no keys"};
+  const op::Phrase data{"", {}, "60"};
+  EXPECT_TRUE(apps::genesisFirst(line("op.line.network", data)));
+  EXPECT_TRUE(apps::genesisFirst(line("op.line.starts", data)));
+  EXPECT_TRUE(apps::genesisFirst(line("op.line.admin_keys", keys)));
+  EXPECT_TRUE(apps::genesisFirst(line("op.line.admin_keys", none))) << "an empty key set too";
+  EXPECT_TRUE(apps::genesisFirst(
+      line("op.line.account", op::Phrase{"op.value.funded_keys", {{"amount", data}, {"keys", keys}}, ""})))
+      << "a key set inside an account's line";
+  EXPECT_FALSE(apps::genesisFirst(line("op.line.slot_seconds", data))) << "a setting";
+}
+
 TEST(SummaryWordsTest, APhraseIsFoundInsideAnother) {
   const op::Phrase keys{"op.value.keys", {}, "1 of 1: aa"};
   const op::Phrase set{"op.value.recovery_set", {{"keys", keys}, {"delay", op::Phrase{"", {}, "1 day"}}}, ""};

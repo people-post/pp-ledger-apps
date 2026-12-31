@@ -42,6 +42,12 @@ SaidSummary saySummary(const pp::ledger::operation::Summary &summary);
 /** Whether `phrase`, or a phrase inside it, says `key`. */
 bool says(const pp::ledger::operation::Phrase &phrase, const std::string &key);
 
+/**
+ * Whether a genesis shows `line` first: who holds the chain (its network, when it starts, a key set, empty or not:
+ * "2 of 3: …", "1 of 0, no keys"), before its settings. By the library's keys, never by the words.
+ */
+bool genesisFirst(const SaidLine &line);
+
 /** What an operation does, for people, with its amounts as the chain holds them beside. */
 struct Summarized {
   /** pp-ledger's summary, every amount in its token's units (AD011); saySummary says it. */

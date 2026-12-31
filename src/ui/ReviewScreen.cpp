@@ -259,17 +259,13 @@ void ReviewScreen::showOpen() {
   const AddressBook names = book ? book.value() : AddressBook{};
   const auto known = keyNames(names, keys);
   view_.headline = namedIn(said.headline, known);
-  // A genesis shows who holds the chain first (its network, when it starts, its key sets: "2 of 3: …"), then its
-  // settings; each line keeps its own mark as it moves. Lines are known by the library's keys, never by their words.
+  // A genesis shows who holds the chain first (genesisFirst), then its settings; each line keeps its own mark as it
+  // moves.
   std::vector<size_t> order(said.lines.size());
   std::iota(order.begin(), order.end(), size_t{0});
   std::string starts;
   if (operation.kind == op::Kind::Genesis) {
-    std::stable_partition(order.begin(), order.end(), [&said](size_t i) {
-      const auto &keyed = said.lines[i].keyed;
-      return keyed.label.key == "op.line.network" || keyed.label.key == "op.line.starts" ||
-             says(keyed.value, "op.value.keys");
-    });
+    std::stable_partition(order.begin(), order.end(), [&said](size_t i) { return genesisFirst(said.lines[i]); });
     for (const auto &line : said.lines) {
       if (line.keyed.label.key == "op.line.starts") {
         starts = i18n::tr("review.starts", {{"time", line.value}});
