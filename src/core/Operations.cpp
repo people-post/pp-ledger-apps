@@ -25,12 +25,21 @@ pp::Roe<Summarized> summarizeOperation(const op::Operation &operation,
 }
 
 pp::Roe<Summarized> pairSummaries(op::Summary shown, const op::Summary &base) {
-  // pp-ledger's amount text changes how an amount reads, never which lines a summary has: line i of one is line i
-  // of the other. Should that ever not hold, the pairing would be wrong, so the operation does not open.
-  if (shown.lines.size() != base.lines.size()) {
+  // pp-ledger's amount text changes how an amount reads, never which lines a summary has nor their labels: line i
+  // of one is line i of the other. Should that ever not hold, the pairing would be wrong, so the operation does not
+  // open.
+  const auto refused = [&](const std::string &why) {
     return pp::Error("This operation's amounts cannot be shown in " + baseUnits() + " beside its tokens' units (" +
-                     std::to_string(shown.lines.size()) + " lines against " + std::to_string(base.lines.size()) +
-                     "), so it is not opened");
+                     why + "), so it is not opened");
+  };
+  if (shown.lines.size() != base.lines.size()) {
+    return refused(std::to_string(shown.lines.size()) + " lines against " + std::to_string(base.lines.size()));
+  }
+  for (size_t i = 0; i < shown.lines.size(); ++i) {
+    if (shown.lines[i].first != base.lines[i].first) {
+      return refused("line " + std::to_string(i + 1) + " is \"" + shown.lines[i].first + "\" against \"" +
+                     base.lines[i].first + "\"");
+    }
   }
   Summarized out;
   out.summary = std::move(shown);

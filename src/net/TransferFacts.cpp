@@ -1,9 +1,11 @@
 #include "net/TransferFacts.h"
 
 #include "core/Amounts.h"
+#include "core/Operations.h"
 #include "core/TokenUnits.h"
-#include "ledger/common/BinaryPack.hpp"
 #include "ledger/chain/AccountBuffer.h"
+#include "ledger/common/BinaryPack.hpp"
+#include "ledger/common/Utilities.h"
 #include "ledger/ledger/AccountIds.h"
 #include "ledger/ledger/Ledger.h"
 
@@ -213,6 +215,53 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
   rows.emplace_back("Held by this wallet", std::to_string(f.held));
   rows.emplace_back("Sign before", f.deadline.empty() ? "no deadline" : f.deadline);
   return rows;
+}
+
+pp::Roe<std::vector<std::pair<std::string, std::string>>> checkLines(const pp::ledger::operation::Operation &operation,
+                                                                     std::optional<TransferFacts> facts,
+                                                                     const AccountText &accountText, uint32_t held) {
+  auto summarized = summarizeOperation(operation);
+  if (!summarized) {
+    return summarized.error();
+  }
+  const auto &summary = summarized.value().summary;
+  std::vector<std::pair<std::string, std::string>> lines;
+  lines.emplace_back("What", summary.title);
+  if (facts) {
+    facts->money = moneyOf(operation);
+    // A batch's rows are restated only for the one its builder says moves everything; any other keeps the
+    // library's own lines.
+    if (facts->money.batch && !facts->everything) {
+      facts->money.known = false;
+    }
+  }
+  if (facts && facts->money.known) {
+    facts->payer = facts->money.from ? accountText(*facts->money.from, "") : "";
+    facts->payee = facts->money.to ? accountText(*facts->money.to, facts->payeeDomain) : "";
+    facts->needed = operation.signers.minSignatures;
+    facts->keys = static_cast<uint32_t>(operation.signers.publicKeys.size());
+    facts->held = held;
+    facts->deadline = summary.validUntil > 0 ? pp::ledger::utl::formatTimestampLocal(summary.validUntil) : "";
+    for (auto &line : confirmationLines(*facts)) {
+      lines.push_back(std::move(line));
+    }
+  }
+  // The summary's own To, Amount and Fee lines are dropped by label: if the library renames them they show twice,
+  // which is safe; do not tighten this into a silent drop.
+  // The record's own From, Account and Funded by lines stay, so a payer or receiver that differs would show; a
+  // batch's lines list every transfer.
+  const bool restated = facts && facts->money.known && !facts->everything;
+  for (const auto &[label, value] : summary.lines) {
+    const bool same = label == "To" || label == "Amount" || label == "Fee";
+    if (!(restated && same)) {
+      lines.emplace_back(label, value);
+    }
+  }
+  // The amounts as the chain holds them (AD011), last.
+  for (const auto &line : summarized.value().baseLines) {
+    lines.push_back(line);
+  }
+  return lines;
 }
 
 } // namespace apps::net

@@ -112,7 +112,8 @@ TokenActivity describe(uint64_t account, const pp::ledger::Ledger::Record &recor
   }
   const auto &tx = typed.value();
   if (const auto *t = std::get_if<pp::ledger::Ledger::TxDefault>(&tx)) {
-    const std::string token = t->tokenId == pp::ledger::AccountIds::ID_GENESIS ? ""
+    // The native token's amounts name their unit (amountText); another token's say which token.
+    const std::string token = t->tokenId == pp::ledger::AccountIds::ID_GENESIS ? " " + nativeUnitFor(t->amount)
                               : t->tokenId == account                ? " of its token"
                                                                      : " of token " + grouped(t->tokenId);
     const std::string amount = formatUnits(t->amount, tokenDecimals(t->tokenId));

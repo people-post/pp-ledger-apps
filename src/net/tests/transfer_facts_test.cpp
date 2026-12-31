@@ -1,8 +1,10 @@
 // The confirmation page's rows and the Send form's token options.
 #include "net/TransferFacts.h"
+#include "core/Operations.h"
 #include "core/UnitNames.h"
 
 #include "ledger/common/BinaryPack.hpp"
+#include "ledger/ledger/AccountIds.h"
 #include "ledger/ledger/Ledger.h"
 
 #include <limits>
@@ -257,3 +259,45 @@ TEST(TransferFactsTest, SumsPastAnyBalanceSayTheChainWouldRefuse) {
   EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "more than any account can hold: the chain would refuse it")
       << "one past the most a balance can be";
 }
+
+namespace {
+
+/** A native transfer of 1.5 PP tokens from the reserve, 2 of 2 keys, as a wallet's send would make it. */
+pp::ledger::operation::Operation aTransfer() {
+  namespace op = pp::ledger::operation;
+  op::Common common;
+  common.networkId = "test-net";
+  common.signers.account = pp::ledger::AccountIds::ID_RESERVE;
+  common.signers.minSignatures = 2;
+  common.signers.publicKeys = {std::string(32, 'a'), std::string(32, 'b')};
+  common.window = op::windowFrom(1'800'000'000, 86400);
+  common.createdAt = 1'800'000'000;
+  common.idempotentId = 77;
+  auto made = op::transfer(common, pp::ledger::AccountIds::ID_REGISTRAR, 1'500'000, 1);
+  EXPECT_TRUE(made) << made.error().message;
+  return made.value();
+}
+
+std::string named(uint64_t id, const std::string &) { return "account " + std::to_string(id); }
+
+} // namespace
+
+TEST(TransferFactsTest, TheWalletsCheckListsItsRowsThenItsAmountsInBaseUnits) {
+  const auto lines = checkLines(aTransfer(), nativeSend(), named, 1);
+  ASSERT_TRUE(lines) << lines.error().message;
+  ASSERT_FALSE(lines.value().empty());
+  EXPECT_EQ(lines.value().front().first, "What");
+  EXPECT_EQ(lines.value().back().first, "Fee, in " + apps::baseUnits());
+  EXPECT_EQ(lines.value().back().second, "1");
+}
+
+TEST(TransferFactsTest, ACheckWhoseSummaryCannotBeMadeIsRefusedNotShownEmpty) {
+  auto operation = aTransfer();
+  operation.record.data = std::string("\x01\x02", 2); // no transaction: its summary cannot be made
+  ASSERT_FALSE(apps::summarizeOperation(operation)) << "(the case this test needs)";
+  const auto lines = checkLines(operation, nativeSend(), named, 1);
+  ASSERT_FALSE(lines) << "nothing is shown as checked, so nothing can be sent";
+  EXPECT_FALSE(lines.error().message.empty());
+  EXPECT_FALSE(checkLines(operation, std::nullopt, named, 1)) << "without facts too";
+}
+

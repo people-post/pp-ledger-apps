@@ -204,6 +204,13 @@ TEST(OperationsTest, AmountsInBaseUnitsPairLineByLineOrTheOperationDoesNotOpen) 
                                                                   {"Fee, in " + kBaseUnits, "1"}};
   EXPECT_EQ(paired.value().baseLines, lines) << "only the lines holding an amount";
 
+  op::Summary relabelled = base;
+  relabelled.lines[1].first = "Paid";
+  auto other = pairSummaries(shown, relabelled);
+  ASSERT_FALSE(other) << "as many lines, one labelled otherwise: no pairing";
+  EXPECT_NE(other.error().message.find("line 2 is \"Amount\" against \"Paid\""), std::string::npos)
+      << other.error().message;
+
   base.lines.pop_back();
   auto fewer = pairSummaries(shown, base);
   ASSERT_FALSE(fewer) << "a line short in base units: no pairing is shown, short or not";

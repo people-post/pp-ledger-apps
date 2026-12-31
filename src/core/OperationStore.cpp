@@ -373,10 +373,14 @@ KeptList OperationStore::list() const {
     }
     // Its headline from the operation itself, in the app's units: never text the entry wrote.
     auto operation = op::fromJson(stored.value().operationJson);
-    auto summary = operation ? op::summarize(operation.value(), std::nullopt, amountText)
-                             : pp::Roe<op::Summary>(operation.error());
-    if (!summary) {
-      out.unread.push_back({id, damaged(id, summary.error().message).message, false});
+    if (!operation) {
+      out.unread.push_back({id, damaged(id, operation.error().message).message, false});
+      continue;
+    }
+    auto summary = op::summarize(operation.value(), std::nullopt, amountText);
+    if (!summary) { // a well-formed operation this version cannot say: not damaged, and not removed on that word
+      out.unread.push_back(
+          {id, "This version cannot show what the kept operation " + id + " does: " + summary.error().message, false});
       continue;
     }
     const auto &s = summary.value();

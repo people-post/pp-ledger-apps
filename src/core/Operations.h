@@ -30,7 +30,7 @@ pp::Roe<Summarized> summarizeOperation(const pp::ledger::operation::Operation &o
 
 /**
  * `shown` (amounts in their tokens' units) paired with `base` (the same operation's summary in base units), line by
- * line. A different number of lines is refused: the two cannot be paired.
+ * line. A different number of lines, or a line whose label differs, is refused: the two cannot be paired.
  */
 pp::Roe<Summarized> pairSummaries(pp::ledger::operation::Summary shown, const pp::ledger::operation::Summary &base);
 

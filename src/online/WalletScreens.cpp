@@ -1413,45 +1413,17 @@ void WalletAction::present(pp::ledger::operation::Operation operation, std::opti
   const auto keys = session_.vault.keys();
   const auto mine = apps::keysToSign(operation, keys ? keys.value() : std::vector<KeyInfo>{});
   const uint32_t needed = operation.signers.minSignatures;
-  if (auto summarized = apps::summarizeOperation(operation)) {
-    const auto &summary = summarized.value().summary;
-    lines_.push_back({"What", summary.title});
-    if (facts) {
-      facts->money = net::moneyOf(operation);
-      // A batch's rows are restated only for the one its builder says moves everything; any other keeps the
-      // library's own lines.
-      if (facts->money.batch && !facts->everything) {
-        facts->money.known = false;
-      }
-    }
-    if (facts && facts->money.known) {
-      facts->payer = facts->money.from ? accountText(*facts->money.from, "") : "";
-      facts->payee = facts->money.to ? accountText(*facts->money.to, facts->payeeDomain) : "";
-      facts->needed = needed;
-      facts->keys = static_cast<uint32_t>(operation.signers.publicKeys.size());
-      facts->held = static_cast<uint32_t>(mine.size());
-      facts->deadline = summary.validUntil > 0
-                            ? pp::ledger::utl::formatTimestampLocal(summary.validUntil)
-                            : "";
-      for (const auto &[label, value] : net::confirmationLines(*facts)) {
-        lines_.push_back({label, value});
-      }
-    }
-    // The summary's own To, Amount and Fee lines are dropped by label: if the library renames them they show twice,
-    // which is safe; do not tighten this into a silent drop.
-    // The record's own From, Account and Funded by lines stay, so a payer or receiver that differs would show; a
-    // batch's lines list every transfer.
-    const bool restated = facts && facts->money.known && !facts->everything;
-    for (const auto &[label, value] : summary.lines) {
-      const bool same = label == "To" || label == "Amount" || label == "Fee";
-      if (!(restated && same)) {
-        lines_.push_back({label, value});
-      }
-    }
-    // The amounts as the chain holds them (AD011), last.
-    for (const auto &[label, value] : summarized.value().baseLines) {
-      lines_.push_back({label, value});
-    }
+  auto lines = net::checkLines(
+      operation, std::move(facts),
+      [this](uint64_t id, const std::string &domain) { return accountText(id, domain); },
+      static_cast<uint32_t>(mine.size()));
+  if (!lines) { // what it does cannot be shown: nothing is pending, so nothing can be sent
+    clearPending();
+    say(lines.error().message + ".");
+    return;
+  }
+  for (auto &[label, value] : lines.value()) {
+    lines_.push_back({std::move(label), std::move(value)});
   }
   canSend_ = mine.size() >= needed;
   signers_ = "It needs " + std::to_string(needed) + " of " + signersAre_ + " " +
