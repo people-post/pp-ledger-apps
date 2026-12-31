@@ -185,6 +185,62 @@ std::string Catalog::text(const std::string &key, const std::map<std::string, st
   });
 }
 
+namespace {
+
+/** The code point at `text[at]` (UTF-8) and its length; a byte that starts none reads as itself, one byte. */
+std::pair<char32_t, size_t> codePointAt(const std::string &text, size_t at) {
+  const auto byte = [&text](size_t i) { return static_cast<unsigned char>(text[i]); };
+  const unsigned char first = byte(at);
+  const size_t length = first < 0x80 ? 1 : (first >> 5) == 0x6 ? 2 : (first >> 4) == 0xE ? 3 : (first >> 3) == 0x1E ? 4 : 1;
+  if (length == 1 || at + length > text.size()) {
+    return {first, 1};
+  }
+  auto point = static_cast<char32_t>(first & (0x7F >> length));
+  for (size_t i = 1; i < length; ++i) {
+    if ((byte(at + i) & 0xC0) != 0x80) {
+      return {first, 1};
+    }
+    point = static_cast<char32_t>((point << 6) | (byte(at + i) & 0x3FU));
+  }
+  return {point, length};
+}
+
+/** A Chinese character or full-width punctuation: written with no space beside another. */
+bool wide(char32_t point) {
+  return (point >= 0x3000 && point <= 0x303F) || (point >= 0x3400 && point <= 0x9FFF) ||
+         (point >= 0xF900 && point <= 0xFAFF) || (point >= 0xFF00 && point <= 0xFFEF);
+}
+
+} // namespace
+
+std::string spacedFor(const std::string &language, const std::string &text) {
+  if (language.rfind("zh", 0) != 0) {
+    return text;
+  }
+  std::string out;
+  out.reserve(text.size());
+  char32_t before = 0; // the last code point written
+  for (size_t at = 0; at < text.size();) {
+    if (text[at] == ' ') {
+      size_t end = at;
+      while (end < text.size() && text[end] == ' ') {
+        ++end;
+      }
+      if (!(wide(before) && end < text.size() && wide(codePointAt(text, end).first))) {
+        out.append(text, at, end - at);
+        before = ' ';
+      }
+      at = end;
+      continue;
+    }
+    const auto [point, length] = codePointAt(text, at);
+    out.append(text, at, length);
+    before = point;
+    at += length;
+  }
+  return out;
+}
+
 const Catalog &catalog() { return current(); }
 
 std::string counted(const std::string &key, uint64_t n, std::map<std::string, std::string> args) {

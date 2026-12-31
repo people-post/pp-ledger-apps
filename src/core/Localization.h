@@ -56,6 +56,13 @@ private:
  */
 std::string counted(const std::string &key, uint64_t n, std::map<std::string, std::string> args = {});
 
+/**
+ * `text` spaced as `language` writes it. Chinese puts no space between two Chinese characters (or one and full-width
+ * punctuation), and keeps one beside Latin letters and digits: a space a template puts round a value that turns out
+ * Chinese ("从 {from} 发送" with 储备) goes. Any other language: `text` as it is.
+ */
+std::string spacedFor(const std::string &language, const std::string &text);
+
 /** The English catalog, built in from assets/locales/en.json: the source of every key, and the fallback. */
 const Texts &englishTexts();
 

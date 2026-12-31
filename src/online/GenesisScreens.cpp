@@ -69,7 +69,7 @@ std::vector<std::pair<std::string, std::string>> keysOfRole(ui_host::Session &se
   if (auto keys = session.vault.keys()) {
     for (const auto &key : keys.value()) {
       if (key.role == role && !seen(key.publicKey)) {
-        out.emplace_back(key.label + ", your key", key.publicKey);
+        out.emplace_back(i18n::tr("names.yours", {{"name", key.label}}), key.publicKey);
       }
     }
   }

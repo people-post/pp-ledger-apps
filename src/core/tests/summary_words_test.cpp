@@ -116,7 +116,8 @@ TEST(SummaryWordsTest, ASummaryIsSaidWholeInTheLanguageOrWholeInEnglish) {
       }
     }
     EXPECT_TRUE(fee) << "a transfer has its fee line";
-    EXPECT_EQ(said.headline.find("Send"), std::string::npos) << said.headline;
+    EXPECT_EQ(said.headline.rfind("从储备向注册方发送 ", 0), 0u)
+        << "no space between Chinese words, one before the amount: " << said.headline;
   }
   chinese.erase("op.line.fee");
   {

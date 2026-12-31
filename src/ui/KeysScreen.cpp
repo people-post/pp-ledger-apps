@@ -99,14 +99,14 @@ void KeysScreen::reload() {
   cardKeys_.clear();
   if (auto keys = session_.vault.keys()) {
     for (const auto &key : keys.value()) {
-      keys_.push_back({key.id, key.label, roleTitle(key.role), pp::ledger::operation::fingerprint(key.publicKey)});
+      keys_.push_back({key.id, key.label, roleWord(key.role), pp::ledger::operation::fingerprint(key.publicKey)});
     }
   } else {
     error_ = keys.error().message;
   }
   if (auto book = AddressBook::load(session_.vault)) {
     for (const auto &card : book.value().cards()) {
-      cards_.push_back({card.name, roleTitle(card.role), pp::ledger::operation::fingerprint(card.publicKey)});
+      cards_.push_back({card.name, roleWord(card.role), pp::ledger::operation::fingerprint(card.publicKey)});
       cardKeys_.push_back(card.publicKey);
     }
   } else {

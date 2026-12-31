@@ -33,10 +33,10 @@ SaidSummary saySummary(const op::Summary &summary) {
     return english;
   }
   const op::TemplateOf templateOf = [&catalog](const std::string &key) { return catalog.own(key); };
-  const auto say = [&templateOf](const op::Phrase &phrase, std::string &into) {
+  const auto say = [&templateOf, &catalog](const op::Phrase &phrase, std::string &into) {
     auto text = op::render(phrase, templateOf);
     if (text) {
-      into = std::move(text.value());
+      into = i18n::spacedFor(catalog.language(), text.value());
     }
     return text.has_value();
   };
@@ -194,11 +194,11 @@ pp::Roe<void> signWithVault(const Vault &vault, const std::string &id, op::Opera
 std::string signerName(const std::string &publicKey, const AddressBook &book, const std::vector<KeyInfo> &vaultKeys) {
   const std::string fingerprint = op::fingerprint(publicKey);
   if (auto card = book.find(publicKey)) {
-    return card->name + " (" + roleTitle(card->role) + ", " + fingerprint + ")";
+    return i18n::tr("names.card", {{"name", card->name}, {"role", roleWord(card->role)}, {"fingerprint", fingerprint}});
   }
   for (const auto &key : vaultKeys) {
     if (key.publicKey == publicKey) {
-      return key.label + " (your key, " + fingerprint + ")";
+      return i18n::tr("names.your_key", {{"name", key.label}, {"fingerprint", fingerprint}});
     }
   }
   return fingerprint;
@@ -217,7 +217,7 @@ KeyNames keyNames(const AddressBook &book, const std::vector<KeyInfo> &vaultKeys
     add(op::fingerprint(card.publicKey), card.name);
   }
   for (const auto &key : vaultKeys) {
-    add(op::fingerprint(key.publicKey), key.label + ", your key");
+    add(op::fingerprint(key.publicKey), i18n::tr("names.yours", {{"name", key.label}}));
   }
   return names;
 }

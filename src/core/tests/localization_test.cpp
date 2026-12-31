@@ -133,3 +133,13 @@ TEST(LocalizationTest, EnglishIsBuiltIn) {
   EXPECT_EQ(englishTexts().at("common.cancel"), "Cancel");
   EXPECT_EQ(catalog().text("common.cancel"), "Cancel");
 }
+
+TEST(LocalizationTest, ChineseHasNoSpaceBetweenChineseWordsAndOneBesideLatinAndDigits) {
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 储备 向 注册方 发送 5 PP 代币"), "从储备向注册方发送 5 PP 代币");
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 issuer (7) 发送"), "从 issuer (7) 发送") << "beside Latin, kept";
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "账户 3 的恢复"), "账户 3 的恢复") << "beside digits, kept";
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "手续费 （由账户支付）"), "手续费（由账户支付）") << "full-width punctuation";
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "a  b → c  [已更改]"), "a  b → c  [已更改]") << "other spaces as written";
+  EXPECT_EQ(apps::i18n::spacedFor("en", "Send 5 from Reserve"), "Send 5 from Reserve");
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", std::string("\xE4 \xE4")), std::string("\xE4 \xE4")) << "a broken byte reads as itself";
+}
