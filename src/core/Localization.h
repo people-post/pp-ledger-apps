@@ -45,6 +45,9 @@ private:
   Texts english_;
 };
 
+/** The English catalog, built in from assets/locales/en.json: the source of every key, and the fallback. */
+const Texts &englishTexts();
+
 /** The catalog every screen reads: English alone until the app loads its own (useCatalog). */
 const Catalog &catalog();
 void useCatalog(Catalog catalog);

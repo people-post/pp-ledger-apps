@@ -108,11 +108,6 @@ bool UiApp::start() {
     auto json = readFile(assetPath("locales/" + tag + ".json"));
     return json ? i18n::readCatalog(json.value(), tag) : pp::Roe<i18n::Texts>(json.error());
   };
-  auto english = catalogOf("en");
-  if (!english) {
-    SDL_Log("Cannot read the English catalog: %s", english.error().message.c_str());
-    return false;
-  }
   i18n::Texts chosen;
   if (language_ != "en") {
     if (auto texts = catalogOf(language_)) {
@@ -122,7 +117,7 @@ bool UiApp::start() {
       language_ = "en";
     }
   }
-  i18n::useCatalog(i18n::Catalog(language_, std::move(chosen), std::move(english.value())));
+  i18n::useCatalog(i18n::Catalog(language_, std::move(chosen), i18n::englishTexts()));
   ui::SetFileInterface(&viewFiles_);
   ui::SetSystemInterface(host_.systemInterface());
   ui::SetRenderInterface(host_.renderInterface());

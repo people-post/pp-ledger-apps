@@ -12,10 +12,24 @@
 
 namespace apps::i18n {
 
+extern const char *const kEnglishCatalogJson; // EnglishCatalog.cpp, generated
+
+const Texts &englishTexts() {
+  static const Texts texts = [] {
+    auto read = readCatalog(kEnglishCatalogJson, "en");
+    if (!read) { // the build reads the same file the locale check passes
+      std::fprintf(stderr, "i18n: the built-in English catalog does not read: %s\n", read.error().message.c_str());
+      return Texts{};
+    }
+    return read.value();
+  }();
+  return texts;
+}
+
 namespace {
 
 Catalog &current() {
-  static Catalog catalog;
+  static Catalog catalog("en", {}, englishTexts());
   return catalog;
 }
 

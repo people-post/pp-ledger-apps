@@ -101,3 +101,9 @@ TEST(LocalizationTest, TheChosenLanguageIsKeptBesideTheOtherSettings) {
   EXPECT_EQ(keptLanguage(path), "system");
   std::filesystem::remove_all(dir);
 }
+
+// English is built in: a screen or a test reads it with no catalog loaded and no asset at hand.
+TEST(LocalizationTest, EnglishIsBuiltIn) {
+  EXPECT_EQ(englishTexts().at("common.cancel"), "Cancel");
+  EXPECT_EQ(catalog().text("common.cancel"), "Cancel");
+}

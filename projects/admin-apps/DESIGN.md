@@ -173,7 +173,8 @@ Every app reads in English or Simplified Chinese (`zh-Hans`), and more languages
 
 - **One catalog per language.** `assets/locales/<tag>.json` holds a key's text ("vault.unlock": "Unlock"), plain
   text with `{name}` placeholders, keyed by the view it belongs to (`<view>.<what>`, `common.*` for words every view
-  shares). English is the source of the keys; another catalog holds them all, or the check fails.
+  shares). English is the source of the keys and is built into the apps (every screen and test reads it with no file at
+  hand); another catalog holds them all, or the check fails, and the app reads only the chosen one's file.
   `scripts/check_locales.py` runs in CI: the same keys and placeholders in every catalog, no `{{` in a text, no
   `{{i18n:key}}` in a view that English lacks, no token where it would not read as text, and no key
   the C++ asks for (`.text("key"`) that English lacks.
