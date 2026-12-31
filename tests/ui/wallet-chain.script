@@ -14,11 +14,13 @@ type wallet passphrase
 click #unlock
 idle
 wait 5
-# A drop that is not a network card is refused with the reason, before the card is imported.
+# A drop that is not a network card is refused with the reason in the page's error line, before the card is imported.
 drop @OUT@
-expect-text #drop-tip not a regular file
+wait 3
+expect-text #wnet-error-first not a file this page can take
 drop @OUT@/wallet.log
-expect-text #drop-tip Drop a network card
+wait 3
+expect-text #wnet-error-first Drop a network card
 answer @OUT@/network-card.json
 click #wnet-import-first
 wait 3
