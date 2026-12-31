@@ -1,4 +1,5 @@
 #include "net/FeeOperations.h"
+#include "core/TokenUnits.h"
 
 #include "ledger/chain/RecordHandler.h"
 #include "ledger/ledger/AccountIds.h"
@@ -132,12 +133,12 @@ pp::Roe<op::Operation> makePayouts(const ChainInfo &chain, const op::SignerSet &
     return least.error();
   }
   if (round.table.feeEach < least.value()) {
-    return pp::Error("Each payout's fee must be at least " + op::groupDigits(least.value()) +
+    return pp::Error("Each payout's fee must be at least " + amountText(least.value(), 0) +
                      ": work the payouts out again");
   }
   if (balanceNow < round.table.total + round.table.fees) {
-    return pp::Error("The fee account holds " + op::groupDigits(balanceNow) + " now: not enough for " +
-                     op::groupDigits(round.table.total) + " and " + op::groupDigits(round.table.fees) + " in fees");
+    return pp::Error("The fee account holds " + amountText(balanceNow, 0) + " now: not enough for " +
+                     amountText(round.table.total, 0) + " and " + amountText(round.table.fees, 0) + " in fees");
   }
   op::Common common;
   common.networkId = chain.networkId;

@@ -109,6 +109,8 @@ protected:
 
 private:
   void makeSend(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** The units line follows the typed token: the native token's while it is empty or not a number. */
+  void tokenTyped(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
 
   Issuer &issuer_;
   std::string holdings_;

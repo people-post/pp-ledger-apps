@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
   KeysScreen keys(session);
   NetworkCardScreen network(online, online);
   TransferScreen transfer(online, pp::ledger::AccountIds::ID_RESERVE, "reserve", [&](const std::string &path) {
-    review.open(path);
+    review.openMade(path);
     session.navigate("review");
   });
   online.onStatus = [&](const std::string &status) { nav.setStatus(status); };

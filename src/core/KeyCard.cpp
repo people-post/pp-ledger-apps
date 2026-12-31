@@ -1,6 +1,7 @@
 #include "core/KeyCard.h"
 
 #include "core/AtomicFile.h"
+#include "core/Localization.h"
 #include "core/crypto/TypedBlob.h"
 #include "core/people/card/Card.h"
 #include "core/people/card/CardView.h"
@@ -132,29 +133,30 @@ namespace {
 std::string describe(const pp::core::CardEntryView &entry) {
   using pp::core::CardEntryStatus;
   if (entry.status == CardEntryStatus::Dropped) {
-    return "Left out (" + entry.type + "): " + entry.why;
+    return i18n::tr("card.entry.dropped", {{"type", entry.type}, {"why", entry.why}});
   }
   if (entry.type == pp::core::kCardEntryLedgerKey) {
     const auto role = roleFromName(entry.role);
-    const std::string title = role ? roleTitle(*role) + " key" : "A " + entry.role + " key";
+    const std::string title = role ? i18n::tr("card.entry.title", {{"role", roleWord(*role)}})
+                                   : i18n::tr("card.entry.title_other", {{"role", entry.role}});
     if (entry.status == CardEntryStatus::Unsigned) {
-      return title + ", not signed by its holder: ask them for a new card";
+      return i18n::tr("card.entry.unsigned", {{"title", title}});
     }
     if (!role) {
-      return title + ": a role these apps do not use";
+      return i18n::tr("card.entry.unused_role", {{"title", title}});
     }
-    return title + ", signed by its key";
+    return i18n::tr("card.entry.signed", {{"title", title}});
   }
   if (entry.type == pp::core::kCardEntryLedgerAccount) {
-    return "Account " + std::to_string(entry.account) + " on " + entry.network_id;
+    return i18n::tr("card.entry.account", {{"id", std::to_string(entry.account)}, {"network", entry.network_id}});
   }
   if (entry.type == pp::core::kCardEntryMessaging) {
-    return "Contact details for the PP app (not used here)";
+    return i18n::tr("card.entry.messaging");
   }
   if (entry.type == pp::core::kCardEntryRelayHost) {
-    return "A relay's keys, for its operators (not used here)";
+    return i18n::tr("card.entry.relay_host");
   }
-  return "Something these apps do not read (" + entry.type + ")";
+  return i18n::tr("card.entry.other", {{"type", entry.type}});
 }
 
 } // namespace

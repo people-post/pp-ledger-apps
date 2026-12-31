@@ -67,7 +67,7 @@ operators exchange the same files. In outline, JSON:
 
 Rules the apps hold to:
 
-- **The meaning comes from the bytes.** What an app shows ("Mint 1,000,000 to Reserve, valid until
+- **The meaning comes from the bytes.** What an app shows ("Mint 1.5 to Reserve, valid until
   Tue 14:00") is recomputed from `transaction`; nothing else in the file is trusted. Any change to
   the bytes breaks every signature, so tampering shows.
 - **Every signature is checked** against `signers` on opening; a copy with a bad one is refused.
@@ -130,11 +130,78 @@ The stack follows pp-browser (C++, pp-cpp-ui, pp-cpp-crypto); pp-ledger comes in
 (`PP_LEDGER_BUILD_APPS=OFF`), so every transaction is built and checked by the chain's own code.
 Packages: AppImage / `.deb` on Linux, a signed and notarized `.dmg` on macOS.
 
-## Amounts
+## Amounts and units
 
-The native token is an integer on chain (the whole supply is 2^30); apps show whole units with digit
-grouping — "1,000,000" — and take input the same way (AD009). If pp-ledger defines a display unit
-later, the apps follow it.
+An amount on chain is an integer: base units of one token. Every app shows and takes amounts in the
+token's own units, from its decimals (AD011):
+
+- **One lookup.** The apps ask one place for a token's decimals, every time they show or take an
+  amount: the native token for fees, mint, stakes, config amounts and new accounts' funding; the
+  token itself for its balances and transfers. It answers 6 for every token today.
+- **A token's decimals never change.** "1.5" of a token with 6 decimals is 1,500,000 base units.
+  The whole part is grouped ("1,234.5"), trailing zeros are dropped, and a whole amount has no point.
+- **Input refuses extra digits.** An amount is typed with or without grouping (",", " ", "_") and at
+  most the token's decimals after one "."; more is refused, never rounded ("This token has 6
+  decimals"), and so is anything past the most a balance holds.
+- **Every amount field names its unit.** Its label says the unit ("Fee, in PP tokens"; "in the chosen
+  token's units" where the form picks the token), and a line below it gives the token's decimals and
+  one amount in base units ("1.5 PP tokens is 1,500,000 base units"). The line follows the token the
+  field takes: the one chosen or typed, the issuer's own on Issue. A config or plan row that is an
+  amount names the unit beside its field.
+- **Two names, held once.** An amount of the native token in its units is followed by its unit's
+  name, "PP token" ("1 PP token", "1.5 PP tokens"); another token's by its symbol, else "of token N".
+  The smallest unit of any token is a "base unit". The chain's symbol for the native token names the
+  token (a token list, an account's domain), never the unit beside an amount. Both names live in
+  `src/core/UnitNames.h`, and `scripts/check_unit_names.py` fails on either spelled anywhere else.
+- **Numbers are not amounts.** Account numbers, token ids, blocks, epochs, counts and sizes are
+  whole numbers, never in units.
+- **A number that names something is plain.** An account, a token, a block, an epoch or a slot is
+  written in plain digits ("account 1075425", "block 1052"), as people type and copy it and as the
+  chain writes it (`plainNumber`). Counts, sizes and amounts are grouped ("4,194,304 bytes",
+  "1,500,000 base units"; `formatNumber`).
+- **Sign screens show base units too.** What an operation does reads in units; the same amounts in
+  base units, as the chain holds them, are one tap away on every review (the wallet lists them as
+  rows), so a signer can check the exact number signed.
+- **Words from elsewhere are in base units.** A refusal in a library's or a node's words that holds a
+  number is followed by "Amounts in this message are in base units."
+- **Kept operations keep no text.** The vault's list reads each operation's headline from the
+  operation itself, in units, each time it lists.
+
+## Languages
+
+Every app reads in English or Simplified Chinese (`zh-Hans`), and more languages are one catalog each:
+
+- **One catalog per language.** `assets/locales/<tag>.json` holds a key's text ("vault.unlock": "Unlock"), plain
+  text with `{name}` placeholders, keyed by the view it belongs to (`<view>.<what>`, `common.*` for words every view
+  shares). English is the source of the keys and is built into the apps (every screen and test reads it with no file at
+  hand); another catalog holds them all, or the check fails, and the app reads only the chosen one's file.
+  `scripts/check_locales.py` runs in CI: the same keys and placeholders in every catalog, no `{{` in a text, no
+  `{{i18n:key}}` in a view that English lacks, no token where it would not read as text, and no key
+  the C++ asks for (`.text("key"`) that English lacks.
+- **Views take their words before they are parsed.** A view writes `{{i18n:key}}`. As the engine reads a view's file
+  (and its templates), the app puts the key's text there, escaped (`& < > "`), with each `{name}` as the view's own
+  `{{name}}` binding, so a sentence and the value inside it stay one text in any word order. Nothing else passes
+  through this: what a model binds (a name, a note, a file name) shows as written. A token sits in element text or
+  in a plain attribute in double quotes, never in a `data-*` attribute (those hold expressions), and a text with
+  placeholders only in element text (an attribute does not bind); the check refuses the others. Screens' own words in
+  C++ take `i18n::catalog().text(key, {{name, value}})`.
+- **What an operation does, in the language.** pp-ledger says a summary as keyed phrases with English templates
+  (`summaryKeys()`); a catalog holds its own templates under the same `op.*` keys, and English holds none (its English
+  is the library's). `saySummary` says a summary from them, all or nothing: when any phrase does not say, the whole
+  summary is the library's English, never a mix. Its text is bound as it is, never through a view's pass. Code finds
+  a summary line by its key (`op.line.network`), never by its words. `src/core/tests/summary_words_test.cpp` links
+  the library and fails when a catalog lacks a phrase or its placeholders differ. Words that another layer writes
+  freely (errors, names, notes) are shown as written, in its language.
+- **A missing text is English.** A key a catalog lacks shows its English text, never the key or nothing.
+- **The catalogs ship inside the app** and are never fetched: a sign screen's words tell a person what they sign.
+- **The choice.** The Language choice on the vault's page (System, English, 简体中文) is kept in `settings.json`
+  beside the vault's folder, for every app on the computer, and takes effect at the next start. System means the
+  first of the system's preferred languages the apps ship (any `zh` other than Traditional reads as `zh-Hans`),
+  else English.
+- **The font.** Noto Sans SC (Regular, 8 MB, OFL) is loaded after Lato and Noto Sans Mono as a fallback face: Latin
+  text stays in Lato, and the glyphs Lato lacks come from it. No bold faces ship, in either language.
+- **Text from elsewhere stays as it came.** A library's or a node's words (a refusal, an operation's summary lines)
+  are English until those give data the apps can name in their own words.
 
 ## What it does not do
 

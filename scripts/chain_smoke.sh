@@ -22,6 +22,7 @@
 #   as it freezes the admin set until it applies.
 # Every app pins the network from one card (block 0's hash) and builds only from what it checks back to it.
 # Each made from the chain, signed with the smoke keys (3 of 3), submitted, seen in a block.
+# Amounts are typed in the token's units (6 decimals) and checked on chain in base units.
 # Usage: chain_smoke.sh <build dir> <pp-ledger checkout, built with its apps> [<output dir>]
 set -euo pipefail
 build=$(cd "$1" && pwd)
@@ -42,10 +43,16 @@ second=$(cat "$smoke/multiaddrs/beacon") # a node not on the card, added on the 
 balance() { # account $1's native balance
   "$client" -b --host "$node" account "$1" 2>/dev/null | tr -d ' \n' | sed -n 's/.*"mBalances":{"0":\(-\{0,1\}[0-9]*\).*/\1/p'
 }
-run_app() { # <app> <home> <script>
+units() { # base units $1 as typed in a token's units: every token has 6 decimals today (AD011)
+  local whole=$(($1 / 1000000)) fraction
+  fraction=$(printf "%06d" $(($1 % 1000000)) | sed 's/0*$//')
+  echo "$whole${fraction:+.$fraction}"
+}
+run_app() { # <app> <home> <script>: amounts typed in units, every check after in base units
   local app=$1 home=$2 script=$3
-  sed -e "s|@OUT@|$out|g" -e "s|@NODE@|$node|g" -e "s|@SECOND@|$second|g" -e "s|@AMOUNT@|$amount|g" -e "s|@MINT@|$mint|g" -e "s|@CAP@|$cap|g" \
-    -e "s|@ACCOUNT@|$account|g" -e "s|@FUND@|$fund|g" -e "s|@ISSUE@|$issue|g" -e "s|@SEND@|$send|g" \
+  sed -e "s|@OUT@|$out|g" -e "s|@NODE@|$node|g" -e "s|@SECOND@|$second|g" -e "s|@AMOUNT@|$(units "$amount")|g" \
+    -e "s|@MINT@|$(units "$mint")|g" -e "s|@CAP@|$(units "$cap")|g" \
+    -e "s|@ACCOUNT@|$account|g" -e "s|@FUND@|$(units "$fund")|g" -e "s|@ISSUE@|$(units "$issue")|g" -e "s|@SEND@|$(units "$send")|g" \
     -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" -e "s|@NETWORK@|${networkId:-}|g" -e "s|@FRIEND@|${friend:-}|g" \
     -e "s|@MINE@|${mine:-}|g" "$here/tests/ui/$script" >"$out/$script"
   PP_LEDGER_APPS_HOME="$home" timeout 300 xvfb-run -a -s "-screen 0 1280x900x24" \

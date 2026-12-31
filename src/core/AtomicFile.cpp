@@ -1,5 +1,6 @@
 #include "core/AtomicFile.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -95,6 +96,23 @@ pp::Roe<std::string> readFile(const std::string &path) {
     return pp::Error("Cannot read " + path);
   }
   return bytes.str();
+}
+
+pp::Roe<std::string> readFileHead(const std::string &path, size_t maxBytes) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) {
+    return pp::Error("Cannot open " + path);
+  }
+  std::string bytes;
+  char buffer[64 * 1024];
+  while (bytes.size() < maxBytes && in) {
+    in.read(buffer, static_cast<std::streamsize>(std::min(sizeof buffer, maxBytes - bytes.size())));
+    bytes.append(buffer, static_cast<size_t>(in.gcount()));
+  }
+  if (in.bad()) {
+    return pp::Error("Cannot read " + path);
+  }
+  return bytes;
 }
 
 } // namespace apps

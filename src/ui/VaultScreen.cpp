@@ -1,5 +1,7 @@
 #include "ui/VaultScreen.h"
 
+#include "core/Localization.h"
+
 #include "ui/UiApp.h"
 
 #include <ui/dom/Element.h>
@@ -35,6 +37,26 @@ void VaultScreen::bind(ui::DataModelConstructor &model) {
   model.BindEventCallback("vault_submit", &VaultScreen::submit, this);
   model.BindEventCallback("vault_unlock", &VaultScreen::unlock, this);
   model.BindEventCallback("vault_create", &VaultScreen::create, this);
+  model.Bind("language_pick", &languagePick_);
+  model.Bind("language_changed", &languageChanged_);
+  model.BindEventCallback("language_choose", &VaultScreen::chooseLanguage, this);
+  model.BindEventCallback("language_focus", &VaultScreen::focusLanguage, this);
+}
+
+void VaultScreen::chooseLanguage(ui::DataModelHandle, ui::Event &event, const ui::VariantList &) {
+  // The select's own value: the bound `language_pick` may be written after this listener runs.
+  const std::string pick = event.GetParameter<std::string>("value", languagePick_);
+  if (!languageFocused_) {
+    return;
+  }
+  if (auto kept = i18n::keepLanguage(UiApp::settingsPath(), pick); !kept) {
+    error_ = kept.error().message;
+    refresh();
+    return;
+  }
+  languagePick_ = pick;
+  languageChanged_ = i18n::resolveLanguage(pick, app_->systemLocales()) != app_->language();
+  refresh();
 }
 
 void VaultScreen::submit(ui::DataModelHandle model, ui::Event &event, const ui::VariantList &args) {
@@ -73,6 +95,9 @@ void VaultScreen::willShow() {
   notice_ = session_.lockedBecause;
   session_.lockedBecause.clear();
   busy_ = false;
+  languagePick_ = i18n::keptLanguage(UiApp::settingsPath());
+  languageFocused_ = false;
+  languageChanged_ = i18n::resolveLanguage(languagePick_, app_->systemLocales()) != app_->language();
   refresh();
 }
 
@@ -93,7 +118,7 @@ void VaultScreen::unlock(ui::DataModelHandle, ui::Event &, const ui::VariantList
     return;
   }
   if (passphrase_.empty()) {
-    error_ = "Type your passphrase.";
+    error_ = i18n::tr("vault.type_passphrase");
     refresh();
     return;
   }
@@ -123,7 +148,7 @@ void VaultScreen::create(ui::DataModelHandle, ui::Event &, const ui::VariantList
     return;
   }
   if (passphrase_ != confirm_) {
-    error_ = "The two passphrases differ.";
+    error_ = i18n::tr("vault.passphrases_differ");
     refresh();
     return;
   }

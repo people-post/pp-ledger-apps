@@ -273,6 +273,7 @@ public:
   struct Line {
     std::string label;
     std::string value;
+    std::string key; ///< the library's key for a summary line's label (net::CheckRow), else ""
   };
   /** An account the action can be made from, in the picker: its number (plain digits) and its name as shown. */
   struct Choice {
@@ -290,7 +291,9 @@ protected:
    * Show `operation` for the person to send or save. With `facts` (the balances proven around it), the page is the
    * full confirmation: the operation's own amounts, fee and deadline, and the balances before and after.
    */
-  void present(pp::ledger::operation::Operation operation, std::optional<net::TransferFacts> facts = std::nullopt);
+  /** Shows `operation`'s check; false when it is refused (its reason said, nothing pending): the caller stops. */
+  [[nodiscard]] bool present(pp::ledger::operation::Operation operation,
+                             std::optional<net::TransferFacts> facts = std::nullopt);
   /** An account as the wallet shows it: its label and number when it is in the wallet's list, else number and domain. */
   std::string accountText(uint64_t id, const std::string &domain);
   void clearPending();
@@ -316,8 +319,13 @@ protected:
    * but those last proven it cannot act for; when it offers one alone and none is chosen, that one is.
    */
   std::optional<uint64_t> fromAccount();
-  /** Whose keys sign, in what the action says of them ("the account's", "its recovery set's"). */
-  std::string signersAre_{"the account's"};
+  /** Whose keys sign, as the signing line names them. */
+  enum class Signers {
+    Account,       ///< "the account's"
+    PayingAccount, ///< "the paying account's": where another account is said on the same page (Open an account)
+    Recovery,      ///< "its recovery set's"
+  };
+  Signers signersOf_{Signers::Account};
 
   Online &online_;
   ui_host::Session &session_;
@@ -379,6 +387,8 @@ private:
   void keepBook(const std::string &what);
   /** The token options and their note, from what the last read of the paying account proved. */
   void offerTokens();
+  /** The units line follows the chosen token. */
+  void tokenChosen(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
 
   std::string balance_;
   std::string request_;
@@ -463,7 +473,8 @@ private:
   std::vector<std::string> knownKeys_;
   std::vector<std::string> knownNames_;
   bool choosing_{false};
-  std::string owner_;
+  std::string owner_;     // shown: the card's name, or words for a card without one
+  std::string ownerName_; // the card's own name, empty when it has none
   std::string ownerFingerprint_;
   std::string number_;
   std::string amount_;

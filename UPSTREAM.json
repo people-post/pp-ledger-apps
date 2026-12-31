@@ -5,7 +5,9 @@
     "path": "assets/fonts/LatoLatin-Regular.ttf",
     "spdx": "OFL-1.1",
     "shipped": true,
-    "licence_files": ["assets/fonts/OFL.txt"],
+    "licence_files": [
+      "assets/fonts/OFL.txt"
+    ],
     "notes": "Byte-identical to LatoLatin/fonts/LatoLatin-Regular.ttf in the authors' Lato2OFLWeb.zip (2015-08-06); OFL.txt from the same release."
   },
   "noto-sans-mono": {
@@ -14,7 +16,20 @@
     "path": "assets/fonts/NotoSansMono-Regular.ttf",
     "spdx": "OFL-1.1",
     "shipped": true,
-    "licence_files": ["assets/fonts/NotoSansMono-OFL.txt"],
+    "licence_files": [
+      "assets/fonts/NotoSansMono-OFL.txt"
+    ],
     "notes": "Byte-identical to NotoSansMono/unhinted/ttf/NotoSansMono-Regular.ttf in the Noto Project's release NotoSansMono-v2.014 (notofonts/latin-greek-cyrillic, 2023-09-30); NotoSansMono-OFL.txt is that release's OFL.txt, renamed only to sit beside Lato's."
+  },
+  "noto-sans-sc": {
+    "name": "Noto Sans SC (Regular)",
+    "version": "2.004",
+    "path": "assets/fonts/NotoSansSC-Regular.otf",
+    "spdx": "OFL-1.1",
+    "shipped": true,
+    "licence_files": [
+      "assets/fonts/NotoSansSC-OFL.txt"
+    ],
+    "notes": "Byte-identical to Sans/SubsetOTF/SC/NotoSansSC-Regular.otf at the tag Sans2.004 of notofonts/noto-cjk (sha256 faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9); NotoSansSC-OFL.txt is the LICENSE at that tag's root, renamed only to sit beside the others."
   }
 }

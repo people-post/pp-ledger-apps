@@ -10,3 +10,10 @@ Copyright 2022 The Noto Project Authors.
 Licensed under the SIL Open Font License, Version 1.1: the full text is NotoSansMono-OFL.txt beside it, the release's
 OFL.txt renamed.
 Source: https://github.com/notofonts/latin-greek-cyrillic
+
+NotoSansSC-Regular.otf — Noto Sans SC 2.004, the Simplified Chinese subset of Noto Sans CJK, by Adobe for the Noto
+Project, from the tag Sans2.004 of notofonts/noto-cjk (Sans/SubsetOTF/SC/), unchanged.
+© 2014-2021 Adobe (http://www.adobe.com/), as the font's own copyright line says.
+Licensed under the SIL Open Font License, Version 1.1: the full text is NotoSansSC-OFL.txt beside it, the tag's
+LICENSE renamed.
+Source: https://github.com/notofonts/noto-cjk
