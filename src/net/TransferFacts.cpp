@@ -1,5 +1,6 @@
 #include "net/TransferFacts.h"
 
+#include "core/Localization.h"
 #include "core/Amounts.h"
 #include "core/Operations.h"
 #include "core/TokenUnits.h"
@@ -37,7 +38,7 @@ std::optional<uint64_t> plus(uint64_t a, uint64_t b) {
   return a + b;
 }
 
-constexpr const char *kTooMuch = "more than any account can hold: the chain would refuse it";
+std::string tooMuch() { return i18n::tr("facts.too_much"); }
 
 } // namespace
 
@@ -45,7 +46,7 @@ std::string tokenName(uint64_t token, const std::string &symbol) {
   if (!symbol.empty()) {
     return symbol;
   }
-  return token == AccountIds::ID_GENESIS ? "native" : "token " + plainNumber(token);
+  return token == AccountIds::ID_GENESIS ? i18n::tr("facts.native") : i18n::tr("facts.token_n", {{"id", plainNumber(token)}});
 }
 
 bool issuesToken(uint64_t account, uint64_t token) { return pp::ledger::AccountBuffer::issuesToken(account, token); }
@@ -147,73 +148,76 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
   const std::string unit = tokenName(m.token, f.symbol);
   const bool sends = m.amount.has_value();
   Lines rows;
-  rows.emplace_back("Paying account", f.payer);
-  rows.emplace_back("Receiving account", m.newAccount ? f.payee + " (new account)"
-                                         : f.payee.empty() ? "none: nothing goes to another account" : f.payee);
+  rows.emplace_back(i18n::tr("facts.paying"), f.payer);
+  rows.emplace_back(i18n::tr("facts.receiving"), m.newAccount       ? i18n::tr("facts.new_account", {{"account", f.payee}})
+                                                 : f.payee.empty() ? i18n::tr("facts.no_receiver")
+                                                                   : f.payee);
   const bool everything = f.everything;
   if (sends || everything) {
-    rows.emplace_back("Token", everything ? "every token the account holds" : unit);
-    rows.emplace_back("Amount", everything ? "everything the account holds" : money(*m.amount, m.token, unit));
+    rows.emplace_back(i18n::tr("facts.token"), everything ? i18n::tr("facts.every_token") : unit);
+    rows.emplace_back(i18n::tr("facts.amount"),
+                      everything ? i18n::tr("facts.everything") : money(*m.amount, m.token, unit));
   }
-  rows.emplace_back("Fee (the chain's minimum, not selectable)", amountText(m.fee, AccountIds::ID_GENESIS));
+  rows.emplace_back(i18n::tr("facts.fee"), amountText(m.fee, AccountIds::ID_GENESIS));
+  const std::string total = i18n::tr("facts.total");
   if (everything) {
-    rows.emplace_back("Total taken from the paying account", "everything the account holds, the fees included");
+    rows.emplace_back(total, i18n::tr("facts.total_everything"));
   } else if (sends && native) {
-    const auto total = plus(*m.amount, m.fee);
-    rows.emplace_back("Total taken from the paying account", total ? money(*total, m.token, unit) : kTooMuch);
+    const auto sum = plus(*m.amount, m.fee);
+    rows.emplace_back(total, sum ? money(*sum, m.token, unit) : tooMuch());
   } else if (sends) {
-    rows.emplace_back("Total taken from the paying account", money(*m.amount, m.token, unit) + "; " + amountText(m.fee, AccountIds::ID_GENESIS));
+    rows.emplace_back(total, i18n::tr("facts.two_amounts", {{"first", money(*m.amount, m.token, unit)},
+                                                           {"second", amountText(m.fee, AccountIds::ID_GENESIS)}}));
   } else {
-    rows.emplace_back("Total taken from the paying account", amountText(m.fee, AccountIds::ID_GENESIS));
+    rows.emplace_back(total, amountText(m.fee, AccountIds::ID_GENESIS));
   }
 
   // The paying account: the token it sends (when not the native one), then the native balance the fee comes from.
   const bool tokenSeparate = sends && !native;
   auto payerSide = [&](bool after) -> std::string {
     if (after && everything) {
-      return "nothing left";
+      return i18n::tr("facts.nothing_left");
     }
     // An issuer's own token is not drawn from a balance: only the native balance (the fee) can fall short.
     const bool drawsToken = tokenSeparate && !f.issues;
     if (!f.payerNative || (drawsToken && !f.payerToken)) {
-      return "unknown";
+      return i18n::tr("facts.unknown");
     }
     const auto spent = after ? plus(native && sends ? *m.amount : 0, m.fee) : std::optional<uint64_t>(0);
     const uint64_t spentToken = after && tokenSeparate ? *m.amount : 0;
     if (!spent || *spent > *f.payerNative || (drawsToken && spentToken > *f.payerToken)) {
-      return "not enough: the chain would refuse it";
+      return i18n::tr("facts.not_enough");
     }
-    std::string text;
-    if (drawsToken) {
-      text = money(*f.payerToken - spentToken, m.token, unit) + "; ";
-    } else if (tokenSeparate) {
-      text = unit + ": issued by this account; ";
-    }
-    return text + amountText(*f.payerNative - *spent, AccountIds::ID_GENESIS);
+    const std::string nativeLeft = amountText(*f.payerNative - *spent, AccountIds::ID_GENESIS);
+    const std::string token = drawsToken      ? money(*f.payerToken - spentToken, m.token, unit)
+                              : tokenSeparate ? i18n::tr("facts.issued_here", {{"unit", unit}})
+                                              : "";
+    return token.empty() ? nativeLeft : i18n::tr("facts.two_amounts", {{"first", token}, {"second", nativeLeft}});
   };
-  rows.emplace_back("Paying account balance before", payerSide(false));
-  rows.emplace_back("Paying account balance after", payerSide(true));
+  rows.emplace_back(i18n::tr("facts.payer_before"), payerSide(false));
+  rows.emplace_back(i18n::tr("facts.payer_after"), payerSide(true));
 
   if (m.to) {
-    std::string before = "unknown";
-    std::string after = "unknown";
+    std::string before = i18n::tr("facts.unknown");
+    std::string after = i18n::tr("facts.unknown");
     if (m.newAccount) {
-      before = "none: the account does not exist yet";
+      before = i18n::tr("facts.no_account_yet");
       after = amountText(*m.amount, AccountIds::ID_GENESIS);
     } else if (f.payeeToken) {
       before = money(*f.payeeToken, m.token, unit);
       if (sends) {
         const auto sum = plus(*f.payeeToken, *m.amount);
-        after = sum ? money(*sum, m.token, unit) : kTooMuch;
+        after = sum ? money(*sum, m.token, unit) : tooMuch();
       }
     }
-    rows.emplace_back("Receiving account balance before", before);
-    rows.emplace_back("Receiving account balance after", after);
+    rows.emplace_back(i18n::tr("facts.payee_before"), before);
+    rows.emplace_back(i18n::tr("facts.payee_after"), after);
   }
 
-  rows.emplace_back("Signatures needed", std::to_string(f.needed) + " of " + std::to_string(f.keys) + " keys");
-  rows.emplace_back("Held by this wallet", std::to_string(f.held));
-  rows.emplace_back("Sign before", f.deadline.empty() ? "no deadline" : f.deadline);
+  rows.emplace_back(i18n::tr("facts.signatures"), i18n::tr("facts.signatures_value", {{"needed", std::to_string(f.needed)},
+                                                                                    {"keys", std::to_string(f.keys)}}));
+  rows.emplace_back(i18n::tr("facts.held"), std::to_string(f.held));
+  rows.emplace_back(i18n::tr("facts.sign_before"), f.deadline.empty() ? i18n::tr("facts.no_deadline") : f.deadline);
   return rows;
 }
 
