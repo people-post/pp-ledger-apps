@@ -14,7 +14,7 @@
             <p class="eyebrow">{{i18n:network_card.network}}</p>
             <p class="title">{{network}}</p>
           </div>
-          <button id="wnet-copy" class="small" data-event-click="wnet_copy()">{{i18n:network_card.copy_id}}</button>
+          <button id="wnet-copy" class="small neutral" data-event-click="wnet_copy()">{{i18n:network_card.copy_id}}</button>
         </div>
         <p class="sub">{{i18n:network_card.hash_text}}</p>
         <p id="wnet-hash" class="mono">{{genesis}}</p>
@@ -30,15 +30,16 @@
           </span>
           <span class="badge plain" data-if="n.current">{{i18n:network_card.asked}}</span>
           <span class="badge plain" data-if="n.added">{{i18n:network_card.added}}</span>
-          <button class="small" data-if="!n.current" data-attr-id="'wnet-use-' + it_index" data-event-click="wnet_use(n.address)">{{i18n:network_card.use}}</button>
+          <button class="small neutral" data-if="!n.current" data-attr-id="'wnet-use-' + it_index" data-event-click="wnet_use(n.address)">{{i18n:network_card.use}}</button>
         </div>
         <div class="actions">
           <button id="wnet-check" class="primary big" data-event-click="wnet_check()" data-attrif-disabled="busy">{{i18n:network_card.check}}</button>
           <span class="grow"></span>
           <button id="wnet-import" class="link" data-event-click="wnet_import()" data-attrif-disabled="busy">{{i18n:network_card.import_another}}</button>
         </div>
-        <p class="notice" data-if="notice != ''">{{notice}}</p>
-        <p class="error" data-if="error != ''">{{error}}</p>
+        <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+        <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
+        <p id="wnet-error" class="error" data-if="error != ''">{{error}}</p>
         <div class="fold-group" data-if="adds_nodes">
           <input type="checkbox" id="fold-wnet-add" class="fold-toggle"/>
           <label for="fold-wnet-add" id="wnet-add-open" class="fold"><span class="grow">{{i18n:network_card.add_open}}</span><span class="chev">&#x203A;</span></label>
@@ -46,7 +47,7 @@
             <p class="muted">{{i18n:network_card.add_text}}</p>
             <label>{{i18n:network_card.address}}</label>
             <input id="wnet-address" class="field" type="text" data-value="typed_address" data-attrif-disabled="busy"/>
-            <button id="wnet-add-node" data-event-click="wnet_add_node()" data-attrif-disabled="busy">{{i18n:network_card.add}}</button>
+            <div class="actions"><button id="wnet-add-node" data-event-click="wnet_add_node()" data-attrif-disabled="busy">{{i18n:network_card.add}}</button></div>
           </div>
         </div>
       </div>
@@ -59,8 +60,9 @@
         <div class="actions">
           <button id="wnet-import-first" class="primary big" data-event-click="wnet_import()">{{i18n:network_card.import}}</button>
         </div>
-        <p class="notice" data-if="notice != ''">{{notice}}</p>
-        <p class="error" data-if="error != ''">{{error}}</p>
+        <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+        <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
+        <p id="wnet-error-first" class="error" data-if="error != ''">{{error}}</p>
       </div>
       <div class="card">
         <div class="fold-group">
@@ -73,7 +75,7 @@
             <input id="wnet-genesis" class="field" type="text" data-value="typed_genesis"/>
             <label>{{i18n:network_card.type_nodes}}</label>
             <input id="wnet-nodes" class="field" type="text" data-value="typed_nodes"/>
-            <button id="wnet-pin" data-event-click="wnet_pin()">{{i18n:network_card.pin}}</button>
+            <div class="actions"><button id="wnet-pin" data-event-click="wnet_pin()">{{i18n:network_card.pin}}</button></div>
           </div>
         </div>
       </div>

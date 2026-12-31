@@ -16,24 +16,24 @@
       <label>Its number</label>
       <div class="row">
         <input id="registrar-id" class="field grow" type="text" data-value="id" data-attrif-disabled="busy"/>
-        <button id="registrar-pick" style="margin-bottom: 12dp;" data-event-click="registrar_pick_id()" data-attrif-disabled="busy">Pick a free one</button>
+        <button id="registrar-pick" data-event-click="registrar_pick_id()" data-attrif-disabled="busy">Pick a free one</button>
       </div>
       <label>Its owner's keys</label>
       <p class="muted" data-if="keys.size == 0">None yet: add the owner's key card, or the .pub file pp-client keygen made.</p>
       <div class="item" data-for="key : keys">
         <span class="grow">{{key.name}} (<span class="fp">{{key.fingerprint}}</span>)</span>
-        <button class="small" data-event-click="registrar_remove_key(it_index)">Remove</button>
+        <button class="small danger" data-event-click="registrar_remove_key(it_index)">Remove</button>
       </div>
-      <div class="row" style="margin: 8dp 0 12dp 0;">
+      <div class="actions">
         <button id="registrar-vault" data-event-click="registrar_vault_keys()" data-attrif-disabled="busy">Choose from Keys and people</button>
         <button id="registrar-card" data-event-click="registrar_add_card()" data-attrif-disabled="busy">Add a key card…</button>
         <button id="registrar-pub" data-event-click="registrar_add_pub()" data-attrif-disabled="busy">Add a .pub file…</button>
       </div>
-      <div data-if="choosing" style="margin-bottom: 12dp;">
+      <div data-if="choosing">
         <p class="muted" data-if="vault_keys.size == 0 &amp;&amp; error == ''">Keys and people holds no owner keys yet.</p>
         <div class="item" data-for="key : vault_keys">
           <span class="grow">{{key.name}} (<span class="fp">{{key.fingerprint}}</span>)</span>
-          <button class="small" data-attr-id="'registrar-key-' + key.fingerprint" data-event-click="registrar_add_vault_key(it_index)">Add</button>
+          <button class="small neutral" data-attr-id="'registrar-key-' + key.fingerprint" data-event-click="registrar_add_vault_key(it_index)">Add</button>
         </div>
       </div>
       <label>It starts with, in {{native_units}}</label>
@@ -41,7 +41,7 @@
       <p class="muted" id="registrar-units">{{units_hint}}</p>
       <div class="fold-group">
         <input type="checkbox" id="fold-registrar-more" class="fold-toggle"/>
-        <label for="fold-registrar-more" id="registrar-more" class="fold"><span class="grow">More options: domain, signatures needed, fee, hours, notes</span><span class="chev">&#x203A;</span></label>
+        <label for="fold-registrar-more" id="registrar-more" class="fold"><span class="grow">More options: domain, signatures needed, fee, signing deadline, text for the signers</span><span class="chev">&#x203A;</span></label>
         <div class="fold-body">
           <label>Its domain (optional): 4 to 7 letters, its token's symbol — never changed</label>
           <input id="registrar-domain" class="field" type="text" data-value="domain" data-attrif-disabled="busy"/>
@@ -57,20 +57,23 @@
           </div>
           <div class="row">
             <div class="grow">
-              <label>Hours the signers have</label>
-              <input id="form-hours" class="field" type="text" data-value="valid_hours" data-attrif-disabled="busy"/>
+              <label>Signing deadline (hours)</label>
+              <input id="form-hours" class="field" type="text" data-value="valid_hours" data-event-change="hours_edited()" data-attrif-disabled="busy"/>
             </div>
             <div class="grow">
-              <label>Notes for the signers (optional, shown as yours)</label>
+              <label>Text the signers see</label>
               <input id="form-notes" class="field" type="text" data-value="notes" data-attrif-disabled="busy"/>
             </div>
           </div>
+          <p class="muted">The deadline is how long this file can be signed, up to the chain's longest. The text is optional and shown as yours.</p>
+          <p class="warning" data-if="hours_warning != ''">{{hours_warning}}</p>
         </div>
       </div>
       <div class="actions">
         <button id="registrar-make" class="primary big" data-event-click="registrar_make()" data-attrif-disabled="busy">Make the operation…</button>
       </div>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
     <div class="card">
@@ -79,7 +82,7 @@
         <label for="fold-registrar-assign" id="registrar-assign-open" class="fold"><span class="grow">Give an existing account its domain</span><span class="chev">&#x203A;</span></label>
         <div class="fold-body">
           <p class="muted">An issued account created without one: its domain — 4 to 7 letters, its token's symbol — is
-            given once and never changed. Hours and notes as under More options above.</p>
+            given once and never changed. The signing deadline and text as under More options above.</p>
           <div class="row">
             <div class="grow">
               <label>The issued account (its number)</label>

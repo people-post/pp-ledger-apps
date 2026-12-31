@@ -142,6 +142,7 @@ void RegistrarScreen::willShow() {
 
 void RegistrarScreen::pickId(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   auto picked = std::make_shared<uint64_t>(0);
+  busy_ = true;
   say("", "Looking for a free number…");
   online_.withChain(
       [picked, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
@@ -158,6 +159,7 @@ void RegistrarScreen::pickId(ui::DataModelHandle, ui::Event &, const ui::Variant
         return "No free number found: try again";
       },
       [this, picked](const std::string &error) {
+        busy_ = false;
         if (error.empty()) {
           id_ = std::to_string(*picked);
         }
@@ -178,33 +180,57 @@ void RegistrarScreen::addKey(const std::string &publicKey, const std::string &na
 
 void RegistrarScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      addCardFile(*path);
     }
-    auto card = loadKeyCard(*path);
-    if (!card) {
-      say(card.error().message);
-      return;
-    }
-    addKey(card.value().publicKey, card.value().name);
   });
+}
+
+void RegistrarScreen::addCardFile(const std::string &path) {
+  auto card = loadKeyCard(path);
+  if (!card) {
+    say(card.error().message);
+    return;
+  }
+  addKey(card.value().publicKey, card.value().name);
 }
 
 void RegistrarScreen::addPub(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(kPubFiles, [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      addPubFile(*path);
     }
-    auto text = readFile(*path);
-    std::string hex = text ? text.value() : "";
-    hex.erase(std::remove_if(hex.begin(), hex.end(), [](unsigned char c) { return std::isspace(c); }), hex.end());
-    const std::string key = pp::ledger::utl::hexDecode(hex);
-    if (key.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
-      say(std::filesystem::path(*path).filename().string() + " is not a public key file (pp-client keygen).");
-      return;
-    }
-    addKey(key, std::filesystem::path(*path).stem().string());
   });
+}
+
+void RegistrarScreen::addPubFile(const std::string &path) {
+  auto text = readFile(path);
+  std::string hex = text ? text.value() : "";
+  hex.erase(std::remove_if(hex.begin(), hex.end(), [](unsigned char c) { return std::isspace(c); }), hex.end());
+  const std::string key = pp::ledger::utl::hexDecode(hex);
+  if (key.size() != pp::ledger::utl::kMlDsaPublicKeyBytes) {
+    say(std::filesystem::path(path).filename().string() + " is not a public key file (pp-client keygen).");
+    return;
+  }
+  addKey(key, std::filesystem::path(path).stem().string());
+}
+
+std::string RegistrarScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return "Drop one file at a time.";
+  }
+  if (busy_) {
+    return "Wait until the operation is made.";
+  }
+  const std::string &path = paths.front();
+  if (ui_host::matchesFilters(path, ui_host::keyCardFiles())) {
+    addCardFile(path);
+  } else if (ui_host::matchesFilters(path, kPubFiles)) {
+    addPubFile(path);
+  } else {
+    return "Drop a key card (.ppcard) or a public key (.pub).";
+  }
+  return "";
 }
 
 void RegistrarScreen::toggleVaultKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {

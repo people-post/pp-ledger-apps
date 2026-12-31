@@ -13,7 +13,7 @@
         <input type="checkbox" data-attr-id="'signer-' + it_index" data-checked="candidate.chosen" data-attrif-disabled="busy"/>
         <span class="grow">{{candidate.name}}</span>
       </div>
-      <div class="row" style="margin: 8dp 0 12dp 0;">
+      <div class="actions">
         <button id="signers-card" data-event-click="signers_card()" data-attrif-disabled="busy">Add a key card…</button>
       </div>
       <div class="row">
@@ -25,22 +25,25 @@
           <label>Fee, in {{native_units}}</label>
           <div class="row">
             <input id="signers-fee" class="field grow" type="text" data-value="fee" data-attrif-disabled="busy"/>
-            <button id="signers-least" style="margin-bottom: 12dp;" data-event-click="signers_fee()" data-attrif-disabled="busy">Work it out</button>
+            <button id="signers-least" data-event-click="signers_fee()" data-attrif-disabled="busy">Work it out</button>
           </div>
         </div>
       </div>
       <div class="row">
         <div class="grow">
-          <label>Hours the signers have</label>
-          <input id="form-hours" class="field" type="text" data-value="valid_hours" data-attrif-disabled="busy"/>
+          <label>Signing deadline (hours)</label>
+          <input id="form-hours" class="field" type="text" data-value="valid_hours" data-event-change="hours_edited()" data-attrif-disabled="busy"/>
         </div>
         <div class="grow">
-          <label>Notes for the signers (optional, shown as yours)</label>
+          <label>Text the signers see</label>
           <input id="form-notes" class="field" type="text" data-value="notes" data-attrif-disabled="busy"/>
         </div>
       </div>
-      <button id="signers-make" class="primary" data-event-click="signers_make()" data-attrif-disabled="busy">Make the change…</button>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <p class="muted">The deadline is how long this file can be signed, up to the chain's longest. The text is optional and shown as yours.</p>
+      <p class="warning" data-if="hours_warning != ''">{{hours_warning}}</p>
+      <div class="actions"><button id="signers-make" class="primary" data-event-click="signers_make()" data-attrif-disabled="busy">Make the change…</button></div>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
     <div class="card">
@@ -48,17 +51,17 @@
       <p class="muted">Recovery keys stand above the keys in force: they can give the issuer new keys — when
         these are lost or stolen — freezing the account until then, at least the delay. The keys in force
         name the first set; after that only the set changes it, and its holders sign what this makes. The
-        hours and notes above apply here too.</p>
+        signing deadline and text above apply here too.</p>
       <p id="recovery-now" data-if="recovery_now != ''">{{recovery_now}}</p>
       <div data-if="is_announced">
         <p id="recovery-announced" class="warning">{{announced}}</p>
-        <button id="recovery-withdraw" data-event-click="recovery_withdraw()" data-attrif-disabled="busy">Withdraw the recovery… (its recovery keys sign)</button>
+        <div class="actions"><button id="recovery-withdraw" class="risky" data-event-click="recovery_withdraw()" data-attrif-disabled="busy">Withdraw the recovery… (its recovery keys sign)</button></div>
       </div>
       <div class="item" data-for="k : recovery_keys">
         <span class="grow">{{k.name}} <span class="muted fp">{{k.fingerprint}}</span></span>
-        <button class="small" data-event-click="recovery_drop(it_index)">Remove</button>
+        <button class="small danger" data-event-click="recovery_drop(it_index)">Remove</button>
       </div>
-      <button id="recovery-card" data-event-click="recovery_card()" data-attrif-disabled="busy">Add a recovery key card…</button>
+      <div class="actions"><button id="recovery-card" data-event-click="recovery_card()" data-attrif-disabled="busy">Add a recovery key card…</button></div>
       <div class="row">
         <div class="grow">
           <label>Recovery keys that must sign</label>
@@ -69,10 +72,10 @@
           <input id="recovery-days" class="field" type="text" data-value="recovery_days" data-attrif-disabled="busy"/>
         </div>
       </div>
-      <div class="row">
-        <button id="recovery-set" class="primary" data-if="!has_recovery" data-event-click="recovery_set()" data-attrif-disabled="busy">Set the recovery… (the keys in force sign)</button>
-        <button id="recovery-change" class="primary" data-if="has_recovery" data-event-click="recovery_set()" data-attrif-disabled="busy">Change the recovery set… (its recovery keys sign)</button>
-        <button id="recovery-remove" data-if="has_recovery" data-event-click="recovery_remove()" data-attrif-disabled="busy">Remove the recovery… (its recovery keys sign)</button>
+      <div class="actions">
+        <button id="recovery-set" class="risky" data-if="!has_recovery" data-event-click="recovery_set()" data-attrif-disabled="busy">Set the recovery… (the keys in force sign)</button>
+        <button id="recovery-change" class="risky" data-if="has_recovery" data-event-click="recovery_set()" data-attrif-disabled="busy">Change the recovery set… (its recovery keys sign)</button>
+        <button id="recovery-remove" class="danger" data-if="has_recovery" data-event-click="recovery_remove()" data-attrif-disabled="busy">Remove the recovery… (its recovery keys sign)</button>
       </div>
     </div>
   </div>

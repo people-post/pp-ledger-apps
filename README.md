@@ -41,6 +41,7 @@ Run: `./build/src/apps/signer/pp-ledger-signer [operation file]`. The vault live
 Development builds (`-DPP_APPS_DEV_HOOKS=ON`, never a release) add `pp-ledger-devfixture` (a vault
 and an operation to review) and let the apps run a script (`--script`: click, type, answer file
 dialogs, drop files on the window, check what is shown, take screenshots); `scripts/ui_smoke.sh` drives the Signer that way
+(and the Wallet's Network page, which needs no chain)
 under Xvfb (a ctest when `xvfb-run` is present). `scripts/chain_smoke.sh <build> <pp-ledger checkout>`
 drives the role apps against pp-ledger's local smoke network (a built pp-ledger with its apps), each
 operation made from the chain, signed with the smoke keys, submitted, and checked on chain: a

@@ -21,8 +21,17 @@ void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, Accou
     check.RegisterMember("name", &AccountCheck::name);
     check.RegisterMember("lines", &AccountCheck::lines);
   }
+  if (auto tip = model.RegisterStruct<TipFacts>()) {
+    tip.RegisterMember("block", &TipFacts::block);
+    tip.RegisterMember("age", &TipFacts::age);
+    tip.RegisterMember("proof", &TipFacts::proof);
+    tip.RegisterMember("note", &TipFacts::note);
+    tip.RegisterMember("proven", &TipFacts::proven);
+    tip.RegisterMember("stale", &TipFacts::stale);
+  }
   model.Bind("total", &view.total);
   model.Bind("total_line", &view.totalLine);
+  model.Bind("tip", &view.tip);
   model.Bind("tip_line", &view.tipLine);
   model.Bind("can_send", &view.canSend);
   model.Bind("can_receive", &view.canReceive);
@@ -31,6 +40,7 @@ void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, Accou
   model.Bind("check", &view.check);
   model.Bind("new_number", &view.newNumber);
   model.Bind("new_name", &view.newName);
+  model.Bind("add_error", &view.addError);
   model.Bind("error", &view.error);
   model.Bind("notice", &view.notice);
   model.Bind("busy", &view.busy);

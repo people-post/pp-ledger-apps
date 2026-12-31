@@ -85,6 +85,8 @@ private:
   std::string newRole_;
   std::string backupPassphrase_;
   std::string backupProblem_;
+  /** The card the last action belongs to ("keys", "people", "backup"): its error and notice show under its buttons. */
+  std::string where_;
   std::string error_;
   std::string notice_;
   bool busy_{false};

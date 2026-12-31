@@ -19,28 +19,31 @@
         <div class="item">
           <span class="label"><strong>Account</strong></span>
           <span class="grow"><strong>Who</strong></span>
-          <span style="width: 140dp;"><strong>Paid</strong></span>
-          <span style="width: 140dp;"><strong>Last round</strong></span>
+          <span class="w-140"><strong>Paid</strong></span>
+          <span class="w-140"><strong>Last round</strong></span>
         </div>
         <div class="item" data-for="p : payouts">
           <span class="label">{{p.account}}</span>
           <span class="grow">{{p.who}}</span>
-          <span style="width: 140dp;">{{p.amount}}</span>
-          <span class="muted" style="width: 140dp;">{{p.last}}</span>
+          <span class="w-140">{{p.amount}}</span>
+          <span class="muted w-140">{{p.last}}</span>
         </div>
       </div>
       <div class="row">
         <div class="grow">
-          <label>Hours the signers have</label>
-          <input id="form-hours" class="field" type="text" data-value="valid_hours" data-attrif-disabled="busy"/>
+          <label>Signing deadline (hours)</label>
+          <input id="form-hours" class="field" type="text" data-value="valid_hours" data-event-change="hours_edited()" data-attrif-disabled="busy"/>
         </div>
         <div class="grow">
-          <label>Notes for the signers (optional, shown as yours)</label>
+          <label>Text the signers see</label>
           <input id="form-notes" class="field" type="text" data-value="notes" data-attrif-disabled="busy"/>
         </div>
       </div>
-      <button id="payouts-make" class="primary" data-event-click="payouts_make()" data-attrif-disabled="busy">Make the operation…</button>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <p class="muted">The deadline is how long this file can be signed, up to the chain's longest. The text is optional and shown as yours.</p>
+      <p class="warning" data-if="hours_warning != ''">{{hours_warning}}</p>
+      <div class="actions"><button id="payouts-make" class="primary" data-event-click="payouts_make()" data-attrif-disabled="busy">Make the operation…</button></div>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
   </div>

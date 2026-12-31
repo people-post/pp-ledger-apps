@@ -1,5 +1,6 @@
 #include "core/Amounts.h"
 
+#include "core/Localization.h"
 #include "core/UnitNames.h"
 
 #include <ctime>
@@ -167,6 +168,19 @@ pp::Roe<uint64_t> parseUnits(const std::string &text, uint32_t decimals) {
     return pp::Error("That amount is too large");
   }
   return units * one + part;
+}
+
+std::string hoursOverLimit(const std::string &typed, uint64_t longestSeconds) {
+  const auto hours = parseNumber(typed);
+  if (!hours || longestSeconds == 0 || hours.value() <= longestSeconds / 3600) {
+    return "";
+  }
+  const uint64_t most = longestSeconds / 3600;
+  return i18n::counted("common.hours_over_limit", most, {{"hours", formatNumber(most)}});
+}
+
+bool olderThanEpoch(int64_t tipTime, int64_t now, uint64_t epochSeconds) {
+  return epochSeconds > 0 && now > tipTime && static_cast<uint64_t>(now - tipTime) > epochSeconds;
 }
 
 } // namespace apps
