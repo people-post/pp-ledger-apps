@@ -120,17 +120,35 @@ void NetworkCardScreen::pin(const pp::ledger::NetworkCard &card, bool typed) {
 
 void NetworkCardScreen::importCard() {
   app_->chooseFileToOpen(networkCardFiles(), [this](std::optional<std::string> path) {
-    if (!path) {
-      return;
+    if (path) {
+      importCardFile(*path);
     }
-    auto text = readFile(*path);
-    auto card = text ? wallet::readNetworkCard(text.value()) : pp::Roe<pp::ledger::NetworkCard>(text.error());
-    if (!card) {
-      say(i18n::tr("common.sentence", {{"text", card.error().message}}));
-      return;
-    }
-    pin(card.value(), false);
   });
+}
+
+void NetworkCardScreen::importCardFile(const std::string &path) {
+  if (view_.busy) {
+    say(i18n::tr("network.wait_check"));
+    return;
+  }
+  auto text = readFile(path);
+  auto card = text ? wallet::readNetworkCard(text.value()) : pp::Roe<pp::ledger::NetworkCard>(text.error());
+  if (!card) {
+    say(i18n::tr("common.sentence", {{"text", card.error().message}}));
+    return;
+  }
+  pin(card.value(), false);
+}
+
+std::string NetworkCardScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
+  if (paths.size() != 1) {
+    return i18n::tr("network.drop_one");
+  }
+  if (!ui_host::matchesFilters(paths.front(), networkCardFiles())) {
+    return i18n::tr("network.drop_card");
+  }
+  importCardFile(paths.front());
+  return "";
 }
 
 void NetworkCardScreen::pinTyped() {
@@ -172,8 +190,11 @@ void NetworkCardScreen::check() {
   pp::ledger::NetworkCard pinned = *card;
   pinned.nodes = nodesToAsk(*card);
   app_->runInBackground([views, pinned] { *views = net::checkNodes(pinned); },
-                        [this, views, onCard = card->nodes] {
+                        [this, views, onCard = card->nodes, genesis = card->genesisHash] {
                           view_.busy = false;
+                          if (const auto &now = holder_.networkCard(); !now || now->genesisHash != genesis) {
+                            return; // another card was pinned meanwhile: these rows are of the old network
+                          }
                           view_.nodes.clear();
                           size_t good = 0;
                           for (const auto &v : *views) {

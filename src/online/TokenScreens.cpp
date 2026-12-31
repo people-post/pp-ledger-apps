@@ -588,6 +588,11 @@ void SignersScreen::willShow() {
       });
 }
 
+std::string SignersScreen::acceptDroppedFiles(const std::vector<std::string> &) {
+  return "This page has two lists a key card can go to (signers and recovery keys): use the Add button of the list "
+         "you mean.";
+}
+
 void SignersScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
     if (!path) {
