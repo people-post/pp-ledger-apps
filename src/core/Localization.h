@@ -1,0 +1,75 @@
+#pragma once
+// The apps' words in more than one language (projects/admin-apps/DESIGN.md, "Languages"): one catalog per language
+// under assets/locales (en.json, zh-Hans.json), English the fallback for every key, and the one pass that puts a
+// catalog's text into a view's file before the view is parsed.
+
+#include "common/Error.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace apps::i18n {
+
+/** A catalog's texts by key ("wallet_send.amount_label"), plain text with `{name}` placeholders. */
+using Texts = std::map<std::string, std::string>;
+
+/** The languages the apps ship, by BCP-47 tag: "en" first, the fallback. */
+const std::vector<std::string> &shippedLanguages();
+
+/**
+ * A catalog file's texts: {"schema_version": 1, "locale": <tag>, "strings": {key: text}}. Refused: any other shape,
+ * a locale other than `tag`, an empty key or text, and a text holding "{{" (a catalog is plain text, never a binding
+ * of its own).
+ */
+pp::Roe<Texts> readCatalog(const std::string &json, const std::string &tag);
+
+/** The language a person reads: a shipped one, and its texts with English beside them. */
+class Catalog {
+public:
+  Catalog() = default;
+  Catalog(std::string language, Texts chosen, Texts english);
+
+  const std::string &language() const { return language_; }
+  /**
+   * The text for `key` in the language, else in English; the key itself only when English lacks it too, which the
+   * catalogs' check (scripts/check_locales.py) refuses before a build.
+   */
+  std::string text(const std::string &key) const;
+  /** text(key) with each `{name}` replaced by args[name]; a placeholder with no value stays as written. */
+  std::string text(const std::string &key, const std::map<std::string, std::string> &args) const;
+
+private:
+  std::string language_ = "en";
+  Texts chosen_;
+  Texts english_;
+};
+
+/** The catalog every screen reads: English alone until the app loads its own (useCatalog). */
+const Catalog &catalog();
+void useCatalog(Catalog catalog);
+
+/**
+ * A view file's text with each `{{i18n:key}}` replaced by the key's text: escaped for markup (& < > " each as an
+ * entity, so a text sits as text in an element and in an attribute alike), and each of its `{name}` placeholders
+ * turned into the view's `{{name}}` binding. It runs on a view's file before the view is parsed, and on nothing
+ * else: what a model binds later (a person's name, a note, a file name) never passes through it.
+ */
+std::string localizeView(const std::string &rml, const Catalog &catalog);
+
+/**
+ * The shipped language for a preference: "en" or "zh-Hans" as chosen; "system" (or anything unknown) the first of
+ * the system's preferred locales the apps ship, matched by tag, then by language ("zh", "zh-CN" read as "zh-Hans";
+ * "zh-TW", "zh-HK", "zh-Hant" are not), else "en".
+ */
+std::string resolveLanguage(const std::string &preference, const std::vector<std::string> &systemLocales);
+
+/**
+ * The language a person chose ("system", "en", "zh-Hans"), as the apps' settings file at `path` keeps it (one file
+ * for every app on the computer, beside the vault): "system" when the file keeps none or does not read.
+ */
+std::string keptLanguage(const std::string &path);
+/** Keep `preference` in the settings file at `path`, its other settings as they were. */
+pp::Roe<void> keepLanguage(const std::string &path, const std::string &preference);
+
+} // namespace apps::i18n

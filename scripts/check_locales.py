@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""The apps' catalogs (assets/locales/*.json) agree with each other and with the views (DESIGN.md, "Languages").
+
+  python3 scripts/check_locales.py
+
+Each catalog is {"schema_version": 1, "locale": <its file's name>, "strings": {key: text}}. The check fails on:
+a catalog of another shape; a key one catalog has and another lacks (en.json is the source of the keys, and every
+catalog holds them all); a key whose {placeholders} differ between catalogs; a text holding "{{" (a catalog is plain
+text: only the view's own bindings bind); and a {{i18n:key}} in a view (assets/views/*.rml) that en.json lacks.
+Exit 0 when clean.
+"""
+
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+LOCALES = ROOT / "assets" / "locales"
+VIEWS = ROOT / "assets" / "views"
+PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.]*)\}")
+TOKEN = re.compile(r"\{\{i18n:([^}]*)\}\}")
+
+
+def read(path, problems):
+    try:
+        root = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        problems.append(f"{path.relative_to(ROOT)}: does not read: {error}")
+        return None
+    if not isinstance(root, dict) or root.get("schema_version") != 1 or root.get("locale") != path.stem:
+        problems.append(f"{path.relative_to(ROOT)}: not schema 1 with locale \"{path.stem}\"")
+        return None
+    strings = root.get("strings")
+    if not isinstance(strings, dict):
+        problems.append(f"{path.relative_to(ROOT)}: no strings")
+        return None
+    for key, text in strings.items():
+        if not key or not isinstance(text, str) or not text:
+            problems.append(f"{path.relative_to(ROOT)}: \"{key}\" is not a text")
+        elif "{{" in text:
+            problems.append(f"{path.relative_to(ROOT)}: \"{key}\" holds \"{{{{\"")
+    return {k: v for k, v in strings.items() if isinstance(v, str)}
+
+
+def main():
+    problems = []
+    catalogs = {}
+    for path in sorted(LOCALES.glob("*.json")):
+        strings = read(path, problems)
+        if strings is not None:
+            catalogs[path.stem] = strings
+    english = catalogs.get("en")
+    if english is None:
+        problems.append("assets/locales/en.json: missing, and it is the source of every key")
+        english = {}
+    for tag, strings in catalogs.items():
+        if tag == "en":
+            continue
+        for key in sorted(set(english) - set(strings)):
+            problems.append(f"assets/locales/{tag}.json: lacks \"{key}\"")
+        for key in sorted(set(strings) - set(english)):
+            problems.append(f"assets/locales/{tag}.json: \"{key}\" is not in en.json")
+        for key in sorted(set(english) & set(strings)):
+            if set(PLACEHOLDER.findall(english[key])) != set(PLACEHOLDER.findall(strings[key])):
+                problems.append(f"assets/locales/{tag}.json: \"{key}\" has other placeholders than en.json's")
+    for view in sorted(VIEWS.glob("*.rml")):
+        for number, line in enumerate(view.read_text(encoding="utf-8").splitlines(), 1):
+            for key in TOKEN.findall(line):
+                if key not in english:
+                    problems.append(f"{view.relative_to(ROOT)}:{number}: {{{{i18n:{key}}}}} is not in en.json")
+    if problems:
+        print("\n".join(problems))
+        return 1
+    print(f"locales: ok ({', '.join(sorted(catalogs))}; {len(english)} keys)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

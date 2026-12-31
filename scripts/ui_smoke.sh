@@ -25,6 +25,11 @@ run "$out/fresh" "$here/tests/ui/create.script"
 test -f "$out/fresh/vault/vault.bin" || { echo "FAIL: no vault created"; exit 1; }
 test "$(ls "$out/fresh/vault/keys" | wc -l)" -eq 1 || { echo "FAIL: no key made"; exit 1; }
 
+# 1b. In Chinese: the kept language is read at start, and bound text never passes through the catalog.
+rm -rf "$out/chinese" && mkdir -p "$out/chinese"
+printf '{"language": "zh-Hans"}' >"$out/chinese/settings.json"
+run "$out/chinese" "$here/tests/ui/language.script"
+
 # 2. Signing: the signed copy exported carries the fixture's signature and ours.
 rm -rf "$out/fixture"
 "$fixture" "$out/fixture" "fixture passphrase" >/dev/null
