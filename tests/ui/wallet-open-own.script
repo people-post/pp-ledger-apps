@@ -1,7 +1,9 @@
-# Against a running chain, after wallet-open.script: the owner's wallet opens an account for a key card of a key it
-# holds — from the page of the account it is made from — and the card says the account is the person's own; once in
-# a block, it offers to add it, and added it is proven, can be sent from, and is not asked about (WL015: one key, the
-# wallet's).
+# Against a running chain, after wallet-open.script: the owner's wallet opens an account for a key it holds, picked
+# from the vault's owner keys (its row named by the key's fingerprint) on the page of the account it is made from,
+# and the card says the account is the person's own; the list opens and closes with its button, a key card dropped
+# while it is open is chosen and closes it (the list opened again keeps the notice to check the fingerprint), and a
+# card dropped once the step is prepared is refused; once in a block, it offers to add the account, and added it is
+# proven, can be sent from, and is not asked about (WL015: one key, the wallet's).
 wait 5
 click #unlock-passphrase
 type wallet passphrase
@@ -21,9 +23,29 @@ idle
 wait 3
 expect-not #from-pick
 expect-text #open-title issuer
-answer @OUT@/mine.ppcard
-click #open-card
+click #open-known
+idle
 wait 3
+expect #open-key-@OWNER_FP@
+click #open-known
+wait 3
+expect-not #open-key-@OWNER_FP@
+click #open-known
+idle
+wait 3
+expect #open-key-@OWNER_FP@
+drop @OUT@/friend.ppcard
+wait 3
+expect-not #open-key-@OWNER_FP@
+expect-text #open-owner Friend
+click #open-known
+idle
+wait 3
+expect-text #open-notice Check the fingerprint
+expect-text #open-key-name-@OWNER_FP@ (yours)
+click #open-key-@OWNER_FP@
+wait 3
+expect-not #open-key-@OWNER_FP@
 click #open-number
 type @MINE@
 click #open-amount
@@ -37,6 +59,10 @@ expect #open-own
 expect-not #open-warning
 expect #action-send
 shot @OUT@/wallet-16a-open-own.png
+drop @OUT@/friend.ppcard
+wait 3
+expect-text #open-error Finish or cancel
+expect #open-own
 click #action-send
 idle
 wait 5

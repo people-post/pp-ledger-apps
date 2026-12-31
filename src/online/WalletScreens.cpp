@@ -2,6 +2,7 @@
 
 #include "net/AccountRule.h"
 #include "net/TokenOperations.h"
+#include "core/AddressBook.h"
 #include "core/Operations.h"
 #include "core/Roles.h"
 #include "ledger/common/BinaryPack.hpp"
@@ -1712,8 +1713,10 @@ bool WalletAction::present(pp::ledger::operation::Operation operation, std::opti
     lines_.push_back({std::move(row.label), std::move(row.value), std::move(row.key)});
   }
   canSend_ = mine.size() >= needed;
-  signers_ = i18n::tr(signedByRecovery_ ? "wallet.action.signers.recovery" : "wallet.action.signers.account",
-                      {{"needed", std::to_string(needed)},
+  const char *signersKey = signersOf_ == Signers::Recovery        ? "wallet.action.signers.recovery"
+                           : signersOf_ == Signers::PayingAccount ? "wallet.action.signers.paying"
+                                                               : "wallet.action.signers.account";
+  signers_ = i18n::tr(signersKey, {{"needed", std::to_string(needed)},
                        {"keys", std::to_string(operation.signers.publicKeys.size())},
                        {"mine", std::to_string(mine.size())}});
   if (!canSend_) {
@@ -2377,11 +2380,16 @@ void OpenAccountScreen::bind(ui::DataModelConstructor &model) {
   bindAction(model);
   model.Bind("owner", &owner_);
   model.Bind("owner_fingerprint", &ownerFingerprint_);
+  model.Bind("owner_name", &ownerName_);
   model.Bind("number", &number_);
   model.Bind("amount", &amount_);
   model.Bind("total", &total_);
   model.Bind("opened", &opened_);
+  model.Bind("known_keys", &knownRows_);
+  model.Bind("choosing", &choosing_);
   model.BindEventCallback("open_card", &OpenAccountScreen::chooseCard, this);
+  model.BindEventCallback("open_known", &OpenAccountScreen::toggleKnownKeys, this);
+  model.BindEventCallback("open_pick_key", &OpenAccountScreen::pickKnownKey, this);
   model.BindEventCallback("open_pick", &OpenAccountScreen::pickNumber, this);
   model.BindEventCallback("open_prepare", &OpenAccountScreen::prepare, this);
   model.BindEventCallback("open_copy", &OpenAccountScreen::copyNumber, this);
@@ -2392,6 +2400,10 @@ void OpenAccountScreen::bind(ui::DataModelConstructor &model) {
 
 void OpenAccountScreen::willShow() {
   clearPending();
+  // The list is read again when opened: Keys (the vault's keys and people's cards) may have changed meanwhile.
+  closeKnownKeys();
+  // The signing line is about the paying account; the new account's key is said apart, in the warning.
+  signersOf_ = Signers::PayingAccount;
   total_.clear();
   if (fromAccount()) {
     say("", i18n::tr("wallet.open.intro"));
@@ -2412,8 +2424,18 @@ void OpenAccountScreen::chooseCardFile(const std::string &path) {
     say(card.error().message);
     return;
   }
-  key_ = card.value().publicKey;
-  ownerName_ = card.value().name;
+  setOwner(card.value().publicKey, card.value().name);
+}
+
+void OpenAccountScreen::setOwner(const std::string &publicKey, const std::string &name) {
+  // A step already prepared or running is for the key chosen before: changing it now would show another key than is signed.
+  if (busy_ || hasPending_) {
+    say(i18n::tr("wallet.open.key_while_step"));
+    return;
+  }
+  closeKnownKeys(); // a key is chosen: the list it may have come from has done its part
+  key_ = publicKey;
+  ownerName_ = name;
   owner_ = ownerName_.empty() ? i18n::tr("wallet.open.their_key") : ownerName_;
   ownerFingerprint_ = pp::ledger::operation::fingerprint(key_);
   const auto keys = session_.vault.keys();
@@ -2426,6 +2448,51 @@ void OpenAccountScreen::chooseCardFile(const std::string &path) {
   }
   say("", ownerName_.empty() ? i18n::tr("wallet.open.check_fp_unnamed")
                              : i18n::tr("wallet.open.check_fp", {{"name", ownerName_}}));
+}
+
+void OpenAccountScreen::closeKnownKeys() {
+  choosing_ = false;
+  knownRows_.clear();
+  knownKeys_.clear();
+  knownNames_.clear();
+}
+
+void OpenAccountScreen::toggleKnownKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (busy_ || hasPending_) {
+    return;
+  }
+  const bool open = !choosing_;
+  closeKnownKeys();
+  if (!open) {
+    refresh();
+    return;
+  }
+  choosing_ = true;
+  // A read error is said, never taken for "no keys" (knownOwnerKeys).
+  const auto known = knownOwnerKeys(session_.vault);
+  for (const auto &key : known.keys) {
+    knownRows_.push_back(
+        {key.yours ? i18n::tr("wallet_open.known_yours", {{"name", key.name}}) : key.name,
+         pp::ledger::operation::fingerprint(key.publicKey)});
+    knownKeys_.push_back(key.publicKey);
+    knownNames_.push_back(key.name);
+  }
+  if (known.problem.empty()) {
+    refresh(); // the notice showing (the key to check, say) stays
+  } else {
+    say(known.problem);
+  }
+}
+
+void OpenAccountScreen::pickKnownKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args) {
+  const int index = indexArg(args);
+  if (index < 0 || index >= static_cast<int>(knownKeys_.size())) {
+    return;
+  }
+  const std::string key = knownKeys_[index];
+  const std::string name = knownNames_[index];
+  closeKnownKeys();
+  setOwner(key, name);
 }
 
 std::string OpenAccountScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
@@ -2479,10 +2546,11 @@ void OpenAccountScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::Vari
   if (!from || !verifier || busy_) {
     return;
   }
+  closeKnownKeys(); // the step is for the key chosen; a list left open would offer another meanwhile
   opened_.clear();
   openedId_.clear();
   if (key_.empty()) {
-    say(i18n::tr("wallet.open.card_first"));
+    say(i18n::tr("wallet.open.key_first"));
     return;
   }
   auto id = parseNumber(number_);
@@ -2821,7 +2889,7 @@ void AccountRecoveryScreen::setIt(ui::DataModelHandle, ui::Event &, const ui::Va
       return;
     }
     actedOn_.reset();
-    signedByRecovery_ = false;
+    signersOf_ = Signers::Account;
     if (!present(op.value())) {
       return; // its reason is said
     }
@@ -2849,7 +2917,7 @@ void AccountRecoveryScreen::bySet(
       return;
     }
     from_ = i18n::tr("wallet.recovery.as_set", {{"id", plainNumber(target)}});
-    signedByRecovery_ = true;
+    signersOf_ = Signers::Recovery;
     actedOn_ = target;
     if (!present(op.value())) {
       return; // its reason is said

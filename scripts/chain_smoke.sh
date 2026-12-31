@@ -54,7 +54,7 @@ run_app() { # <app> <home> <script>: amounts typed in units, every check after i
     -e "s|@MINT@|$(units "$mint")|g" -e "s|@CAP@|$(units "$cap")|g" \
     -e "s|@ACCOUNT@|$account|g" -e "s|@FUND@|$(units "$fund")|g" -e "s|@ISSUE@|$(units "$issue")|g" -e "s|@SEND@|$(units "$send")|g" \
     -e "s|@DOMAIN@|$domain|g" -e "s|@PAYREQ@|$payRequest|g" -e "s|@DOMAIN_LC@|${domain,,}|g" -e "s|@NETWORK@|${networkId:-}|g" -e "s|@FRIEND@|${friend:-}|g" \
-    -e "s|@MINE@|${mine:-}|g" "$here/tests/ui/$script" >"$out/$script"
+    -e "s|@MINE@|${mine:-}|g" -e "s|@OWNER_FP@|${ownerFp:-}|g" "$here/tests/ui/$script" >"$out/$script"
   PP_LEDGER_APPS_HOME="$home" timeout 300 xvfb-run -a -s "-screen 0 1280x900x24" \
     "$build/src/apps/$app/pp-ledger-$app" --script "$out/$script" >"$out/$app.log" 2>&1 ||
     { grep -a "script:" "$out/$app.log"; echo "FAIL: the $app app run"; exit 1; }
@@ -268,8 +268,7 @@ test "$(balance "$account")" -lt $((ownerBefore - 90)) ||
 echo "✓ Wallet: account $account opened account $friend for the friend's key alone, funded with 90; its number copied"
 # An account opened for a key the wallet holds itself (owner.key, in its vault since step 6): the person's own.
 mine=$(((1 << 30) + 4000 + RANDOM))
-rm -f "$out/mine.ppcard"
-"$build/src/apps/devfixture/pp-ledger-devfixture" card-file owner "Mine" "$out/owner.key" "$out/mine.ppcard"
+ownerFp=$("$build/src/apps/devfixture/pp-ledger-devfixture" fingerprint "$out/owner.pub") # the row the script picks
 run_app wallet "$out/wallet-home" wallet-open-own.script
 "$client" -b --host "$node" account "$mine" 2>/dev/null | tr -d ' \n' >"$out/mine.json"
 grep -q '"minSignatures":1' "$out/mine.json" && grep -qiF "$(tr -d ' \n' <"$out/owner.pub")" "$out/mine.json" ||

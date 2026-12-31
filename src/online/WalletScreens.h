@@ -366,8 +366,13 @@ protected:
    * but those last proven it cannot act for; when it offers one alone and none is chosen, that one is.
    */
   std::optional<uint64_t> fromAccount();
-  /** Whose keys sign, in what the action says of them ("the account's", "its recovery set's"). */
-  bool signedByRecovery_ = false; // signed by its recovery set's keys, not the account's own
+  /** Whose keys sign, as the signing line names them. */
+  enum class Signers {
+    Account,       ///< "the account's"
+    PayingAccount, ///< "the paying account's": where another account is said on the same page (Open an account)
+    Recovery,      ///< "its recovery set's"
+  };
+  Signers signersOf_{Signers::Account};
 
   Online &online_;
   ui_host::Session &session_;
@@ -493,12 +498,18 @@ protected:
 
 private:
   void chooseCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** Opens or closes the list of owner keys the vault and Keys and people know. */
+  void toggleKnownKeys(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  void pickKnownKey(ui::DataModelHandle, ui::Event &, const ui::VariantList &args);
   void chooseCardFile(const std::string &path);
   void pickNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void prepare(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   void copyNumber(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
   /** The account opened for a key of this vault's, added to the wallet's accounts. */
   void addOpened(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
+  /** The owner's key, from a card or from the list: `name` empty when it has none. */
+  void setOwner(const std::string &publicKey, const std::string &name);
+  void closeKnownKeys();
 
   /** Their key, from their card; its name and fingerprint as shown. */
   std::string key_;
@@ -506,6 +517,11 @@ private:
   bool ownKey_{false};
   /** The account opened is the person's own and not among the wallet's accounts yet. */
   bool canAdd_{false};
+  /** The owner keys on offer (public halves only; label = name, value = fingerprint); shown while `choosing_`. */
+  std::vector<Line> knownRows_;
+  std::vector<std::string> knownKeys_;
+  std::vector<std::string> knownNames_;
+  bool choosing_{false};
   std::string owner_;     // shown: the card's name, or words for a card without one
   std::string ownerName_; // the card's own name, empty when it has none
   std::string ownerFingerprint_;
