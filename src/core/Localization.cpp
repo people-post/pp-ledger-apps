@@ -178,6 +178,11 @@ std::string Catalog::text(const std::string &key, const std::map<std::string, st
 
 const Catalog &catalog() { return current(); }
 
+std::string counted(const std::string &key, uint64_t n, std::map<std::string, std::string> args) {
+  args["count"] = std::to_string(n);
+  return current().text(key + (n == 1 ? ".one" : ".other"), args);
+}
+
 void useCatalog(Catalog catalog) { current() = std::move(catalog); }
 
 std::string localizeView(const std::string &rml, const Catalog &catalog) {

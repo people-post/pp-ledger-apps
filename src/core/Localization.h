@@ -45,12 +45,23 @@ private:
   Texts english_;
 };
 
+/**
+ * A text that counts: `key` + ".one" when `n` is 1, else `key` + ".other", with `{count}` the number and `args`
+ * besides ("1 key", "3 keys"). Two forms cover English and Chinese; a language with more needs more (NS021 item 5).
+ */
+std::string counted(const std::string &key, uint64_t n, std::map<std::string, std::string> args = {});
+
 /** The English catalog, built in from assets/locales/en.json: the source of every key, and the fallback. */
 const Texts &englishTexts();
 
 /** The catalog every screen reads: English alone until the app loads its own (useCatalog). */
 const Catalog &catalog();
 void useCatalog(Catalog catalog);
+
+/** A screen's text: `catalog().text(key, args)`. */
+inline std::string tr(const std::string &key, const std::map<std::string, std::string> &args = {}) {
+  return catalog().text(key, args);
+}
 
 /**
  * A view file's text with each `{{i18n:key}}` replaced by the key's text: escaped for markup (& < > " each as an
