@@ -1,5 +1,6 @@
 // The Verifier on pp-ledger's in-process test chain: real signed tips and proofs, and what it refuses.
 #include "net/WalletChain.h"
+#include "core/UnitNames.h"
 
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/ledger/AccountIds.h"
@@ -13,6 +14,9 @@
 
 using namespace apps::net;
 using pp::ledger::TestChain;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kPPTokens = apps::unitNamed(apps::kNativeUnit, false);
 
 namespace {
 
@@ -303,7 +307,7 @@ TEST_F(VerifierTest, ABatchPartlyInABlockSaysWhichLanded) {
   EXPECT_TRUE(watch.value().missed(watch.value().items.at(1)));
   EXPECT_TRUE(watch.value().complete());
   EXPECT_EQ(recordWhat(watch.value().items.at(1).record),
-            "0.000022 PP tokens to account " + std::to_string(chain->accounts().at(1).id));
+            "0.000022 " + kPPTokens + " to account " + std::to_string(chain->accounts().at(1).id));
 }
 
 TEST_F(VerifierTest, ABatchTheNodePartlyRefusesIsSentRecordByRecordAndTheRestWatched) {

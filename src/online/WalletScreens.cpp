@@ -221,8 +221,8 @@ std::vector<std::string> heldKeys(ui_host::Session &session) {
 }
 
 /**
- * A token's unit beside `value` base units of it in its units: the native token's name (nativeUnitFor), never its
- * chain symbol, which names base units; another token's symbol, else "token N" (plain digits: a number).
+ * A token's unit beside `value` base units of it in its units: the native token's unit name (nativeUnitFor), never
+ * its chain symbol, which says which token, not which unit; another token's symbol, else "token N" (plain digits).
  */
 std::string unitOf(uint64_t token, uint64_t value, const std::map<uint64_t, std::string> &symbols) {
   if (token == pp::ledger::AccountIds::ID_GENESIS) {

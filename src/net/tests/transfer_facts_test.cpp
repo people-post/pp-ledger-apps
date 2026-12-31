@@ -1,5 +1,6 @@
 // The confirmation page's rows and the Send form's token options.
 #include "net/TransferFacts.h"
+#include "core/UnitNames.h"
 
 #include "ledger/common/BinaryPack.hpp"
 #include "ledger/ledger/Ledger.h"
@@ -9,6 +10,10 @@
 #include <gtest/gtest.h>
 
 using namespace apps::net;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kPPTokens = apps::unitNamed(apps::kNativeUnit, false);
+const std::string kPPToken = apps::unitNamed(apps::kNativeUnit, true);
 
 namespace {
 
@@ -77,19 +82,19 @@ TEST(TransferFactsTest, AnIssuersOwnTokenSendNeedsOnlyTheFee) {
   f.symbol = "ABCD";
   f.issues = true;
   f.payerToken = 0;
-  EXPECT_EQ(rowOf(f, "Paying account balance before"), "ABCD: issued by this account; 1,000 PP tokens");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "ABCD: issued by this account; 999.9965 PP tokens");
+  EXPECT_EQ(rowOf(f, "Paying account balance before"), "ABCD: issued by this account; 1,000 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "ABCD: issued by this account; 999.9965 " + kPPTokens);
   f.payerNative = 2;
   EXPECT_EQ(rowOf(f, "Paying account balance after"), "not enough: the chain would refuse it");
 }
 
 TEST(TransferFactsTest, NativeSendTakesAmountAndFeeFromOneBalance) {
   const TransferFacts f = nativeSend();
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100.0035 PP tokens");
-  EXPECT_EQ(rowOf(f, "Paying account balance before"), "1,000 PP tokens");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "899.9965 PP tokens");
-  EXPECT_EQ(rowOf(f, "Receiving account balance before"), "50 PP tokens");
-  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "150 PP tokens");
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100.0035 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance before"), "1,000 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "899.9965 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Receiving account balance before"), "50 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "150 " + kPPTokens);
   EXPECT_EQ(rowOf(f, "Signatures needed"), "2 of 3 keys");
   EXPECT_EQ(rowOf(f, "Held by this wallet"), "1");
 }
@@ -101,9 +106,9 @@ TEST(TransferFactsTest, TokenSendKeepsTheFeeSeparate) {
   f.payerToken = 500'000'000;
   f.payeeToken = 7'000'000;
   EXPECT_EQ(rowOf(f, "Amount"), "100 ABCD") << "in the token's own units";
-  EXPECT_EQ(rowOf(f, "Fee (the chain's minimum, not selectable)"), "0.0035 PP tokens");
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100 ABCD; 0.0035 PP tokens");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "400 ABCD; 999.9965 PP tokens");
+  EXPECT_EQ(rowOf(f, "Fee (the chain's minimum, not selectable)"), "0.0035 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100 ABCD; 0.0035 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "400 ABCD; 999.9965 " + kPPTokens);
   EXPECT_EQ(rowOf(f, "Receiving account balance after"), "107 ABCD");
 }
 
@@ -116,9 +121,9 @@ TEST(TransferFactsTest, TheNativeTokensSymbolNamesTheTokenNeverTheUnitOfAnAmount
       EXPECT_EQ(value.find("MARK"), std::string::npos) << label << ": " << value;
     }
   }
-  EXPECT_EQ(rowOf(f, "Amount"), "100 PP tokens");
+  EXPECT_EQ(rowOf(f, "Amount"), "100 " + kPPTokens);
   f.money.amount = 1'000'000;
-  EXPECT_EQ(rowOf(f, "Amount"), "1 PP token") << "one of it";
+  EXPECT_EQ(rowOf(f, "Amount"), "1 " + kPPToken) << "one of it";
 }
 
 TEST(TransferFactsTest, UnknownBalancesAreSaidNotGuessed) {
@@ -144,7 +149,7 @@ TEST(TransferFactsTest, ANewAccountStartsFromNothing) {
   f.payeeToken.reset();
   EXPECT_EQ(rowOf(f, "Receiving account"), "1,073,741,999 (new account)");
   EXPECT_EQ(rowOf(f, "Receiving account balance before"), "none: the account does not exist yet");
-  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "100 PP tokens");
+  EXPECT_EQ(rowOf(f, "Receiving account balance after"), "100 " + kPPTokens);
 }
 
 TEST(TransferFactsTest, AKeyReplacementOnlyPaysTheFee) {
@@ -154,8 +159,8 @@ TEST(TransferFactsTest, AKeyReplacementOnlyPaysTheFee) {
   f.payer = "Savings (1)";
   f.payerNative = 10;
   EXPECT_EQ(rowOf(f, "Receiving account"), "none: nothing goes to another account");
-  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "0.000004 PP tokens");
-  EXPECT_EQ(rowOf(f, "Paying account balance after"), "0.000006 PP tokens");
+  EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "0.000004 " + kPPTokens);
+  EXPECT_EQ(rowOf(f, "Paying account balance after"), "0.000006 " + kPPTokens);
   EXPECT_EQ(rowOf(f, "Receiving account balance before"), "<missing>");
 }
 

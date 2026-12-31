@@ -1,6 +1,7 @@
 // The operation workflow: open for review, sign with vault keys, merge — on pp-ledger's operation
 // files (OPERATION_FILE.md).
 #include "core/Operations.h"
+#include "core/UnitNames.h"
 #include "TempDir.h"
 
 #include "ledger/ledger/AccountIds.h"
@@ -13,6 +14,9 @@
 
 using namespace apps;
 namespace op = pp::ledger::operation;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kBaseUnits = apps::baseUnits();
 
 namespace {
 
@@ -196,8 +200,8 @@ TEST(OperationsTest, AmountsInBaseUnitsPairLineByLineOrTheOperationDoesNotOpen) 
   ASSERT_TRUE(paired) << paired.error().message;
   EXPECT_EQ(paired.value().summary.headline, shown.headline) << "what it does reads in units";
   EXPECT_EQ(paired.value().baseHeadline, base.headline);
-  const std::vector<std::pair<std::string, std::string>> lines = {{"Amount, in base units", "1,500,000"},
-                                                                  {"Fee, in base units", "1"}};
+  const std::vector<std::pair<std::string, std::string>> lines = {{"Amount, in " + kBaseUnits, "1,500,000"},
+                                                                  {"Fee, in " + kBaseUnits, "1"}};
   EXPECT_EQ(paired.value().baseLines, lines) << "only the lines holding an amount";
 
   base.lines.pop_back();

@@ -1,5 +1,6 @@
 // The operation store: operations kept in the vault, each with every signature that came back for it.
 #include "core/OperationStore.h"
+#include "core/UnitNames.h"
 #include "TempDir.h"
 #include "core/TokenUnits.h"
 
@@ -22,6 +23,10 @@
 using namespace apps;
 namespace op = pp::ledger::operation;
 using pp::common::Object;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kPPToken = apps::unitNamed(apps::kNativeUnit, true);
+const std::string kBaseUnits = apps::baseUnits();
 
 namespace {
 
@@ -155,7 +160,7 @@ TEST(OperationStoreTest, AnOperationIsKeptOnceWithEverySignatureThatCameBack) {
   EXPECT_EQ(listed.entries[0].meta.copies.size(), 2u);
   EXPECT_EQ(listed.entries[0].headline, op::summarize(original, std::nullopt, amountText).value().headline)
       << "what it does, in one line, from the operation";
-  EXPECT_EQ(listed.entries[0].headline.rfind("Send 1 PP token from ", 0), 0u) << "in the token's units: " << listed.entries[0].headline;
+  EXPECT_EQ(listed.entries[0].headline.rfind("Send 1 " + kPPToken + " from ", 0), 0u) << "in the token's units: " << listed.entries[0].headline;
   const auto opened = f.store.open(meta.id);
   ASSERT_TRUE(opened) << opened.error().message;
   const auto &review = opened.value().review;
@@ -163,8 +168,8 @@ TEST(OperationStoreTest, AnOperationIsKeptOnceWithEverySignatureThatCameBack) {
   EXPECT_EQ(review.summary.title, "Transfer");
   EXPECT_EQ(review.summary.headline, listed.entries[0].headline);
   EXPECT_EQ(review.baseHeadline.rfind("Send 1,000,000 from ", 0), 0u) << "and in base units: " << review.baseHeadline;
-  const std::vector<std::pair<std::string, std::string>> base = {{"Amount, in base units", "1,000,000"},
-                                                                 {"Fee, in base units", "1"}};
+  const std::vector<std::pair<std::string, std::string>> base = {{"Amount, in " + kBaseUnits, "1,000,000"},
+                                                                 {"Fee, in " + kBaseUnits, "1"}};
   EXPECT_EQ(review.baseLines, base);
   EXPECT_EQ(opened.value().meta.copies.size(), 2u);
 }

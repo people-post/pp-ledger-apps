@@ -1,4 +1,5 @@
 #include "core/Amounts.h"
+#include "core/UnitNames.h"
 #include "core/TokenUnits.h"
 
 #include <gtest/gtest.h>
@@ -7,6 +8,11 @@
 #include <limits>
 
 using namespace apps;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kPPTokens = apps::unitNamed(apps::kNativeUnit, false);
+const std::string kPPToken = apps::unitNamed(apps::kNativeUnit, true);
+const std::string kBaseUnits = apps::baseUnits();
 
 namespace {
 constexpr uint64_t kMaxBase = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
@@ -74,7 +80,7 @@ TEST(AmountsTest, AnAmountPastTheChainsMostIsRefused) {
   EXPECT_FALSE(parseUnits("10", 18));
   EXPECT_FALSE(parseUnits("99999999999999999999999", 6)) << "past uint64_t while reading";
   EXPECT_FALSE(parseUnits("1", 19)) << "no token has more than 18";
-  EXPECT_EQ(formatUnits(5, 19), "5 base units") << "past 18, the base units said as such";
+  EXPECT_EQ(formatUnits(5, 19), "5 " + kBaseUnits) << "past 18, the base units said as such";
 }
 
 TEST(AmountsTest, WhatIsShownTypesBackToTheSameAmount) {
@@ -86,6 +92,14 @@ TEST(AmountsTest, WhatIsShownTypesBackToTheSameAmount) {
       EXPECT_EQ(back.value(), value) << decimals;
     }
   }
+}
+
+TEST(UnitNamesTest, TheUnitsAreNamedHereAndEverywhereElseFromUnitNames) {
+  // The one test that spells them (AD011): every other takes them from UnitNames.h, as every screen does.
+  EXPECT_STREQ(kNativeUnit, "PP token");
+  EXPECT_STREQ(kBaseUnit, "base unit");
+  EXPECT_EQ(unitNamed(kNativeUnit, false), "PP tokens");
+  EXPECT_EQ(baseUnitsNote(), "Amounts in this message are in base units.");
 }
 
 TEST(TokenUnitsTest, EveryTokenHasSixDecimals) {
@@ -112,12 +126,12 @@ TEST(TokenUnitsTest, AFieldHoldsTheNumberAlone) {
 }
 
 TEST(TokenUnitsTest, AnAmountIsNamedWithItsToken) {
-  EXPECT_EQ(amountText(1'500'000, 0), "1.5 PP tokens") << "the native token's unit, by its name";
-  EXPECT_EQ(amountText(1'000'000, 0), "1 PP token");
-  EXPECT_EQ(amountText(1, 0), "0.000001 PP tokens");
+  EXPECT_EQ(amountText(1'500'000, 0), "1.5 " + kPPTokens) << "the native token's unit, by its name";
+  EXPECT_EQ(amountText(1'000'000, 0), "1 " + kPPToken);
+  EXPECT_EQ(amountText(1, 0), "0.000001 " + kPPTokens);
   EXPECT_EQ(amountText(2'000'000, 5), "2 of token 5");
   EXPECT_EQ(parseAmountOf("2.5", 5).value(), 2'500'000u);
   EXPECT_EQ(withBaseUnitsNote("The account cannot pay the fee (1,000)"),
-            "The account cannot pay the fee (1,000). Amounts in this message are in base units.");
+            "The account cannot pay the fee (1,000). " + baseUnitsNote());
   EXPECT_EQ(withBaseUnitsNote("Refused."), "Refused.");
 }
