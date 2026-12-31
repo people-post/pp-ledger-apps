@@ -54,11 +54,15 @@ std::string counted(const std::string &key, uint64_t n, std::map<std::string, st
 /** The English catalog, built in from assets/locales/en.json: the source of every key, and the fallback. */
 const Texts &englishTexts();
 
-/** The catalog every screen reads: English alone until the app loads its own (useCatalog). */
+/**
+ * The catalog every screen reads: English alone until the app loads its own (useCatalog). The app sets it once, at
+ * start, before the UI engine and before any work runs in the background; a language chosen later takes effect at the
+ * next start. Read only after that, it is safe from any thread (work on the chain says its texts too).
+ */
 const Catalog &catalog();
 void useCatalog(Catalog catalog);
 
-/** A screen's text: `catalog().text(key, args)`. */
+/** A screen's text: `catalog().text(key, args)`. Any thread (see catalog). */
 inline std::string tr(const std::string &key, const std::map<std::string, std::string> &args = {}) {
   return catalog().text(key, args);
 }

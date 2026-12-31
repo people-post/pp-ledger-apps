@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <mutex>
 #include <set>
 
 namespace apps::i18n {
@@ -162,7 +163,10 @@ std::string Catalog::text(const std::string &key) const {
   if (const auto it = english_.find(key); it != english_.end()) {
     return it->second;
   }
+  // Texts are said from background work too (catalog()), so the set of keys already logged is locked.
+  static std::mutex mutex;
   static std::set<std::string> logged;
+  std::lock_guard lock(mutex);
   if (logged.insert(key).second) {
     std::fprintf(stderr, "i18n: no text for %s in any catalog\n", key.c_str());
   }
