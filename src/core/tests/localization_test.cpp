@@ -141,5 +141,9 @@ TEST(LocalizationTest, ChineseHasNoSpaceBetweenChineseWordsAndOneBesideLatinAndD
   EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "手续费 （由账户支付）"), "手续费（由账户支付）") << "full-width punctuation";
   EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "a  b → c  [已更改]"), "a  b → c  [已更改]") << "other spaces as written";
   EXPECT_EQ(apps::i18n::spacedFor("en", "Send 5 from Reserve"), "Send 5 from Reserve");
+  const std::string name = std::string(apps::i18n::kValueOpen) + "王 小明" + apps::i18n::kValueClose;
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 " + name + " 发送"), "从王 小明发送")
+      << "a value reads as written; the joins round it go by its first and last characters";
+  EXPECT_EQ(apps::i18n::spacedFor("en", "from " + name), "from 王 小明") << "the marks go in any language";
   EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", std::string("\xE4 \xE4")), std::string("\xE4 \xE4")) << "a broken byte reads as itself";
 }

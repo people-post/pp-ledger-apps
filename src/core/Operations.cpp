@@ -14,6 +14,31 @@ namespace apps {
 
 namespace op = pp::ledger::operation;
 
+namespace {
+
+/**
+ * `phrase` with each value in it (a phrase with no key: an amount, a number, a name, a program's words) between
+ * spacedFor's marks, so the spacing touches only its templates' joins. False in `markable` when a value holds a mark
+ * itself: then the summary is said unspaced.
+ */
+op::Phrase marked(const op::Phrase &phrase, bool &markable) {
+  if (phrase.key.empty()) {
+    if (phrase.text.find(i18n::kValueOpen) != std::string::npos ||
+        phrase.text.find(i18n::kValueClose) != std::string::npos) {
+      markable = false;
+      return phrase;
+    }
+    return op::Phrase{"", {}, std::string(i18n::kValueOpen) + phrase.text + i18n::kValueClose};
+  }
+  op::Phrase out{phrase.key, {}, phrase.text};
+  for (const auto &arg : phrase.args) {
+    out.args.emplace_back(arg.name, marked(arg.value, markable));
+  }
+  return out;
+}
+
+} // namespace
+
 SaidSummary saySummary(const op::Summary &summary) {
   // The phrases are the summary's only when their English is its text, every line's too: a summary made by hand has
   // none, and one changed after it was made is not said from phrases that no longer match it.
@@ -34,9 +59,11 @@ SaidSummary saySummary(const op::Summary &summary) {
   }
   const op::TemplateOf templateOf = [&catalog](const std::string &key) { return catalog.own(key); };
   const auto say = [&templateOf, &catalog](const op::Phrase &phrase, std::string &into) {
-    auto text = op::render(phrase, templateOf);
+    bool markable = true;
+    const op::Phrase withMarks = marked(phrase, markable);
+    auto text = op::render(markable ? withMarks : phrase, templateOf);
     if (text) {
-      into = i18n::spacedFor(catalog.language(), text.value());
+      into = markable ? i18n::spacedFor(catalog.language(), text.value()) : std::move(text.value());
     }
     return text.has_value();
   };

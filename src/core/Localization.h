@@ -57,9 +57,18 @@ private:
 std::string counted(const std::string &key, uint64_t n, std::map<std::string, std::string> args = {});
 
 /**
- * `text` spaced as `language` writes it. Chinese puts no space between two Chinese characters (or one and full-width
- * punctuation), and keeps one beside Latin letters and digits: a space a template puts round a value that turns out
- * Chinese ("从 {from} 发送" with 储备) goes. Any other language: `text` as it is.
+ * The marks round a value inside a text for spacedFor (U+E000, U+E001, private use): what is between them is shown
+ * exactly as written, and the marks go. A value holding either mark is not marked (its text is then not spaced).
+ */
+inline constexpr const char *kValueOpen = "\xEE\x80\x80";
+inline constexpr const char *kValueClose = "\xEE\x80\x81";
+
+/**
+ * `text` spaced as `language` writes it, at its template's joins only. Chinese puts no space between two Chinese
+ * characters (or one and full-width punctuation), and keeps one beside Latin letters and digits: a space a template
+ * puts round a value that turns out Chinese ("从 {from} 发送" with 储备) goes, decided by the value's first or last
+ * character. Inside a marked value (kValueOpen … kValueClose) nothing changes: a name or a note reads as written. The
+ * marks are removed. Any other language: `text` with the marks removed.
  */
 std::string spacedFor(const std::string &language, const std::string &text);
 

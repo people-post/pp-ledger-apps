@@ -171,6 +171,20 @@ TEST(SummaryWordsTest, AGenesisShowsItsNetworkStartAndKeySetsFirstEmptyOrNot) {
   EXPECT_FALSE(apps::genesisFirst(line("op.line.slot_seconds", data))) << "a setting";
 }
 
+TEST(SummaryWordsTest, AValueIsShownExactlyAsWrittenInsideASpacedSentence) {
+  const auto data = [](const std::string &text) { return op::Phrase{"", {}, text}; };
+  op::Summary s;
+  s.title = "Transfer";
+  s.headline = "Send 5 from 王 小明 to 储备 金";
+  s.keyed.title = op::Phrase{"op.transfer.title", {}, s.title};
+  s.keyed.headline = op::Phrase{
+      "op.transfer.headline", {{"amount", data("5")}, {"from", data("王 小明")}, {"to", data("储备 金")}}, s.headline};
+  UsingCatalog using_(Catalog("zh-Hans", shipped("zh-Hans"), apps::i18n::englishTexts()));
+  const apps::SaidSummary said = apps::saySummary(s);
+  ASSERT_TRUE(said.inLanguage);
+  EXPECT_EQ(said.headline, "从王 小明向储备 金发送 5") << "two names that differ by a space never read the same";
+}
+
 TEST(SummaryWordsTest, APhraseIsFoundInsideAnother) {
   const op::Phrase keys{"op.value.keys", {}, "1 of 1: aa"};
   const op::Phrase set{"op.value.recovery_set", {{"keys", keys}, {"delay", op::Phrase{"", {}, "1 day"}}}, ""};

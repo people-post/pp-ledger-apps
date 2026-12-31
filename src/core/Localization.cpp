@@ -214,19 +214,31 @@ bool wide(char32_t point) {
 } // namespace
 
 std::string spacedFor(const std::string &language, const std::string &text) {
-  if (language.rfind("zh", 0) != 0) {
-    return text;
-  }
+  constexpr char32_t open = 0xE000;
+  constexpr char32_t close = 0xE001;
+  const bool chinese = language.rfind("zh", 0) == 0;
+  // The first code point at or after `at` that is not a mark: what a space there stands beside.
+  const auto nextShown = [&text](size_t at) -> char32_t {
+    while (at < text.size()) {
+      const auto [point, length] = codePointAt(text, at);
+      if (point != open && point != close) {
+        return point;
+      }
+      at += length;
+    }
+    return 0;
+  };
   std::string out;
   out.reserve(text.size());
   char32_t before = 0; // the last code point written
+  bool inValue = false;
   for (size_t at = 0; at < text.size();) {
-    if (text[at] == ' ') {
+    if (text[at] == ' ' && chinese && !inValue) {
       size_t end = at;
       while (end < text.size() && text[end] == ' ') {
         ++end;
       }
-      if (!(wide(before) && end < text.size() && wide(codePointAt(text, end).first))) {
+      if (!(wide(before) && wide(nextShown(end)))) {
         out.append(text, at, end - at);
         before = ' ';
       }
@@ -234,9 +246,13 @@ std::string spacedFor(const std::string &language, const std::string &text) {
       continue;
     }
     const auto [point, length] = codePointAt(text, at);
-    out.append(text, at, length);
-    before = point;
     at += length;
+    if (point == open || point == close) {
+      inValue = point == open;
+      continue;
+    }
+    out.append(text, at - length, length);
+    before = point;
   }
   return out;
 }
