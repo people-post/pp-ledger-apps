@@ -102,19 +102,15 @@ pp::Roe<void> requireFresh(const VerifiedTip &tip, int64_t now) {
   }
   if (freshNow) {
     // Not fresh when it was read (or never checked), and it would be now: the clock was set since, so read again.
-    return pp::Error("This was read when the node's latest block did not look fresh on this computer's clock, and "
-                     "it would now: read it again (Accounts) before anything is made from it");
+    return pp::Error(i18n::tr("chain.read_again"));
   }
   if (clockBehind(tip.timestamp, now)) {
-    return pp::Error("The node's latest block is " + std::to_string((tip.timestamp - now) / 60) +
-                     " min ahead of this computer's clock: this computer's clock is behind the chain's, so no age "
-                     "can be judged and an operation would carry a wrong validity window. Set the clock");
+    return pp::Error(i18n::tr("chain.clock_behind", {{"minutes", std::to_string((tip.timestamp - now) / 60)}}));
   }
-  return pp::Error("The node's latest block is " + std::to_string((now - tip.timestamp) / 60) +
-                   " min old on this computer's clock, and this chain makes one at least every " +
-                   std::to_string(std::max<int64_t>(1, (tip.freshForSeconds - kClockSkewSeconds) / 2)) +
-                   " s: this node is behind, or this computer's clock is wrong. Nothing is made from a balance that "
-                   "may be old: choose another node (Network), or set the clock");
+  return pp::Error(i18n::tr(
+      "chain.tip_old",
+      {{"minutes", std::to_string((now - tip.timestamp) / 60)},
+       {"seconds", std::to_string(std::max<int64_t>(1, (tip.freshForSeconds - kClockSkewSeconds) / 2))}}));
 }
 
 WatchTake watchTake(const VerifiedTip &tip, uint64_t provenAtBlock, std::optional<uint64_t> baselineHeight,
@@ -122,8 +118,7 @@ WatchTake watchTake(const VerifiedTip &tip, uint64_t provenAtBlock, std::optiona
   if (auto fresh = requireFresh(tip, now); !fresh) {
     if (!tip.fresh && tipFresh(tip.timestamp, now, tip.freshForSeconds)) {
       // The clock was set since the read: the next read is judged on it.
-      return {WatchTake::Kind::NotFresh, "The node's latest block did not look fresh on this computer's clock when "
-                                         "this was read"};
+      return {WatchTake::Kind::NotFresh, i18n::tr("chain.not_fresh_when_read")};
     }
     return {WatchTake::Kind::NotFresh, fresh.error().message};
   }
@@ -142,13 +137,11 @@ bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
 }
 
 std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
-  const std::string at = "at block " + plainNumber(provenAtBlock);
   if (provenAtBlock >= tip.height) {
-    return at + ", the tip";
+    return i18n::tr("chain.at_tip", {{"block", plainNumber(provenAtBlock)}});
   }
-  const uint64_t under = tip.height - provenAtBlock;
-  return at + ", " + std::to_string(under) + (under == 1 ? " block" : " blocks") + " under the tip " +
-         plainNumber(tip.height);
+  return i18n::counted("chain.under_tip", tip.height - provenAtBlock,
+                       {{"block", plainNumber(provenAtBlock)}, {"tip", plainNumber(tip.height)}});
 }
 
 pp::Roe<pp::ledger::Ledger::ChainNode> Verifier::genesis(ChainLink &link) {
@@ -305,7 +298,7 @@ pp::Roe<VerifiedAccount> Verifier::account(ChainLink &link, uint64_t id) {
 pp::Roe<VerifiedDomain> Verifier::domain(ChainLink &link, const std::string &typed) {
   auto name = pp::ledger::chain_domain::normalize(typed);
   if (!name) {
-    return pp::Error("Not a domain: 1 to 7 letters A-Z");
+    return pp::Error(i18n::tr("chain.not_domain"));
   }
   pp::Error why; // the last attempt's, whole: its code says whether the answer did not check
   for (int attempt = 0; attempt < 3; ++attempt) {
@@ -348,7 +341,7 @@ pp::Roe<uint64_t> Verifier::accountOf(ChainLink &link, const std::string &typed)
     try {
       return static_cast<uint64_t>(std::stoull(text));
     } catch (const std::exception &) {
-      return pp::Error("Not an account number: " + typed);
+      return pp::Error(i18n::tr("chain.not_number", {{"typed", typed}}));
     }
   }
   auto found = domain(link, text);
@@ -363,7 +356,7 @@ pp::Roe<uint64_t> accountOfDomain(const VerifiedDomain &found, int64_t now) {
     return fresh.error();
   }
   if (!found.accountId) {
-    return pp::Error("No account has the domain " + found.domain + " (proven)");
+    return pp::Error(i18n::tr("chain.no_domain", {{"domain", found.domain}}));
   }
   return *found.accountId;
 }
@@ -375,7 +368,7 @@ pp::Roe<uint64_t> minimumFee(const ChainInfo &chain, const pp::ledger::Ledger::R
   }
   auto fee = pp::ledger::minimumFeeFor(chain.meta.config, typed.value());
   if (!fee) {
-    return pp::Error("Cannot work out the fee: " + fee.error().message);
+    return pp::Error(i18n::tr("chain.no_fee", {{"error", fee.error().message}}));
   }
   return fee.value();
 }
@@ -472,7 +465,7 @@ pp::Roe<pp::ledger::operation::SignerSet> Verifier::signers(ChainLink &link, uin
     return fresh.error();
   }
   if (!proven.value().exists) {
-    return pp::Error("Account " + std::to_string(id) + " does not exist (proven)");
+    return pp::Error(i18n::tr("wallet.account_n_absent", {{"id", std::to_string(id)}}));
   }
   return signersOf(proven.value());
 }
@@ -512,11 +505,11 @@ pp::Roe<std::pair<int64_t, int64_t>> recordWindow(const pp::ledger::Ledger::Reco
 std::string recordWhat(const pp::ledger::Ledger::Record &record) {
   if (record.type == pp::ledger::Ledger::T_DEFAULT) {
     if (auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxDefault>(record.data)) {
-      return amountText(tx.value().amount, tx.value().tokenId) + " to account " +
-             std::to_string(tx.value().toWalletId);
+      return i18n::tr("chain.record_to", {{"amount", amountText(tx.value().amount, tx.value().tokenId)},
+                                          {"id", std::to_string(tx.value().toWalletId)}});
     }
   }
-  return "a record of type " + std::to_string(record.type);
+  return i18n::tr("chain.record_type", {{"type", std::to_string(record.type)}});
 }
 
 size_t InclusionWatch::landed() const {
@@ -1061,7 +1054,7 @@ pp::Roe<pp::ledger::UserAccount> provenState(ChainLink &link, const VerifiedAcco
 pp::Roe<pp::ledger::operation::Operation> makeMoveAll(const ChainInfo &chain, const pp::ledger::operation::SignerSet &from,
                                               const pp::ledger::UserAccount &state, uint64_t to, const Making &making) {
   if (!from.account || *from.account == to) {
-    return pp::Error("Move it to another account");
+    return pp::Error(i18n::tr("chain.move_elsewhere"));
   }
   if (auto ok = checkNotFrozen(state); !ok) {
     return ok.error();
@@ -1070,7 +1063,7 @@ pp::Roe<pp::ledger::operation::Operation> makeMoveAll(const ChainInfo &chain, co
   probe.fromWalletId = *from.account;
   auto least = pp::ledger::minimumFeeFor(chain.meta.config, pp::ledger::Ledger::TypedTx(probe));
   if (!least) {
-    return pp::Error("Cannot work out the fee: " + least.error().message);
+    return pp::Error(i18n::tr("chain.no_fee", {{"error", least.error().message}}));
   }
   const uint64_t fee = least.value();
   std::vector<pp::ledger::operation::Payment> payments;
@@ -1083,8 +1076,8 @@ pp::Roe<pp::ledger::operation::Operation> makeMoveAll(const ChainInfo &chain, co
   const uint64_t held = native == state.wallet.mBalances.end() || native->second < 0 ? 0 : static_cast<uint64_t>(native->second);
   const uint64_t fees = fee * (payments.size() + 1);
   if (held <= fees) {
-    return pp::Error("The account holds " + amountText(held, 0) + ": not enough for " +
-                     std::to_string(payments.size() + 1) + " transfers' fees (" + amountText(fees, 0) + ")");
+    return pp::Error(i18n::counted("chain.fees_short", payments.size() + 1,
+                                   {{"held", amountText(held, 0)}, {"fees", amountText(fees, 0)}}));
   }
   payments.push_back({to, held - fees, 0});
   pp::ledger::operation::Common common;
