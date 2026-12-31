@@ -11,7 +11,8 @@
       <p class="sub" data-if="signers != 'unknown'">Its operations are signed by {{signers}} of its keys.</p>
     </div>
     <div class="card">
-      <p class="title">New transfer</p>
+      <p class="title" data-if="!has_pending">New transfer</p>
+      <p class="title" data-if="has_pending">Check the transfer</p>
       <div data-if="!has_pending">
         <label>To account (its number)</label>
         <input id="transfer-to" class="field" type="text" data-value="to" data-attrif-disabled="busy"/>
@@ -41,7 +42,6 @@
         </div>
       </div>
       <div data-if="has_pending">
-        <h2>Check it</h2>
         <div class="facts" id="transfer-check">
           <div class="item" data-for="line : lines">
             <span class="label">{{line.label}}</span>

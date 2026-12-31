@@ -276,7 +276,7 @@ void ReviewScreen::showOpen() {
   const std::vector<bool> detail = detailLines(summary);
   // A transfer or a new account lists the rows a wallet confirms it with, the balances left out: the Signer reads no
   // chain (AD005). The signature rows are left out too: the page states its deadline, its progress and its signers
-  // itself. Its own To, Amount and Fee lines are restated by those rows, so they are dropped (restatedByCheck).
+  // itself. The summary's own lines those rows restate are dropped by the shared rule (restatedByCheck).
   TransferFacts facts;
   facts.balances = false;
   facts.signatures = false;

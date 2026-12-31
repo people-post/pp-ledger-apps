@@ -139,7 +139,7 @@
     "facts.signatures_value": "{keys} 个密钥中需 {needed} 个",
     "facts.token": "代币",
     "facts.token_n": "代币 {id}",
-    "facts.token_named": "{symbol}（{id}）",
+    "facts.token_named": "{symbol} ({id})",
     "facts.too_much": "超过任何账户能持有的数额：链会拒绝它",
     "facts.total": "从付款账户扣除的总额",
     "facts.total_everything": "账户持有的一切，含手续费",
