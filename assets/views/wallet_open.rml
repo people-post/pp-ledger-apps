@@ -26,8 +26,8 @@
         <div data-if="choosing">
           <p class="muted" data-if="known_keys.size == 0 &amp;&amp; error == ''">{{i18n:wallet_open.known_none}}</p>
           <div class="item" data-for="key : known_keys">
-            <span class="grow" data-attr-id="'open-key-name-' + it_index">{{key.label}} (<span class="fp">{{key.value}}</span>)</span>
-            <button class="small" data-attr-id="'open-key-' + it_index" data-event-click="open_pick_key(it_index)" data-attrif-disabled="busy">{{i18n:common.choose}}</button>
+            <span class="grow" data-attr-id="'open-key-name-' + key.value">{{key.label}} (<span class="fp">{{key.value}}</span>)</span>
+            <button class="small" data-attr-id="'open-key-' + key.value" data-event-click="open_pick_key(it_index)" data-attrif-disabled="busy">{{i18n:common.choose}}</button>
           </div>
         </div>
         <label>{{i18n:wallet_open.number}}</label>
