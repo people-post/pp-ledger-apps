@@ -9,6 +9,7 @@ pp_apps_add_test(apps_core_tests
     certificate_operation_test.cpp
     signing_log_test.cpp
     note_text_test.cpp
+    transfer_facts_test.cpp
     operation_store_test.cpp
     localization_test.cpp
     summary_words_test.cpp
