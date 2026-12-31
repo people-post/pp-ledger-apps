@@ -2,10 +2,18 @@
 
 #include "ui/UiApp.h"
 
+#include "core/TokenUnits.h"
+#include "core/UnitNames.h"
+
 #include <ui/dom/Context.h>
 #include <ui/dom/ElementDocument.h>
 
 namespace apps::ui_host {
+
+void Screen::showUnitsOf(uint64_t tokenId) {
+  unitsHint_ = unitsHint(tokenId);
+  refresh();
+}
 
 bool Screen::build(UiApp &app) {
   app_ = &app;
@@ -14,6 +22,11 @@ bool Screen::build(UiApp &app) {
     return false;
   }
   bind(constructor);
+  // Views name units only through these, never in their own text (scripts/check_unit_names.py).
+  nativeUnits_ = unitNamed(kNativeUnit, false);
+  unitsHint_ = unitsHint(0);
+  constructor.Bind("native_units", &nativeUnits_);
+  constructor.Bind("units_hint", &unitsHint_);
   const auto &variables = ui::Detail::DataModelConstructorAccessor::GetAllVariables(constructor);
   if (const auto it = variables.find("error"); it != variables.end()) {
     error_ = it->second;

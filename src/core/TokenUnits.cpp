@@ -17,6 +17,16 @@ std::string nativeUnitFor(uint64_t value) {
   return unitNamed(kNativeUnit, value == one);
 }
 
+std::string unitsHint(uint64_t tokenId) {
+  const uint64_t example = 1'500'000; // 1.5 at 6 decimals; true in whatever decimals the token has
+  const uint64_t decimals = tokenDecimals(tokenId);
+  const std::string asTyped = tokenId == 0 ? amountText(example, 0) : formatUnits(example, decimals);
+  const std::string what =
+      tokenId == 0 ? "Amounts in " + unitNamed(kNativeUnit, false) : "Amounts of token " + std::to_string(tokenId);
+  return what + ", at most " + std::to_string(decimals) + " decimals: " + asTyped + " is " + formatNumber(example) +
+         " " + baseUnits() + ".";
+}
+
 std::string amountText(uint64_t value, uint64_t tokenId) {
   return formatUnits(value, tokenDecimals(tokenId)) +
          (tokenId == 0 ? " " + nativeUnitFor(value) : " of token " + std::to_string(tokenId));

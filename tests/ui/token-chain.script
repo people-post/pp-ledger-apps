@@ -35,6 +35,7 @@ click #issue-to
 type 2
 click #issue-amount
 type @ISSUE@
+expect-text #issue-units Amounts of token
 shot @OUT@/token-2-issue.png
 answer @OUT@/issue.json
 click #issue-make
@@ -78,6 +79,7 @@ click #send-to
 type 2
 click #send-amount
 type @SEND@
+expect-text #send-units 1,500,000
 shot @OUT@/token-4-send.png
 answer @OUT@/send.json
 click #send-make

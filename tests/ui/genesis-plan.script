@@ -6,6 +6,7 @@ type genesis passphrase
 click #unlock
 idle
 wait 5
+expect-text #plan-units 1,500,000
 click #plan-network
 clear
 type genesis-smoke

@@ -1516,6 +1516,13 @@ void WalletSendScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("pay_again", &payAgain_);
   model.BindEventCallback("send_prepare", &WalletSendScreen::prepare, this);
   model.BindEventCallback("pay_read", &WalletSendScreen::payRequest, this);
+  model.BindEventCallback("send_token", &WalletSendScreen::tokenChosen, this);
+}
+
+void WalletSendScreen::tokenChosen(ui::DataModelHandle, ui::Event &event, const ui::VariantList &) {
+  // The select's own value: the bound `token` may be written after this listener runs.
+  const auto chosen = parseNumber(event.GetParameter<std::string>("value", token_));
+  showUnitsOf(chosen ? chosen.value() : pp::ledger::AccountIds::ID_GENESIS);
 }
 
 void WalletSendScreen::willShow() {
@@ -1549,6 +1556,8 @@ void WalletSendScreen::offerTokens() {
                    [&](const net::TokenOption &o) { return o.value == token_; })) {
     token_ = tokenOptions_.front().value;
   }
+  const auto chosen = parseNumber(token_);
+  showUnitsOf(chosen ? chosen.value() : pp::ledger::AccountIds::ID_GENESIS);
 }
 
 void WalletSendScreen::prepare(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {

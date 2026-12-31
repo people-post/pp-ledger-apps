@@ -46,6 +46,8 @@ protected:
   virtual std::string viewName() const = 0;
   /** Bind the model's variables and events. */
   virtual void bind(ui::DataModelConstructor &model) = 0;
+  /** The "units_hint" line names this token's units (unitsHint); the native token's until a screen says. */
+  void showUnitsOf(uint64_t tokenId);
   /** Mark the model's variables changed. */
   void refresh() { model_.DirtyAllVariables(); }
 
@@ -54,6 +56,9 @@ protected:
 private:
   ui::ElementDocument *document_{nullptr};
   ui::DataModelHandle model_;
+  /** Bound in every screen's model (UnitNames.h): "native_units" ("PP tokens") and "units_hint" (unitsHint). */
+  std::string nativeUnits_;
+  std::string unitsHint_;
   /** The model's "error", the page's error line, and its "notice"; none when the model has none. */
   std::optional<ui::DataVariable> error_;
   std::optional<ui::DataVariable> notice_;

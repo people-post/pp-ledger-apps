@@ -125,6 +125,14 @@ TEST(TokenUnitsTest, AFieldHoldsTheNumberAlone) {
   EXPECT_EQ(parseAmountOf(unitsText(1'234'567'891, 5), 5).value(), 1'234'567'891u) << "it reads back";
 }
 
+TEST(TokenUnitsTest, AnAmountFieldsHintSaysItsUnitAndAnExample) {
+  EXPECT_EQ(unitsHint(0), "Amounts in " + kPPTokens + ", at most 6 decimals: 1.5 " + kPPTokens + " is 1,500,000 " +
+                              kBaseUnits + ".");
+  EXPECT_EQ(unitsHint(1073758537), "Amounts of token 1073758537, at most 6 decimals: 1.5 is 1,500,000 " + kBaseUnits +
+                                       ".")
+      << "another token: its number, no native unit";
+}
+
 TEST(TokenUnitsTest, AnAmountIsNamedWithItsToken) {
   EXPECT_EQ(amountText(1'500'000, 0), "1.5 " + kPPTokens) << "the native token's unit, by its name";
   EXPECT_EQ(amountText(1'000'000, 0), "1 " + kPPToken);

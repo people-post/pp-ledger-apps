@@ -138,6 +138,7 @@ wait 3
 click #send-to
 type REG
 click #send-amount
+expect-text #send-units 1,500,000
 type 0
 click #send-prepare
 wait 1

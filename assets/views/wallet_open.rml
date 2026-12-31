@@ -29,8 +29,9 @@
           <input id="open-number" class="field grow" type="text" data-value="number" data-attrif-disabled="busy"/>
           <button id="open-pick" data-event-click="open_pick()" data-attrif-disabled="busy">Pick a free one</button>
         </div>
-        <label>It starts with (native token, from your account)</label>
+        <label>It starts with, in {{native_units}} from your account</label>
         <input id="open-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
+        <p class="muted" id="open-units">{{units_hint}}</p>
         <button id="open-prepare" class="primary" data-event-click="open_prepare()" data-attrif-disabled="busy">Check and prepare</button>
       </div>
       <div data-if="has_pending">

@@ -114,6 +114,7 @@ void ConfigScreen::bind(ui::DataModelConstructor &model) {
     row.RegisterMember("current", &Row::current);
     row.RegisterMember("next", &Row::next);
     row.RegisterMember("purpose", &Row::purpose);
+    row.RegisterMember("unit", &Row::unit);
     row.RegisterMember("changed", &Row::changed);
   }
   model.RegisterArray<std::vector<Row>>();
@@ -138,7 +139,8 @@ void ConfigScreen::willShow() {
         const auto &config = chain.value().meta.config;
         for (const auto &field : net::configFields()) {
           rows->push_back({field.name, field.title, net::configValueText(field, field.get(config)),
-                           net::configFieldText(field, field.get(config)), field.purpose, field.get(config), false});
+                           net::configFieldText(field, field.get(config)), field.purpose,
+                           field.amount ? unitNamed(kNativeUnit, false) : "", field.get(config), false});
         }
         if (chain.value().meta.hasPending) {
           *pending = "An update is pending: it applies from epoch " +

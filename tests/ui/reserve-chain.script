@@ -32,6 +32,7 @@ click #transfer-to
 type 2
 click #transfer-amount
 type @AMOUNT@
+expect-text #transfer-units 1,500,000
 click #transfer-more
 click #transfer-notes
 type chain smoke: reserve to registrar

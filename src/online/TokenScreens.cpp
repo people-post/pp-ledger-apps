@@ -11,6 +11,8 @@
 #include "ledger/common/BinaryPack.hpp"
 #include "common/io/Json.h"
 
+#include <ui/dom/Event.h>
+
 #include <algorithm>
 #include <memory>
 
@@ -243,6 +245,7 @@ void IssueScreen::clearForm() {
 
 void IssueScreen::willShow() {
   const auto account = issuer_.account();
+  showUnitsOf(account.value_or(pp::ledger::AccountIds::ID_GENESIS)); // the issuer's own token
   if (!account) {
     issuerName_ = "not set";
     supply_ = "unknown";
@@ -346,6 +349,13 @@ void SendScreen::bind(ui::DataModelConstructor &model) {
   model.Bind("amount", &amount_);
   model.Bind("fee", &fee_);
   model.BindEventCallback("send_make", &SendScreen::makeSend, this);
+  model.BindEventCallback("send_token", &SendScreen::tokenTyped, this);
+}
+
+void SendScreen::tokenTyped(ui::DataModelHandle, ui::Event &event, const ui::VariantList &) {
+  // The field's own value: the bound `token` may be written after this listener runs.
+  const auto typed = parseNumber(event.GetParameter<std::string>("value", token_));
+  showUnitsOf(typed ? typed.value() : pp::ledger::AccountIds::ID_GENESIS);
 }
 
 void SendScreen::clearForm() {
@@ -354,6 +364,8 @@ void SendScreen::clearForm() {
 }
 
 void SendScreen::willShow() {
+  const auto typed = parseNumber(token_);
+  showUnitsOf(typed ? typed.value() : pp::ledger::AccountIds::ID_GENESIS);
   const auto account = issuer_.account();
   if (!account) {
     holdings_ = "unknown";
