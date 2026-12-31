@@ -275,20 +275,18 @@ void ReviewScreen::showOpen() {
   }
   const std::vector<bool> detail = detailLines(summary);
   // A transfer or a new account lists the rows a wallet confirms it with, the balances left out: the Signer reads no
-  // chain (AD005). Its own To, Amount and Fee lines are restated by those rows, so they are dropped by their keys;
-  // should the library give them others they show twice, which is safe.
+  // chain (AD005). The signature rows are left out too: the page states its deadline, its progress and its signers
+  // itself. Its own To, Amount and Fee lines are restated by those rows, so they are dropped by their keys; should the
+  // library give them others they show twice, which is safe.
   TransferFacts facts;
   facts.balances = false;
+  facts.signatures = false;
   if (operation.kind == op::Kind::Transfer || operation.kind == op::Kind::NewAccount) {
     facts.money = moneyOf(operation);
   }
   if (facts.money.known) {
     facts.payer = facts.money.from ? accountLabel(*facts.money.from) : "";
     facts.payee = facts.money.to ? accountLabel(*facts.money.to) : "";
-    facts.needed = operation.signers.minSignatures;
-    facts.keys = static_cast<uint32_t>(operation.signers.publicKeys.size());
-    facts.held = static_cast<uint32_t>(keysToSign(operation, keys).size());
-    facts.deadline = summary.validUntil > 0 ? pp::ledger::utl::formatTimestampLocal(summary.validUntil) : "";
     for (auto &[label, value] : confirmationLines(facts)) {
       view_.lines.push_back({std::move(label), std::move(value), false});
     }

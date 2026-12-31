@@ -225,10 +225,13 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
     rows.emplace_back(i18n::tr("facts.payee_after"), after);
   }
 
-  rows.emplace_back(i18n::tr("facts.signatures"), i18n::tr("facts.signatures_value", {{"needed", std::to_string(f.needed)},
-                                                                                    {"keys", std::to_string(f.keys)}}));
-  rows.emplace_back(i18n::tr("facts.held"), std::to_string(f.held));
-  rows.emplace_back(i18n::tr("facts.sign_before"), f.deadline.empty() ? i18n::tr("facts.no_deadline") : f.deadline);
+  if (f.signatures) {
+    rows.emplace_back(i18n::tr("facts.signatures"),
+                      i18n::tr("facts.signatures_value",
+                               {{"needed", std::to_string(f.needed)}, {"keys", std::to_string(f.keys)}}));
+    rows.emplace_back(i18n::tr("facts.held"), std::to_string(f.held));
+    rows.emplace_back(i18n::tr("facts.sign_before"), f.deadline.empty() ? i18n::tr("facts.no_deadline") : f.deadline);
+  }
   return rows;
 }
 

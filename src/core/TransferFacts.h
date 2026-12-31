@@ -69,6 +69,9 @@ struct TransferFacts {
   bool feeIsMinimum{false};
   /** The balance rows are listed: false where no chain is read (the Signer). */
   bool balances{true};
+  /** The signature rows (needed, held here, sign before) are listed: false where the page states them itself (the
+   * Signer's review, with its signers and its deadline). */
+  bool signatures{true};
   uint32_t needed{0};
   uint32_t keys{0};
   uint32_t held{0};

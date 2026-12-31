@@ -49,22 +49,20 @@ void TransferScreen::clearForm() {
 }
 
 void TransferScreen::present(const op::Operation &operation, net::TransferFacts facts) {
-  lines_.clear();
-  facts.money = net::moneyOf(operation);
-  if (!facts.money.known) {
+  clearPending();
+  const auto vaultKeys = online_.session().vault.keys();
+  const auto held = keysToSign(operation, vaultKeys ? vaultKeys.value() : std::vector<KeyInfo>{});
+  // The wallet's own check: the confirmation rows, read from the operation's bytes and the accounts proven while it
+  // was made, then the summary's other lines and the amounts in base units.
+  auto lines = net::checkLines(
+      operation, std::move(facts), [](uint64_t id, const std::string &domain) { return accountLabel(id, domain); },
+      static_cast<uint32_t>(held.size()));
+  if (!lines) { // what it does cannot be shown: nothing is pending, so nothing can be saved
+    say(lines.error().message + ".");
     return;
   }
-  const auto vaultKeys = online_.session().vault.keys();
-  facts.payer = facts.money.from ? accountLabel(*facts.money.from) : "";
-  facts.payee = facts.money.to ? accountLabel(*facts.money.to, facts.payeeDomain) : "";
-  facts.needed = operation.signers.minSignatures;
-  facts.keys = static_cast<uint32_t>(operation.signers.publicKeys.size());
-  facts.held = static_cast<uint32_t>(keysToSign(operation, vaultKeys ? vaultKeys.value() : std::vector<KeyInfo>{}).size());
-  if (auto summary = op::summarize(operation); summary && summary.value().validUntil > 0) {
-    facts.deadline = pp::ledger::utl::formatTimestampLocal(summary.value().validUntil);
-  }
-  for (const auto &[label, value] : net::confirmationLines(facts)) {
-    lines_.push_back({label, value});
+  for (auto &row : lines.value()) {
+    lines_.push_back({std::move(row.label), std::move(row.value)});
   }
   pending_ = std::make_shared<op::Operation>(operation);
   hasPending_ = true;

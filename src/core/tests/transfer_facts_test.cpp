@@ -62,6 +62,16 @@ TEST(CoreTransferFactsTest, WithoutBalancesTheRowsStillStateWhatTheOperationDoes
   EXPECT_EQ(rowOf(f, "Sign before"), "soon");
 }
 
+TEST(CoreTransferFactsTest, WithoutSignaturesThePageStatesThemItself) {
+  TransferFacts f = reviewed();
+  f.signatures = false;
+  EXPECT_EQ(rowOf(f, "Signatures needed"), "<missing>");
+  EXPECT_EQ(rowOf(f, "Held by this wallet"), "<missing>");
+  EXPECT_EQ(rowOf(f, "Sign before"), "<missing>");
+  EXPECT_EQ(rowOf(f, "Amount"), "100 " + kPPTokens) << "what it moves is still listed";
+  EXPECT_EQ(labels(f).size(), labels(reviewed()).size() - 3);
+}
+
 TEST(CoreTransferFactsTest, WithoutBalancesNoBalanceRowIsListed) {
   for (const auto &label : labels(reviewed())) {
     EXPECT_EQ(label.find("balance"), std::string::npos) << label;
