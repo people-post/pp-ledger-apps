@@ -127,6 +127,7 @@ void ConfigScreen::bind(ui::DataModelConstructor &model) {
 
 void ConfigScreen::willShow() {
   heartbeatWarnedFor_.clear();
+  busy_ = true;
   say("", "Reading the config in force…");
   auto rows = std::make_shared<std::vector<Row>>();
   auto pending = std::make_shared<std::string>();
@@ -150,6 +151,7 @@ void ConfigScreen::willShow() {
         return "";
       },
       [this, rows, pending](const std::string &error) {
+        busy_ = false;
         rows_ = *rows;
         pending_ = *pending;
         anyChanged_ = false;
@@ -257,6 +259,7 @@ void AdminKeysScreen::bind(ui::DataModelConstructor &model) {
 }
 
 void AdminKeysScreen::willShow() {
+  busy_ = true;
   say("", "Reading the admin set in force…");
   auto admins = std::make_shared<pp::ledger::Wallet>();
   online_.withChain(
@@ -269,6 +272,7 @@ void AdminKeysScreen::willShow() {
         return "";
       },
       [this, admins](const std::string &error) {
+        busy_ = false;
         candidates_.clear();
         candidateKeys_.clear();
         auto add = [this](const std::string &publicKey, bool chosen) {

@@ -28,9 +28,9 @@
         <input type="checkbox" data-attr-id="'plan-' + section.role + '-' + it_index" data-checked="key.chosen"/>
         <span class="grow">{{key.name}} (<span class="fp">{{key.fingerprint}}</span>)</span>
       </div>
-      <div class="row" style="margin-top: 8dp;">
+      <div class="row">
         <label>Signatures needed</label>
-        <input class="field" style="width: 120dp; margin: 0;" type="text" data-attr-id="'plan-' + section.role + '-min'" data-value="section.min"/>
+        <input class="field w-120" type="text" data-attr-id="'plan-' + section.role + '-min'" data-value="section.min"/>
       </div>
     </div>
     <div class="card">
@@ -49,7 +49,7 @@
       <div class="item" data-for="miner : miners">
         <input type="checkbox" data-checked="miner.chosen"/>
         <span class="grow">{{miner.name}} (<span class="fp">{{miner.fingerprint}}</span>)</span>
-        <input class="field" style="width: 180dp; margin: 0;" type="text" data-value="miner.stake"/>
+        <input class="field w-180" type="text" data-value="miner.stake"/>
       </div>
     </div>
     <div class="card">
@@ -59,7 +59,7 @@
       <div class="facts">
         <div class="item" data-for="named : names">
           <span class="label">{{named.title}}</span>
-          <input class="field" style="width: 220dp; margin: 0;" type="text" data-attr-id="'plan-name-' + named.name" data-value="named.value"/>
+          <input class="field w-220" type="text" data-attr-id="'plan-name-' + named.name" data-value="named.value"/>
         </div>
       </div>
     </div>
@@ -70,17 +70,17 @@
       <div class="facts">
         <div class="item" data-for="setting : settings">
           <span class="label">{{setting.title}}</span>
-          <input class="field" style="width: 220dp; margin: 0;" type="text" data-attr-id="'plan-' + setting.name" data-value="setting.value"/>
+          <input class="field w-220" type="text" data-attr-id="'plan-' + setting.name" data-value="setting.value"/>
           <span class="muted" data-attr-id="'plan-unit-' + setting.name">{{setting.unit}}</span>
         </div>
         <div class="item">
           <span class="label">Recovery delay (epochs)</span>
-          <input id="plan-recovery-delay" class="field" style="width: 220dp; margin: 0;" type="text" data-value="recovery_delay"/>
+          <input id="plan-recovery-delay" class="field w-220" type="text" data-value="recovery_delay"/>
         </div>
       </div>
-      <label>Notes for the signers (optional, shown as yours)</label>
+      <label>Text the signers see (optional, shown as yours)</label>
       <input id="plan-notes" class="field" type="text" data-value="notes"/>
-      <button id="plan-make" class="primary" data-event-click="plan_make()">Make the plan…</button>
+      <div class="actions"><button id="plan-make" class="primary" data-event-click="plan_make()">Make the plan…</button></div>
       <p class="notice" data-if="notice != ''">{{notice}}</p>
       <p id="plan-error" class="error" data-if="error != ''">{{error}}</p>
     </div>

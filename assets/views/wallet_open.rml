@@ -9,7 +9,7 @@
       <h1 id="open-title">{{i18n:wallet_open.title}}</h1>
       <div class="row" data-if="choices.size &gt; 1 &amp;&amp; !has_pending">
         <label class="grow">{{i18n:common.from_account}}</label>
-        <select id="from-pick" class="field" style="width: 320dp;" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
+        <select id="from-pick" class="field w-320" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
           <option value="">{{i18n:common.choose_account}}</option>
           <option data-for="c : choices" data-attr-value="c.id">{{c.label}}</option>
         </select>
@@ -30,7 +30,7 @@
         <label>{{i18n:wallet_open.amount}}</label>
         <input id="open-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
         <p class="muted" id="open-units">{{units_hint}}</p>
-        <button id="open-prepare" class="primary" data-event-click="open_prepare()" data-attrif-disabled="busy">{{i18n:common.check_and_prepare}}</button>
+        <div class="actions"><button id="open-prepare" class="primary" data-event-click="open_prepare()" data-attrif-disabled="busy">{{i18n:common.check_and_prepare}}</button></div>
       </div>
       <div data-if="has_pending">
         <h2>{{i18n:common.check_it}}</h2>
@@ -43,18 +43,19 @@
         <p id="open-warning" class="warning" data-if="!own_key">{{i18n:wallet_open.warning}}</p>
         <p id="open-own" class="note" data-if="own_key">{{i18n:wallet_open.own}}</p>
         <p class="muted">{{signers}}</p>
-        <div class="row">
+        <div class="actions">
           <button id="action-send" class="primary" data-if="can_send" data-event-click="action_send()" data-attrif-disabled="busy">{{i18n:common.sign_and_send}}</button>
           <button id="action-file" data-event-click="action_file()" data-attrif-disabled="busy">{{i18n:common.save_operation_file}}</button>
-          <button id="action-cancel" data-event-click="action_cancel()" data-attrif-disabled="busy">{{i18n:common.cancel}}</button>
+          <button id="action-cancel" class="neutral" data-event-click="action_cancel()" data-attrif-disabled="busy">{{i18n:common.cancel}}</button>
         </div>
       </div>
       <div class="row" data-if="opened != ''">
         <h2 class="grow">{{i18n:wallet_open.opened}}</h2>
         <button id="open-add" class="small primary" data-if="can_add" data-event-click="open_add()">{{i18n:wallet_open.add}}</button>
-        <button id="open-copy" class="small" data-event-click="open_copy()">{{i18n:common.copy_number}}</button>
+        <button id="open-copy" class="small neutral" data-event-click="open_copy()">{{i18n:common.copy_number}}</button>
       </div>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
     </div>
   </div>

@@ -36,11 +36,22 @@ struct AccountCheck {
   std::vector<CheckLine> lines;
 };
 
+/** The tip the last read was proven at, as separate figures (the page shows block, age and proof apart). */
+struct TipFacts {
+  std::string block; ///< "18,204"; "" when no tip was proven
+  std::string age;   ///< "4 s ago"
+  std::string proof; ///< "proven"; or why it is not fully
+  std::string note;  ///< what is wrong with the tip (clock, too old); "" when nothing
+  bool proven{false}; ///< fresh and checked back to block 0: green
+  bool stale{false};  ///< older than one epoch (or than the chain allows): amber
+};
+
 struct AccountsView {
   /** The native unit over the accounts the vault can act for and proved; `amount` "" when it cannot be known. */
   Amount total;
   std::string totalLine; ///< "in 2 accounts, and 1,000 ACME · proven at block 18,204", or why there is no total
-  std::string tipLine;
+  TipFacts tip;
+  std::string tipLine; ///< why there is no tip to show ("No network pinned.", "Tip not verified: ..."); "" otherwise
   bool canSend{false};
   bool canReceive{false};
   std::vector<AccountRow> yours;
@@ -49,6 +60,7 @@ struct AccountsView {
   // The add form (written back by the view).
   std::string newNumber; ///< a number, or an issuer's domain
   std::string newName;
+  std::string addError; ///< why Add did not add; shown under that button
   std::string error;
   std::string notice;
   bool busy{false};
