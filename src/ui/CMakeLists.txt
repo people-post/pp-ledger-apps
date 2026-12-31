@@ -16,6 +16,8 @@ add_library(apps_ui STATIC
     UiApp.h
     VaultScreen.cpp
     VaultScreen.h
+    ViewFiles.cpp
+    ViewFiles.h
     WindowHost.cpp
     WindowHost.h
 )

@@ -2,6 +2,7 @@
 // An app's frame: the window, the UI engine, assets, the main loop, work off the UI thread, native
 // file dialogs. Screens (Screen.h) are shown in it, one at a time.
 
+#include "ui/ViewFiles.h"
 #include "ui/WindowHost.h"
 
 #include <atomic>
@@ -82,6 +83,13 @@ public:
    * source tree's (development builds).
    */
   std::string assetPath(const std::string &relative) const;
+  /** The apps' settings file, beside the vault's folder: one for every app on this computer. */
+  static std::string settingsPath();
+  /** The language the views were loaded in ("en", "zh-Hans"): the kept choice, else the system's (start). */
+  const std::string &language() const { return language_; }
+  /** The system's preferred locales, as SDL gives them ("zh-CN"), read at start. */
+  const std::vector<std::string> &systemLocales() const { return systemLocales_; }
+
   /** Load assets/views/`view` (hidden). */
   ui::ElementDocument *loadView(const std::string &view);
 
@@ -150,6 +158,10 @@ private:
   bool idleFired_{false};
   std::unique_ptr<DisabledGuard> disabledGuard_;
   std::unique_ptr<CopyOnClick> copyOnClick_;
+  /** The engine's files; set before it starts and kept until it shuts down. */
+  ViewFiles viewFiles_;
+  std::string language_ = "en";
+  std::vector<std::string> systemLocales_;
 };
 
 } // namespace apps::ui_host

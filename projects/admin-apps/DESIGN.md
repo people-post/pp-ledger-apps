@@ -167,6 +167,33 @@ token's own units, from its decimals (AD011):
 - **Kept operations keep no text.** The vault's list reads each operation's headline from the
   operation itself, in units, each time it lists.
 
+## Languages
+
+Every app reads in English or Simplified Chinese (`zh-Hans`), and more languages are one catalog each:
+
+- **One catalog per language.** `assets/locales/<tag>.json` holds a key's text ("vault.unlock": "Unlock"), plain
+  text with `{name}` placeholders, keyed by the view it belongs to (`<view>.<what>`, `common.*` for words every view
+  shares). English is the source of the keys; another catalog holds them all, or the check fails.
+  `scripts/check_locales.py` runs in CI: the same keys and placeholders in every catalog, no `{{` in a text, no
+  `{{i18n:key}}` in a view that English lacks, and no token where it would not read as text.
+- **Views take their words before they are parsed.** A view writes `{{i18n:key}}`. As the engine reads a view's file
+  (and its templates), the app puts the key's text there, escaped (`& < > "`), with each `{name}` as the view's own
+  `{{name}}` binding, so a sentence and the value inside it stay one text in any word order. Nothing else passes
+  through this: what a model binds (a name, a note, a file name) shows as written. A token sits in element text or
+  in a plain attribute in double quotes, never in a `data-*` attribute (those hold expressions), and a text with
+  placeholders only in element text (an attribute does not bind); the check refuses the others. Screens' own words in
+  C++ take `i18n::catalog().text(key, {{name, value}})`.
+- **A missing text is English.** A key a catalog lacks shows its English text, never the key or nothing.
+- **The catalogs ship inside the app** and are never fetched: a sign screen's words tell a person what they sign.
+- **The choice.** The Language choice on the vault's page (System, English, 简体中文) is kept in `settings.json`
+  beside the vault's folder, for every app on the computer, and takes effect at the next start. System means the
+  first of the system's preferred languages the apps ship (any `zh` other than Traditional reads as `zh-Hans`),
+  else English.
+- **The font.** Noto Sans SC (Regular, 8 MB, OFL) is loaded after Lato and Noto Sans Mono as a fallback face: Latin
+  text stays in Lato, and the glyphs Lato lacks come from it. No bold faces ship, in either language.
+- **Text from elsewhere stays as it came.** A library's or a node's words (a refusal, an operation's summary lines)
+  are English until those give data the apps can name in their own words.
+
 ## What it does not do
 
 - Serve the owners of the accounts the registrar creates (token issuers): that is the token app,

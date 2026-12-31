@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "locale": "en",
+  "strings": {
+    "common.language.label": "Language",
+    "common.language.system": "System",
+    "common.language.restart": "The new language shows the next time the app starts."
+  }
+}

@@ -2,6 +2,10 @@
 
 #include "ui/Screen.h"
 
+#include "core/AtomicFile.h"
+#include "core/Localization.h"
+#include "core/Vault.h"
+
 #include <ui/base/SystemInterface.h>
 #include <ui/core/Core.h>
 #include <ui/dom/Context.h>
@@ -90,6 +94,36 @@ bool UiApp::start() {
   if (!host_.open(options_.title, options_.width, options_.height)) {
     return false;
   }
+  // The catalog first: every view's file takes its words from it as the engine reads the file (ViewFiles).
+  int count = 0;
+  if (SDL_Locale **locales = SDL_GetPreferredLocales(&count)) {
+    for (int i = 0; i < count; ++i) {
+      systemLocales_.push_back(std::string(locales[i]->language) +
+                              (locales[i]->country ? "-" + std::string(locales[i]->country) : ""));
+    }
+    SDL_free(locales);
+  }
+  language_ = i18n::resolveLanguage(i18n::keptLanguage(settingsPath()), systemLocales_);
+  auto catalogOf = [this](const std::string &tag) -> pp::Roe<i18n::Texts> {
+    auto json = readFile(assetPath("locales/" + tag + ".json"));
+    return json ? i18n::readCatalog(json.value(), tag) : pp::Roe<i18n::Texts>(json.error());
+  };
+  auto english = catalogOf("en");
+  if (!english) {
+    SDL_Log("Cannot read the English catalog: %s", english.error().message.c_str());
+    return false;
+  }
+  i18n::Texts chosen;
+  if (language_ != "en") {
+    if (auto texts = catalogOf(language_)) {
+      chosen = std::move(texts.value());
+    } else {
+      SDL_Log("Cannot read the %s catalog, so English: %s", language_.c_str(), texts.error().message.c_str());
+      language_ = "en";
+    }
+  }
+  i18n::useCatalog(i18n::Catalog(language_, std::move(chosen), std::move(english.value())));
+  ui::SetFileInterface(&viewFiles_);
   ui::SetSystemInterface(host_.systemInterface());
   ui::SetRenderInterface(host_.renderInterface());
   if (!ui::Initialise()) {
@@ -98,12 +132,17 @@ bool UiApp::start() {
   }
   engineStarted_ = true;
   host_.setDropHandler([this](std::vector<std::string> paths) { dropFiles(paths); });
-  // Lato for the words; Noto Sans Mono for what a person compares character by character (hashes, fingerprints).
+  // Lato for the words; Noto Sans Mono for what a person compares character by character (hashes, fingerprints);
+  // Noto Sans SC for the glyphs those lack (Chinese), as a fallback face, so Latin text stays in Lato.
   for (const char *font : {"fonts/LatoLatin-Regular.ttf", "fonts/NotoSansMono-Regular.ttf"}) {
     if (!ui::LoadFontFace(assetPath(font))) {
       SDL_Log("Cannot load the font %s", assetPath(font).c_str());
       return false;
     }
+  }
+  if (!ui::LoadFontFace(assetPath("fonts/NotoSansSC-Regular.otf"), /*fallback_face=*/true)) {
+    SDL_Log("Cannot load the font %s", assetPath("fonts/NotoSansSC-Regular.otf").c_str());
+    return false;
   }
   int width = 0;
   int height = 0;
@@ -125,6 +164,10 @@ bool UiApp::start() {
   }
 #endif
   return true;
+}
+
+std::string UiApp::settingsPath() {
+  return (std::filesystem::path(Vault::defaultDir()).parent_path() / "settings.json").string();
 }
 
 std::string UiApp::assetPath(const std::string &relative) const {
