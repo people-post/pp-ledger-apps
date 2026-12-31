@@ -37,7 +37,8 @@ cmake -S . -B build -DPP_APPS_DEV_HOOKS=ON && cmake --build build -j && ctest --
 ```
 
 On Linux the build needs X11 and OpenGL headers (the list is in the README). Tests live in `src/<library>/tests` and
-`tests/ui`; with `PP_APPS_DEV_HOOKS=ON` and `xvfb-run` present, ctest also drives the Signer (`scripts/ui_smoke.sh`).
+`tests/ui`; with `PP_APPS_DEV_HOOKS=ON` and `xvfb-run` present, ctest also drives the Signer and the Wallet's Network page
+(`scripts/ui_smoke.sh`).
 Against a built pp-ledger checkout, `scripts/chain_smoke.sh <build> <pp-ledger>` runs the role apps' operations on its
 local smoke network, and `scripts/genesis_smoke.sh` runs the offline genesis ceremony.
 

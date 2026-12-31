@@ -38,7 +38,7 @@
           <button id="wnet-import" class="link" data-event-click="wnet_import()" data-attrif-disabled="busy">{{i18n:network_card.import_another}}</button>
         </div>
         <p class="notice" data-if="notice != ''">{{notice}}</p>
-        <p class="error" data-if="error != ''">{{error}}</p>
+        <p id="wnet-error" class="error" data-if="error != ''">{{error}}</p>
         <div class="fold-group" data-if="adds_nodes">
           <input type="checkbox" id="fold-wnet-add" class="fold-toggle"/>
           <label for="fold-wnet-add" id="wnet-add-open" class="fold"><span class="grow">{{i18n:network_card.add_open}}</span><span class="chev">&#x203A;</span></label>
@@ -60,7 +60,7 @@
           <button id="wnet-import-first" class="primary big" data-event-click="wnet_import()">{{i18n:network_card.import}}</button>
         </div>
         <p class="notice" data-if="notice != ''">{{notice}}</p>
-        <p class="error" data-if="error != ''">{{error}}</p>
+        <p id="wnet-error-first" class="error" data-if="error != ''">{{error}}</p>
       </div>
       <div class="card">
         <div class="fold-group">
