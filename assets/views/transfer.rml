@@ -14,15 +14,16 @@
       <p class="title">New transfer</p>
       <label>To account (its number)</label>
       <input id="transfer-to" class="field" type="text" data-value="to" data-attrif-disabled="busy"/>
-      <label>Amount</label>
+      <label>Amount, in {{native_units}}</label>
       <input id="transfer-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
+      <p class="muted" id="transfer-units">{{units_hint}}</p>
       <div class="fold-group">
         <input type="checkbox" id="fold-transfer-more" class="fold-toggle"/>
         <label for="fold-transfer-more" id="transfer-more" class="fold"><span class="grow">More options: fee, signing deadline, text for the signers</span><span class="chev">&#x203A;</span></label>
         <div class="fold-body">
           <div class="row">
             <div class="grow">
-              <label>Fee</label>
+              <label>Fee, in {{native_units}}</label>
               <input id="transfer-fee" class="field" type="text" data-value="fee" data-attrif-disabled="busy"/>
             </div>
             <div class="grow">

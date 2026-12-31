@@ -22,7 +22,7 @@
           <input id="signers-threshold" class="field" type="text" data-value="threshold" data-attrif-disabled="busy"/>
         </div>
         <div class="grow">
-          <label>Fee</label>
+          <label>Fee, in {{native_units}}</label>
           <div class="row">
             <input id="signers-fee" class="field grow" type="text" data-value="fee" data-attrif-disabled="busy"/>
             <button id="signers-least" data-event-click="signers_fee()" data-attrif-disabled="busy">Work it out</button>

@@ -16,6 +16,8 @@ add_library(apps_ui STATIC
     UiApp.h
     VaultScreen.cpp
     VaultScreen.h
+    ViewFiles.cpp
+    ViewFiles.h
     WindowHost.cpp
     WindowHost.h
 )
@@ -26,7 +28,7 @@ if(PP_APPS_RELEASE)
 else()
   target_compile_definitions(apps_ui PRIVATE PP_APPS_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets")
 endif()
-target_link_libraries(apps_ui PUBLIC apps_core pp_ui ${PP_UI_SDL3_TARGET} ${PP_UI_SDL3_IMAGE_TARGET})
+target_link_libraries(apps_ui PUBLIC apps_core apps_views pp_ui ${PP_UI_SDL3_TARGET} ${PP_UI_SDL3_IMAGE_TARGET})
 target_compile_definitions(apps_ui PUBLIC UI_SDL_VERSION_MAJOR=3)
 if(PP_APPS_DEV_HOOKS)
   target_compile_definitions(apps_ui PUBLIC PP_APPS_DEV_HOOKS=1)

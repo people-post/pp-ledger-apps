@@ -17,6 +17,9 @@
 //     Prints the key's fingerprint, as the screens show it.
 //   pp-ledger-devfixture verify <operation file> <signatures>
 //     Exit 0 when the file holds exactly that many valid signatures (and no invalid one).
+//   pp-ledger-devfixture kept-unreadable <home> <passphrase>
+//     Puts two kept operations the store cannot read into <home>/vault: one damaged (not JSON), one written by a
+//     newer version of the app.
 #include "core/AddressBook.h"
 #include "core/KeyCard.h"
 #include "core/Vault.h"
@@ -73,6 +76,25 @@ int main(int argc, char **argv) {
         std::cerr << keyPath << ": " << key.error().message << "\n";
         return 1;
       }
+    }
+    return 0;
+  }
+  if (argc == 4 && std::string(argv[1]) == "kept-unreadable") {
+    Vault vault((std::filesystem::path(argv[2]) / "vault").string(), KdfLimits::minimum());
+    if (auto opened = vault.unlock(argv[3]); !opened) {
+      std::cerr << opened.error().message << "\n";
+      return 1;
+    }
+    const std::string damaged(64, 'd');
+    const std::string newer(64, 'e');
+    if (auto written = vault.writeFile(damaged, "not an operation"); !written) {
+      std::cerr << written.error().message << "\n";
+      return 1;
+    }
+    if (auto written = vault.writeFile(newer, R"({"format":"pp-ledger-apps/kept-operation","version":2})");
+        !written) {
+      std::cerr << written.error().message << "\n";
+      return 1;
     }
     return 0;
   }

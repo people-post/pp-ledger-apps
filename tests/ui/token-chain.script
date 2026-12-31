@@ -16,6 +16,10 @@ wait 3
 click #wnet-check
 idle
 wait 3
+# No issuer set yet: Issue names no token's units.
+click #nav-issue
+idle
+expect-text-not #issue-units Amounts
 click #nav-overview
 idle
 wait 3
@@ -35,13 +39,13 @@ click #issue-to
 type 2
 click #issue-amount
 type @ISSUE@
+expect-text #issue-units Amounts of token
 shot @OUT@/token-2-issue.png
 answer @OUT@/issue.json
 click #issue-make
 idle
 wait 5
-answer @OUT@/issue1.json
-click #sign
+click .sign-key
 wait 5
 click #submit
 idle
@@ -65,8 +69,7 @@ click #signers-make
 idle
 wait 5
 shot @OUT@/token-3-review.png
-answer @OUT@/signers1.json
-click #sign
+click .sign-key
 wait 5
 click #submit
 idle
@@ -80,16 +83,23 @@ click #send-to
 type 2
 click #send-amount
 type @SEND@
+expect-text #send-units 1,500,000
+# A typed token that is not a number names no units; empty again, the native token's.
+click #send-token
+type x
+wait 1
+expect-text-not #send-units Amounts
+clear
+wait 1
+expect-text #send-units 1,500,000
 shot @OUT@/token-4-send.png
 answer @OUT@/send.json
 click #send-make
 idle
 wait 5
-answer @OUT@/send1.json
-click #sign
+click .sign-key
 wait 5
-answer @OUT@/send2.json
-click #sign
+click .sign-key
 wait 5
 click #submit
 idle

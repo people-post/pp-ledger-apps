@@ -1,5 +1,8 @@
 #include "net/AdminOperations.h"
 
+#include "core/Amounts.h"
+#include "core/TokenUnits.h"
+
 #include "ledger/chain/AccountPolicy.h"
 #include "ledger/chain/ConfigPolicy.h"
 #include "ledger/chain/Domains.h"
@@ -26,6 +29,12 @@ ConfigField field(std::string name, std::string title, std::string purpose,
           [member](pp::ledger::BlockChainConfig &c, uint64_t v) { c.*member = v; }};
 }
 
+/** A field holding a native token amount. */
+ConfigField amountField(ConfigField f) {
+  f.amount = true;
+  return f;
+}
+
 ConfigField feeCoefficient(size_t index, std::string title, std::string purpose) {
   return {"minFeeCoefficients." + std::to_string(index), std::move(title), std::move(purpose),
           [index](const pp::ledger::BlockChainConfig &c) -> uint64_t {
@@ -36,7 +45,9 @@ ConfigField feeCoefficient(size_t index, std::string title, std::string purpose)
               c.minFeeCoefficients.resize(index + 1, 0);
             }
             c.minFeeCoefficients[index] = static_cast<uint16_t>(v);
-          }};
+          },
+          true,
+          UINT16_MAX};
 }
 
 /** The admin set in force signs, as account 0. */
@@ -75,7 +86,8 @@ template <typename Tx> void stamp(Tx &tx, const op::Common &common) {
   tx.validationTsMax = common.window.until;
 }
 
-std::string grouped(uint64_t value) { return op::groupDigits(value); }
+/** Native token base units in the token's units. */
+std::string native(uint64_t value) { return amountText(value, 0); }
 
 } // namespace
 
@@ -97,12 +109,12 @@ const std::vector<ConfigField> &configFields() {
             &C::maxBlockBytes),
       field("maxValidationTimespanSeconds", "Transaction validity, longest (seconds)",
             "Widest validity window a transaction may ask for.", &C::maxValidationTimespanSeconds),
-      field("maxIssuancePerEpoch", "Mint per epoch, most",
-            "Most native tokens the admins may mint to the reserve per epoch, fee included, net of what is sent "
-            "back. 0: none.",
-            &C::maxIssuancePerEpoch),
-      field("newAccountFee", "New account fee", "One-time fee for creating an account, on top of the metadata fee.",
-            &C::newAccountFee),
+      amountField(field("maxIssuancePerEpoch", "Mint per epoch, most",
+            "The most the admins may mint to the reserve per epoch, fee included, net of what is sent back. "
+            "0: none.",
+            &C::maxIssuancePerEpoch)),
+      amountField(field("newAccountFee", "New account fee", "One-time fee for creating an account, on top of the metadata fee.",
+            &C::newAccountFee)),
       feeCoefficient(0, "Fee: base",
                      "The metadata fee is base + per KiB × x + per KiB² × x², x = KiB of metadata beyond the free "
                      "bytes, rounded up."),
@@ -110,15 +122,15 @@ const std::vector<ConfigField> &configFields() {
       feeCoefficient(2, "Fee: per KiB² of metadata", "The per-KiB² part of the metadata fee."),
       {"freeCustomMetaSize", "Free metadata bytes", "Billable bytes the size fee does not count (the base still applies).",
        [](const C &c) -> uint64_t { return c.freeCustomMetaSize; },
-       [](C &c, uint64_t v) { c.freeCustomMetaSize = static_cast<uint32_t>(v); }},
+       [](C &c, uint64_t v) { c.freeCustomMetaSize = static_cast<uint32_t>(v); }, false, UINT32_MAX},
       field("maxCustomMetaSize", "Metadata bytes, most", "Most billable bytes one record or account may have; more is refused.",
             &C::maxCustomMetaSize),
       field("heartbeatSlots", "Heartbeat slots",
             "Slots an idle chain waits before a leader seals an empty block. 0: never.", &C::heartbeatSlots),
-      field("minerMinStake", "Miner stake, least", "Native balance a miner needs to register and to be elected.",
-            &C::minerMinStake),
-      field("minerRegistrationFee", "Miner registration fee",
-            "Fee a miner pays to register, on top of the metadata fee.", &C::minerRegistrationFee),
+      amountField(field("minerMinStake", "Miner stake, least", "Native balance a miner needs to register and to be elected.",
+            &C::minerMinStake)),
+      amountField(field("minerRegistrationFee", "Miner registration fee",
+            "Fee a miner pays to register, on top of the metadata fee.", &C::minerRegistrationFee)),
       field("minerDueAfterSlots", "Miner due after (slots)",
             "Slots after its last block a miner is due to produce one. 0: never due.", &C::minerDueAfterSlots),
       field("minerMaxMissedSlots", "Miner missed slots, most",
@@ -137,11 +149,27 @@ const std::vector<ConfigField> &configFields() {
   return fields;
 }
 
+std::string configValueText(const ConfigField &field, uint64_t value) {
+  return field.amount ? amountText(value, 0) : formatNumber(value);
+}
+
+std::string configFieldText(const ConfigField &field, uint64_t value) {
+  return field.amount ? unitsText(value, 0) : formatNumber(value);
+}
+
+pp::Roe<uint64_t> parseConfigValue(const ConfigField &field, const std::string &text) {
+  auto value = field.amount ? parseAmountOf(text, 0) : parseNumber(text);
+  if (value && value.value() > field.most) {
+    return pp::Error("At most " + configValueText(field, field.most));
+  }
+  return value;
+}
+
 std::vector<ConfigChange> configChanges(const pp::ledger::BlockChainConfig &before, const pp::ledger::BlockChainConfig &after) {
   std::vector<ConfigChange> changes;
   for (const auto &f : configFields()) {
     if (f.get(before) != f.get(after)) {
-      changes.push_back({f.title, grouped(f.get(before)), grouped(f.get(after))});
+      changes.push_back({f.title, configValueText(f, f.get(before)), configValueText(f, f.get(after))});
     }
   }
   return changes;
@@ -160,7 +188,7 @@ pp::Roe<op::Operation> makeMint(const ChainInfo &chain, uint64_t amount, uint64_
     return pp::Error("The chain mints nothing until a config update raises its mint cap (Config)");
   }
   if (amount > cap || fee > cap - amount) {
-    return pp::Error("The chain mints at most " + grouped(cap) + " per epoch, fee included");
+    return pp::Error("The chain mints at most " + native(cap) + " per epoch, fee included");
   }
   auto mint = op::mint(adminCommon(chain, making), amount, fee);
   if (!mint) {
@@ -169,7 +197,7 @@ pp::Roe<op::Operation> makeMint(const ChainInfo &chain, uint64_t amount, uint64_
   auto typed = mint.value().record.decode();
   auto least = typed ? pp::ledger::minimumFeeFor(chain.meta.config, typed.value()) : pp::ledger::chain_tx::Roe<uint64_t>(0);
   if (least && fee < least.value()) {
-    return pp::Error("The fee must be at least " + grouped(least.value()));
+    return pp::Error("The fee must be at least " + native(least.value()));
   }
   return mint;
 }
@@ -181,7 +209,7 @@ pp::Roe<op::Operation> makeConfigUpdate(const ChainInfo &chain, const pp::ledger
   }
   const auto &now = chain.meta.config;
   if (chain.meta.hasPending) {
-    return pp::Error("A config update is pending already (from epoch " + grouped(chain.meta.pending.activationEpoch) +
+    return pp::Error("A config update is pending already (from epoch " + plainNumber(chain.meta.pending.activationEpoch) +
                      "): one at a time");
   }
   if (auto frozen = pp::ledger::chain_tx::requireAdminSetNotFrozen(chain.meta.authority, "A config update"); !frozen) {
@@ -317,8 +345,8 @@ pp::Roe<op::Operation> makeIssuedAccount(const ChainInfo &chain, const op::Signe
     return ok.error();
   }
   if (!isIssuedId(id)) {
-    return pp::Error("Issued account numbers run from " + grouped(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
-                     grouped(pp::ledger::AccountIds::ID_FIRST_USER - 1));
+    return pp::Error("Issued account numbers run from " + plainNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+                     plainNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1));
   }
   if (keys.empty()) {
     return pp::Error("Add the owner's key");
@@ -347,7 +375,7 @@ pp::Roe<op::Operation> makeIssuedAccount(const ChainInfo &chain, const op::Signe
     return least.error();
   }
   if (fee < least.value()) {
-    return pp::Error("The fee must be at least " + grouped(least.value()));
+    return pp::Error("The fee must be at least " + native(least.value()));
   }
   op::Common common;
   common.networkId = chain.networkId;
@@ -372,7 +400,7 @@ pp::Roe<op::Operation> makeDomainAssignment(const ChainInfo &chain, const op::Si
     return pp::Error("Only issued accounts get a domain from the registrar");
   }
   if (!state.wallet.domain.empty()) {
-    return pp::Error("Account " + grouped(id) + " has its domain already: " + state.wallet.domain);
+    return pp::Error("Account " + plainNumber(id) + " has its domain already: " + state.wallet.domain);
   }
   if (auto valid = pp::ledger::chain_domain::validateFor(domain, id); !valid) {
     return pp::Error(valid.error().message);

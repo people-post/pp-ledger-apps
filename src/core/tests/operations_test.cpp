@@ -1,6 +1,7 @@
 // The operation workflow: open for review, sign with vault keys, merge — on pp-ledger's operation
 // files (OPERATION_FILE.md).
 #include "core/Operations.h"
+#include "core/UnitNames.h"
 #include "TempDir.h"
 
 #include "ledger/ledger/AccountIds.h"
@@ -13,6 +14,9 @@
 
 using namespace apps;
 namespace op = pp::ledger::operation;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kBaseUnits = apps::baseUnits();
 
 namespace {
 
@@ -129,6 +133,40 @@ TEST(OperationsTest, SignersAreNamedFromTheAddressBookThenTheVault) {
   EXPECT_EQ(signerName(stranger, book, bobKeys), op::fingerprint(stranger));
 }
 
+// A key both in the address book and in the vault takes one name; every mention is named, none inside a name.
+TEST(OperationsTest, TextNamesEachMentionOfAKeyOnce) {
+  Holders h;
+  AddressBook book;
+  book.put({"Bob B.", Role::Reserve, h.bobKey.publicKey});
+  book.put({"Alice A.", Role::Reserve, h.aliceKey.publicKey});
+  const auto names = keyNames(book, h.bob.keys().value());
+  const std::string bob = op::fingerprint(h.bobKey.publicKey);
+  const std::string alice = op::fingerprint(h.aliceKey.publicKey);
+  const std::string carol = op::fingerprint(h.carolKey.publicKey);
+  ASSERT_EQ(names.size(), 3u) << "Bob's key is a card and a vault key: one name";
+  EXPECT_EQ(namedIn("From " + bob + " to " + alice + ", again " + bob, names),
+            "From Bob B. (" + bob + ") to Alice A. (" + alice + "), again Bob B. (" + bob + ")");
+  EXPECT_EQ(namedIn("Signed by " + carol, names), "Signed by Carol (not a signer), your key (" + carol + ")");
+  EXPECT_EQ(namedIn("Nothing known here", names), "Nothing known here");
+  EXPECT_EQ(namedIn("", names), "");
+}
+
+// A copy that differs from an operation only in what no signature covers says which field; any other is another.
+TEST(OperationsTest, ACopyDifferingOnlyInUnsignedFieldsSaysWhich) {
+  Holders h;
+  const auto operation = op::load(h.transferFile("t.ppop")).value();
+  EXPECT_TRUE(unsignedDifferences(operation, operation).empty()) << "one operation";
+  auto copy = operation;
+  copy.program = 7;
+  EXPECT_EQ(unsignedDifferences(operation, copy), (std::vector<std::string>{"program"}));
+  copy.configBefore = "{}";
+  EXPECT_EQ(unsignedDifferences(operation, copy), (std::vector<std::string>{"program", "configBefore"}));
+  copy.program = operation.program;
+  EXPECT_EQ(unsignedDifferences(operation, copy), (std::vector<std::string>{"configBefore"}));
+  copy.notes += " (edited)";
+  EXPECT_TRUE(unsignedDifferences(operation, copy).empty()) << "it differs in more: another operation";
+}
+
 // A screen folds only what the summary marks, and nothing when a mark points past its lines.
 TEST(OperationsTest, OnlyTheLinesTheSummaryMarksMayFold) {
   op::Summary summary;
@@ -148,6 +186,38 @@ TEST(OperationsTest, OnlyTheLinesTheSummaryMarksMayFold) {
   const auto marks = detailLines(shown);
   EXPECT_EQ(marks.size(), shown.lines.size());
   EXPECT_EQ(std::count(marks.begin(), marks.end(), true), 0);
+}
+
+TEST(OperationsTest, AmountsInBaseUnitsPairLineByLineOrTheOperationDoesNotOpen) {
+  op::Summary shown;
+  shown.headline = "Send 1.5 from 1 to 2";
+  shown.lines = {{"To", "2"}, {"Amount", "1.5"}, {"Fee", "0.000001"}};
+  op::Summary base = shown;
+  base.headline = "Send 1,500,000 from 1 to 2";
+  base.lines[1].second = "1,500,000";
+  base.lines[2].second = "1";
+  auto paired = pairSummaries(shown, base);
+  ASSERT_TRUE(paired) << paired.error().message;
+  EXPECT_EQ(paired.value().summary.headline, shown.headline) << "what it does reads in units";
+  EXPECT_EQ(paired.value().baseHeadline, base.headline);
+  const std::vector<std::pair<std::string, std::string>> lines = {{"Amount, in " + kBaseUnits, "1,500,000"},
+                                                                  {"Fee, in " + kBaseUnits, "1"}};
+  EXPECT_EQ(paired.value().baseLines, lines) << "only the lines holding an amount";
+
+  op::Summary relabelled = base;
+  relabelled.lines[1].first = "Paid";
+  auto other = pairSummaries(shown, relabelled);
+  ASSERT_FALSE(other) << "as many lines, one labelled otherwise: no pairing";
+  EXPECT_NE(other.error().message.find("line 2 is \"Amount\" against \"Paid\""), std::string::npos)
+      << other.error().message;
+
+  base.lines.pop_back();
+  auto fewer = pairSummaries(shown, base);
+  ASSERT_FALSE(fewer) << "a line short in base units: no pairing is shown, short or not";
+  EXPECT_NE(fewer.error().message.find("not opened"), std::string::npos) << fewer.error().message;
+  shown.lines.pop_back();
+  shown.lines.pop_back();
+  EXPECT_FALSE(pairSummaries(shown, base)) << "a line more in base units";
 }
 
 TEST(OperationsTest, AnOperationPastItsWindowHasExpired) {

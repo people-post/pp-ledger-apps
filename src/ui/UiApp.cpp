@@ -2,6 +2,10 @@
 
 #include "ui/Screen.h"
 
+#include "core/AtomicFile.h"
+#include "core/Localization.h"
+#include "core/Vault.h"
+
 #include <ui/base/SystemInterface.h>
 #include <ui/core/Core.h>
 #include <ui/dom/Context.h>
@@ -90,6 +94,31 @@ bool UiApp::start() {
   if (!host_.open(options_.title, options_.width, options_.height)) {
     return false;
   }
+  // The catalog first: every view's file takes its words from it as the engine reads the file (ViewFiles).
+  int count = 0;
+  if (SDL_Locale **locales = SDL_GetPreferredLocales(&count)) {
+    for (int i = 0; i < count; ++i) {
+      systemLocales_.push_back(std::string(locales[i]->language) +
+                              (locales[i]->country ? "-" + std::string(locales[i]->country) : ""));
+    }
+    SDL_free(locales);
+  }
+  language_ = i18n::resolveLanguage(i18n::keptLanguage(settingsPath()), systemLocales_);
+  auto catalogOf = [this](const std::string &tag) -> pp::Roe<i18n::Texts> {
+    auto json = readFile(assetPath("locales/" + tag + ".json"));
+    return json ? i18n::readCatalog(json.value(), tag) : pp::Roe<i18n::Texts>(json.error());
+  };
+  i18n::Texts chosen;
+  if (language_ != "en") {
+    if (auto texts = catalogOf(language_)) {
+      chosen = std::move(texts.value());
+    } else {
+      SDL_Log("Cannot read the %s catalog, so English: %s", language_.c_str(), texts.error().message.c_str());
+      language_ = "en";
+    }
+  }
+  i18n::useCatalog(i18n::Catalog(language_, std::move(chosen), i18n::englishTexts()));
+  ui::SetFileInterface(&viewFiles_);
   ui::SetSystemInterface(host_.systemInterface());
   ui::SetRenderInterface(host_.renderInterface());
   if (!ui::Initialise()) {
@@ -98,12 +127,17 @@ bool UiApp::start() {
   }
   engineStarted_ = true;
   host_.setDropHandler([this](std::vector<std::string> paths) { dropFiles(paths); });
-  // Lato for the words; Noto Sans Mono for what a person compares character by character (hashes, fingerprints).
+  // Lato for the words; Noto Sans Mono for what a person compares character by character (hashes, fingerprints);
+  // Noto Sans SC for the glyphs those lack (Chinese), as a fallback face, so Latin text stays in Lato.
   for (const char *font : {"fonts/LatoLatin-Regular.ttf", "fonts/NotoSansMono-Regular.ttf"}) {
     if (!ui::LoadFontFace(assetPath(font))) {
       SDL_Log("Cannot load the font %s", assetPath(font).c_str());
       return false;
     }
+  }
+  if (!ui::LoadFontFace(assetPath("fonts/NotoSansSC-Regular.otf"), /*fallback_face=*/true)) {
+    SDL_Log("Cannot load the font %s", assetPath("fonts/NotoSansSC-Regular.otf").c_str());
+    return false;
   }
   int width = 0;
   int height = 0;
@@ -125,6 +159,10 @@ bool UiApp::start() {
   }
 #endif
   return true;
+}
+
+std::string UiApp::settingsPath() {
+  return (std::filesystem::path(Vault::defaultDir()).parent_path() / "settings.json").string();
 }
 
 std::string UiApp::assetPath(const std::string &relative) const {
@@ -215,7 +253,7 @@ void UiApp::copyClicked(ui::Element &element) {
   ui::ElementPtr made = document->CreateElement("div");
   made->SetClass("copied-tip", true);
   made->SetId("copied-tip");
-  made->SetInnerRML(copied ? "Copied" : "Not copied");
+  made->SetInnerRML(i18n::tr(copied ? "common.copied" : "common.not_copied"));
   const ui::Vector2f at = element.GetAbsoluteOffset(ui::BoxArea::Border) - document->GetAbsoluteOffset(ui::BoxArea::Content);
   made->SetProperty("left", std::to_string(static_cast<int>(at.x)) + "px");
   made->SetProperty("top",
@@ -278,6 +316,24 @@ void UiApp::runInBackground(std::function<void()> work, std::function<void()> do
 
 namespace {
 
+/** What a script line names: "#id" (or a bare id), or ".class" for the first visible element with that class. */
+ui::Element *scriptTarget(ui::ElementDocument *document, const std::string &what) {
+  if (!document || what.empty()) {
+    return nullptr;
+  }
+  if (what.front() == '.') {
+    ui::ElementList found;
+    document->QuerySelectorAll(found, what);
+    for (ui::Element *element : found) {
+      if (element->IsVisible(true)) {
+        return element;
+      }
+    }
+    return nullptr;
+  }
+  return document->GetElementById(what.substr(what.front() == '#'));
+}
+
 /** A development script's "a|b" as its files. */
 std::vector<std::string> splitPaths(const std::string &answer) {
   std::vector<std::string> files;
@@ -335,7 +391,7 @@ void UiApp::dropFiles(const std::vector<std::string> &paths) {
     std::error_code ec;
     // symlink_status: a link is refused, not followed.
     if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, ec)) || ec) {
-      shown_->dropRefused(std::filesystem::path(path).filename().string() + " is not a file this page can take.");
+      shown_->dropRefused(i18n::tr("common.drop_refused", {{"file", std::filesystem::path(path).filename().string()}}));
       return;
     }
   }
@@ -443,7 +499,7 @@ bool UiApp::stepScript() {
       return true;
     } else if (verb == "click") {
       ui::Element *element =
-          shown_ && shown_->document() ? shown_->document()->GetElementById(rest.substr(rest.front() == '#')) : nullptr;
+          scriptTarget(shown_ ? shown_->document() : nullptr, rest);
       if (!element) {
         SDL_Log("script: no element %s", rest.c_str());
         scriptFailed_ = true;
@@ -460,7 +516,7 @@ bool UiApp::stepScript() {
       return true;
     } else if (verb == "expect") {
       ui::Element *element =
-          shown_ && shown_->document() ? shown_->document()->GetElementById(rest.substr(rest.front() == '#')) : nullptr;
+          scriptTarget(shown_ ? shown_->document() : nullptr, rest);
       if (!element || !element->IsVisible(true)) {
         SDL_Log("script: expected %s on the screen shown", rest.c_str());
         scriptFailed_ = true;
@@ -468,7 +524,7 @@ bool UiApp::stepScript() {
       }
     } else if (verb == "expect-not") { // fails the run when the screen shown has it, visible
       ui::Element *element =
-          shown_ && shown_->document() ? shown_->document()->GetElementById(rest.substr(rest.front() == '#')) : nullptr;
+          scriptTarget(shown_ ? shown_->document() : nullptr, rest);
       if (element && element->IsVisible(true)) {
         SDL_Log("script: did not expect %s on the screen shown", rest.c_str());
         scriptFailed_ = true;
@@ -477,7 +533,7 @@ bool UiApp::stepScript() {
     } else if (verb == "expect-disabled" || verb == "expect-enabled") { // a control on the screen shown, off or on
       const bool wanted = verb == "expect-disabled";
       ui::Element *element =
-          shown_ && shown_->document() ? shown_->document()->GetElementById(rest.substr(rest.front() == '#')) : nullptr;
+          scriptTarget(shown_ ? shown_->document() : nullptr, rest);
       if (!element || element->HasAttribute("disabled") != wanted) {
         SDL_Log(element ? (wanted ? "script: expected %s off" : "script: expected %s on")
                         : "script: no element %s",
@@ -517,9 +573,7 @@ bool UiApp::stepScript() {
         return false;
       }
     } else if (verb == "scroll") {
-      if (ui::Element *element = shown_ && shown_->document()
-                                     ? shown_->document()->GetElementById(rest.substr(rest.front() == '#'))
-                                     : nullptr) {
+      if (ui::Element *element = scriptTarget(shown_ ? shown_->document() : nullptr, rest)) {
         element->ScrollIntoView(false);
       }
     } else if (verb == "sleep") {

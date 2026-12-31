@@ -6,58 +6,53 @@
 <body template="frame">
   <div class="page" data-model="wopen">
     <div class="card">
-      <h1 id="open-title">Open an account for someone, from {{from}}</h1>
+      <h1 id="open-title">{{i18n:wallet_open.title}}</h1>
       <div class="row" data-if="choices.size &gt; 1 &amp;&amp; !has_pending">
-        <label class="grow">From account</label>
+        <label class="grow">{{i18n:common.from_account}}</label>
         <select id="from-pick" class="field w-320" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
-          <option value="">Choose an account</option>
+          <option value="">{{i18n:common.choose_account}}</option>
           <option data-for="c : choices" data-attr-value="c.id">{{c.label}}</option>
         </select>
       </div>
       <div data-if="!has_pending">
-        <p class="muted">For a friend who has no account yet: they make a key in their wallet (Keys, Make a new key),
-          save its key card and give it to you. The account you open is theirs, for their key alone; what it starts
-          with comes from your account.</p>
-        <label>Their key card</label>
+        <p class="muted">{{i18n:wallet_open.text}}</p>
+        <label>{{i18n:wallet_open.card}}</label>
         <div class="row">
           <span class="grow" data-if="owner != ''"><strong>{{owner}}</strong> · <span class="mono fp">{{owner_fingerprint}}</span></span>
-          <span class="grow muted" data-if="owner == ''">None chosen</span>
-          <button id="open-card" data-event-click="open_card()" data-attrif-disabled="busy">Choose their key card…</button>
+          <span class="grow muted" data-if="owner == ''">{{i18n:wallet_open.card_none}}</span>
+          <button id="open-card" data-event-click="open_card()" data-attrif-disabled="busy">{{i18n:wallet_open.card_choose}}</button>
         </div>
-        <label>The new account's number</label>
+        <label>{{i18n:wallet_open.number}}</label>
         <div class="row">
           <input id="open-number" class="field grow" type="text" data-value="number" data-attrif-disabled="busy"/>
-          <button id="open-pick" data-event-click="open_pick()" data-attrif-disabled="busy">Pick a free one</button>
+          <button id="open-pick" data-event-click="open_pick()" data-attrif-disabled="busy">{{i18n:wallet_open.pick}}</button>
         </div>
-        <label>It starts with (native token, from your account)</label>
+        <label>{{i18n:wallet_open.amount}}</label>
         <input id="open-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
-        <div class="actions"><button id="open-prepare" class="primary" data-event-click="open_prepare()" data-attrif-disabled="busy">Check and prepare</button></div>
+        <p class="muted" id="open-units">{{units_hint}}</p>
+        <div class="actions"><button id="open-prepare" class="primary" data-event-click="open_prepare()" data-attrif-disabled="busy">{{i18n:common.check_and_prepare}}</button></div>
       </div>
       <div data-if="has_pending">
-        <h2>Check it</h2>
+        <h2>{{i18n:common.check_it}}</h2>
         <div class="facts">
           <div class="item" data-for="line : lines">
             <span class="label">{{line.label}}</span>
             <span class="value">{{line.value}}</span>
           </div>
         </div>
-        <p id="open-warning" class="warning" data-if="!own_key">The new account belongs to {{owner}}'s key alone:
-          neither you nor this wallet can sign for it or take anything back from it. {{total}} (the amount and the
-          fee) leaves {{from}} for good.</p>
-        <p id="open-own" class="note" data-if="own_key">The new account is yours: its key, {{owner}}, is in this
-          wallet. {{total}} (the amount and the fee) leaves {{from}}.</p>
+        <p id="open-warning" class="warning" data-if="!own_key">{{i18n:wallet_open.warning}}</p>
+        <p id="open-own" class="note" data-if="own_key">{{i18n:wallet_open.own}}</p>
         <p class="muted">{{signers}}</p>
-        <div class="actions hint-host">
-          <button id="action-send" class="primary" data-if="can_send" data-event-click="action_send()" data-attrif-disabled="busy">Sign and send</button>
-          <button id="action-file" data-event-click="action_file()" data-attrif-disabled="busy">Save as an operation file…</button>
-          <button id="action-cancel" class="neutral" data-event-click="action_cancel()" data-attrif-disabled="busy">Cancel</button>
-          <span class="hint">Sign and send signs with this wallet's keys and submits it; Save as an operation file hands it to other signers instead.</span>
+        <div class="actions">
+          <button id="action-send" class="primary" data-if="can_send" data-event-click="action_send()" data-attrif-disabled="busy">{{i18n:common.sign_and_send}}</button>
+          <button id="action-file" data-event-click="action_file()" data-attrif-disabled="busy">{{i18n:common.save_operation_file}}</button>
+          <button id="action-cancel" class="neutral" data-event-click="action_cancel()" data-attrif-disabled="busy">{{i18n:common.cancel}}</button>
         </div>
       </div>
       <div class="row" data-if="opened != ''">
-        <h2 class="grow">Account <span id="open-opened">{{opened}}</span> is open</h2>
-        <button id="open-add" class="small primary" data-if="can_add" data-event-click="open_add()">Add it to this wallet</button>
-        <button id="open-copy" class="small neutral" data-event-click="open_copy()">Copy number</button>
+        <h2 class="grow">{{i18n:wallet_open.opened}}</h2>
+        <button id="open-add" class="small primary" data-if="can_add" data-event-click="open_add()">{{i18n:wallet_open.add}}</button>
+        <button id="open-copy" class="small neutral" data-event-click="open_copy()">{{i18n:common.copy_number}}</button>
       </div>
       <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
       <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>

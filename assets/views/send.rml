@@ -7,21 +7,22 @@
   <div class="page" data-model="send">
     <div class="card">
       <h1>Send from the issuer</h1>
-      <p class="muted">It holds: {{holdings}}. Its own token is issued (Issue), not sent from here.</p>
+      <p class="muted">It holds {{holdings}}. Its own token is issued (Issue), not sent from here.</p>
       <label>Token (its number; empty: the native token)</label>
-      <input id="send-token" class="field" type="text" data-value="token" data-attrif-disabled="busy"/>
+      <input id="send-token" class="field" type="text" data-value="token" data-event-change="send_token()" data-attrif-disabled="busy"/>
       <label>To account (its number)</label>
       <input id="send-to" class="field" type="text" data-value="to" data-attrif-disabled="busy"/>
       <div class="row">
         <div class="grow">
-          <label>Amount</label>
+          <label>Amount, in the chosen token's units</label>
           <input id="send-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
         </div>
         <div class="grow">
-          <label>Fee (native)</label>
+          <label>Fee, in {{native_units}}</label>
           <input id="send-fee" class="field" type="text" data-value="fee" data-attrif-disabled="busy"/>
         </div>
       </div>
+      <p class="muted" id="send-units" data-if="units_hint != ''">{{units_hint}}</p>
       <div class="row">
         <div class="grow">
           <label>Signing deadline (hours)</label>

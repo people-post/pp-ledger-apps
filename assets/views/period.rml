@@ -19,10 +19,8 @@
           <input id="period-end" class="field" type="text" data-value="ends_at" data-attrif-disabled="busy"/>
         </div>
       </div>
-      <div class="actions hint-host">
-        <button id="period-read" class="primary" data-event-click="period_read()" data-attrif-disabled="busy">Read the chain</button>
-        <span class="hint">Only looks at the chain and saves a local draft; it sends no transaction.</span>
-      </div>
+      <div class="actions"><button id="period-read" class="primary" data-event-click="period_read()" data-attrif-disabled="busy">Read the chain</button></div>
+      <p class="muted">Reading only looks at the chain and saves a local draft; it sends no transaction.</p>
       <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
       <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>

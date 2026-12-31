@@ -5,6 +5,7 @@
 #include "core/AddressBook.h"
 #include "core/AtomicFile.h"
 #include "core/Amounts.h"
+#include "core/TokenUnits.h"
 #include "core/KeyCard.h"
 #include "core/Roles.h"
 #include "ledger/ledger/AccountIds.h"
@@ -57,7 +58,7 @@ pp::Roe<void> checkFree(net::ChainLink &link, net::Verifier &verifier, const std
     return fresh.error();
   }
   if (found.value().accountId) {
-    return pp::Error("Domain " + domain + " is account " + formatAmount(*found.value().accountId) + "'s (proven)");
+    return pp::Error("Domain " + domain + " is account " + plainNumber(*found.value().accountId) + "'s (proven)");
   }
   return {};
 }
@@ -126,9 +127,9 @@ void RegistrarScreen::willShow() {
         }
         const auto &wallet = account.value().wallet;
         const auto native = wallet.mBalances.find(pp::ledger::AccountIds::ID_GENESIS);
-        *balance = formatAmount(native == wallet.mBalances.end() || native->second < 0
-                                    ? 0
-                                    : static_cast<uint64_t>(native->second));
+        *balance = amountText(native == wallet.mBalances.end() || native->second < 0 ? 0
+                                                                                 : static_cast<uint64_t>(native->second),
+                              pp::ledger::AccountIds::ID_GENESIS);
         *signers = std::to_string(wallet.minSignatures) + " of " + std::to_string(wallet.publicKeys.size());
         return "";
       },
@@ -178,7 +179,7 @@ void RegistrarScreen::addKey(const std::string &publicKey, const std::string &na
 }
 
 void RegistrarScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -255,7 +256,7 @@ void RegistrarScreen::updateFee() {
   const auto keys = keyBytes_;
   const auto domain = domainOf(domain_);
   const std::string named = domain ? domain.value() : "";
-  const auto minSignatures = parseAmount(minSignatures_);
+  const auto minSignatures = parseNumber(minSignatures_);
   const uint32_t min = minSignatures && minSignatures.value() > 0 && minSignatures.value() <= keys.size()
                            ? static_cast<uint32_t>(minSignatures.value())
                            : 1;
@@ -274,20 +275,20 @@ void RegistrarScreen::updateFee() {
       },
       [this, fee](const std::string &error) {
         if (error.empty()) {
-          fee_ = formatAmount(*fee);
+          fee_ = unitsText(*fee, pp::ledger::AccountIds::ID_GENESIS);
           refresh();
         }
       });
 }
 
 void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  auto id = parseAmount(id_);
-  auto minSignatures = parseAmount(minSignatures_);
-  auto amount = parseAmount(amount_);
-  auto fee = parseAmount(fee_);
+  auto id = parseNumber(id_);
+  auto minSignatures = parseNumber(minSignatures_);
+  auto amount = parseAmountOf(amount_, pp::ledger::AccountIds::ID_GENESIS);
+  auto fee = parseAmountOf(fee_, pp::ledger::AccountIds::ID_GENESIS);
   if (!id || !net::isIssuedId(id.value())) {
-    say("Type the account's number (from " + formatAmount(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
-        formatAmount(pp::ledger::AccountIds::ID_FIRST_USER - 1) + "), or pick a free one.");
+    say("Type the account's number (from " + plainNumber(pp::ledger::AccountIds::ID_FIRST_ISSUED) + " to " +
+        plainNumber(pp::ledger::AccountIds::ID_FIRST_USER - 1) + "), or pick a free one.");
     return;
   }
   if (keyBytes_.empty()) {
@@ -299,7 +300,7 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
     return;
   }
   if (!amount) {
-    say("Type what the account starts with (0 is allowed).");
+    say("What the account starts with: " + amount.error().message + ". 0 is allowed.");
     return;
   }
   if (!fee) {
@@ -325,7 +326,7 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
           return taken.error();
         }
         if (taken.value()) {
-          return pp::Error("Account " + formatAmount(idValue) + " exists already (proven)");
+          return pp::Error("Account " + plainNumber(idValue) + " exists already (proven)");
         }
         if (!named.empty()) {
           if (auto free = checkFree(link, verifier, named); !free) {
@@ -343,7 +344,7 @@ void RegistrarScreen::makeAccount(ui::DataModelHandle, ui::Event &, const ui::Va
 }
 
 void RegistrarScreen::makeAssignment(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  auto id = parseAmount(assignId_);
+  auto id = parseNumber(assignId_);
   if (!id || !net::isIssuedId(id.value())) {
     say("Type the issued account's number.");
     return;
@@ -360,7 +361,7 @@ void RegistrarScreen::makeAssignment(ui::DataModelHandle, ui::Event &, const ui:
           const std::string &notes) -> pp::Roe<op::Operation> {
         auto account = verifier.state(link, idValue);
         if (!account) {
-          return pp::Error("Account " + formatAmount(idValue) + ": " + account.error().message);
+          return pp::Error("Account " + plainNumber(idValue) + ": " + account.error().message);
         }
         if (auto free = checkFree(link, verifier, named); !free) {
           return free.error();

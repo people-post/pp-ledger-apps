@@ -35,9 +35,6 @@
      .item; inside them the container's gap spaces them and a button has no margin. No style="margin..." in a view.
    - Button colour is meaning: .primary the main action; .risky changes who holds an account or moves all of it
      (Evacuate, Recovery); .danger removes or deletes; .neutral a read-only helper (Copy number, Read again).
-   - Hover hint (RmlUi has no title): put class "hint-host" on the control or group, and as its last child
-     <span class="hint">One short sentence.</span>; it shows while the pointer is over the host. A group hint says what
-     the group is for, not what each button is called.
    - Busy: <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>, and the notice
      itself data-if="notice != '' &amp;&amp; !busy". A spinner alone is <span class="spinner"></span>.
 */
@@ -60,7 +57,8 @@ h1 { font-size: 26dp; margin: 0 0 12dp 0; color: #111827; }
 h2 { font-size: 20dp; margin: 20dp 0 10dp 0; color: #111827; }
 h3 { font-size: 16dp; margin: 16dp 0 8dp 0; color: #374151; }
 p { margin: 8dp 0; line-height: 1.4; }
-strong { font-weight: bold; }
+/* Only regular faces ship (Lato, Noto Mono, Noto Sans SC), so a name stands out by colour, not weight. */
+strong { font-weight: normal; color: #111827; }
 
 .muted { color: #6b7280; font-size: 14dp; }
 /* What a person compares character by character (a hash, a fingerprint, an address): one width per character, 0/O
@@ -71,8 +69,6 @@ strong { font-weight: bold; }
 .fp:hover { background-color: #eff6ff; }
 .copied-tip { position: absolute; z-index: 10; font-size: 13dp; padding: 2dp 8dp; border-radius: 4dp;
   background-color: #ecfdf5; color: #065f46; }
-.drop-tip { position: absolute; z-index: 10; top: 12dp; right: 12dp; max-width: 420dp; font-size: 14dp; padding: 8dp 12dp;
-  border-radius: 6dp; background-color: #fef2f2; color: #b91c1c; }
 .error { color: #b91c1c; background-color: #fef2f2; padding: 8dp 12dp; border-radius: 6dp; margin: 12dp 0; }
 .notice { color: #065f46; background-color: #ecfdf5; padding: 8dp 12dp; border-radius: 6dp; margin: 12dp 0; }
 .warning { color: #92400e; background-color: #fffbeb; padding: 8dp 12dp; border-radius: 6dp; margin: 12dp 0; }
@@ -190,8 +186,8 @@ button, .btn {
   text-align: center;
   margin: 4dp 10dp 4dp 0;
 }
-/* In a row, an item or a button group the container's gap spaces its buttons. */
-.row > button, .actions > button, .item > button, .group > button, .hint-host > button { margin: 0; }
+/* In a row, an item or an actions row the container's gap spaces its buttons. */
+.row > button, .actions > button, .item > button, .kept-actions > button, .kept-confirm > button { margin: 0; }
 button:hover { background-color: #d1d5db; }
 button.primary { background-color: #2563eb; color: #ffffff; }
 button.primary:hover { background-color: #1d4ed8; }
@@ -202,9 +198,15 @@ button.danger:hover { background-color: #991b1b; }
 button.neutral { background-color: #f3f4f6; color: #4b5563; }
 button.neutral:hover { background-color: #e5e7eb; }
 button.small { font-size: 13dp; padding: 4dp 10dp; }
+/* A small button in a list row (Remove on each card) is tinted, not filled: a column of filled red would shout. */
+button.small.danger { background-color: #fef2f2; color: #b91c1c; }
+button.small.danger:hover { background-color: #fef2f2; color: #991b1b; }
+button.small.risky { background-color: #fffbeb; color: #b45309; }
+button.small.risky:hover { background-color: #fffbeb; color: #92400e; }
 /* A button is not a form control here: its disabled attribute is what marks it off (UiApp stops its clicks). */
 button:disabled, button[disabled], button.primary[disabled]:hover, button.risky[disabled]:hover,
-button.danger[disabled]:hover, button.neutral[disabled]:hover, button[disabled]:hover {
+button.danger[disabled]:hover, button.neutral[disabled]:hover, button.small[disabled], button.small[disabled]:hover,
+button[disabled]:hover {
   background-color: #e5e7eb; color: #9ca3af; cursor: default; }
 
 /* Lists */
@@ -260,8 +262,6 @@ input.checkbox:checked { background-color: #2563eb; border-color: #2563eb; }
 .sub { font-size: 14dp; color: #6b7280; margin-top: 6dp; }
 .actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12dp; margin: 12dp 0; align-items: center; }
 .summary .actions { margin-top: 18dp; }
-/* Buttons that belong together inside .actions (everyday, advanced, list management): one hint says what the group is for. */
-.group { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12dp; align-items: center; }
 button.big { font-size: 17dp; padding: 12dp 26dp; border-radius: 8dp; }
 button.full { display: block; width: 100%; box-sizing: border-box; }
 /* An action that is not the page's main one: reads as a link. */
@@ -338,6 +338,8 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .id.big { font-size: 40dp; background-color: transparent; color: #111827; padding: 0; }
 /* An amount's unit, smaller than its digits. */
 .unit { font-size: 0.55em; color: #4b5563; }
+/* The unit beside a table row's field (config): one width for the column. */
+.unit-col { width: 90dp; }
 .figure.money { font-size: 44dp; }
 .hero { display: flex; flex-direction: row; align-items: center; gap: 20dp; }
 .hero .actions { margin: 0; flex-shrink: 0; }
@@ -377,12 +379,12 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8dp; justify-content: center; margin: 14dp 0 0 0; }
 .choices > button { margin: 0; }
 button.chosen { background-color: #eff6ff; color: #1d4ed8; }
-/* An Activity row: like a list row, but it opens nothing. */
-.activity-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
+/* An Activity row, and a kept operation on Review: like a list row, but the row itself opens nothing. */
+.activity-row, .kept-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
   border-bottom-width: 1dp; border-bottom-color: #f3f4f6; }
-.activity-row p { margin: 0; }
+.activity-row p, .kept-row p { margin: 0; }
 .activity-row .name { font-size: 16dp; color: #111827; }
-.activity-row .sub { margin-top: 2dp; }
+.activity-row .sub, .kept-row .sub { margin-top: 2dp; }
 .activity-row .sub .badge { font-size: 12dp; padding: 1dp 8dp; margin-right: 4dp; }
 .activity-row .sums { text-align: right; flex-shrink: 0; }
 .activity-row .amount { font-size: 18dp; color: #111827; }
@@ -400,15 +402,6 @@ button.chosen { background-color: #eff6ff; color: #1d4ed8; }
 .busy { display: flex; flex-direction: row; align-items: center; gap: 10dp; margin: 12dp 0; color: #374151;
   font-size: 15dp; }
 .busy p { margin: 0; }
-
-/* Hover hint: shown under its host while the pointer is over it. */
-.hint-host { position: relative; }
-.hint { display: none; position: absolute; top: 100%; left: 0; margin-top: 6dp; width: 280dp; z-index: 20;
-  padding: 8dp 12dp; border-radius: 6dp; background-color: #1f2937; color: #f9fafb; font-size: 13dp; line-height: 1.35;
-  text-align: left; }
-.hint-host:hover > .hint { display: block; }
-.hint.end { left: auto; right: 0; }
-.drop input.fold-toggle:checked ~ .hint { display: none; }
 
 /* The tip the page was proven at: block, age and proof as three figures; the age is amber (and says so) once the tip
    is older than an epoch. */
@@ -430,3 +423,15 @@ button.chosen { background-color: #eff6ff; color: #1d4ed8; }
 .w-200 { width: 200dp; }
 .w-220 { width: 220dp; }
 .w-320 { width: 320dp; }
+
+/* Review's kept operations: the row's name, its buttons at the end, and Remove's question under it. */
+.kept-row .name { font-size: 16dp; color: #111827; }
+.kept-row .badge { font-size: 12dp; padding: 1dp 8dp; margin-left: 6dp; }
+.kept-actions { display: flex; flex-direction: row; gap: 6dp; flex-shrink: 0; }
+.kept-confirm { display: flex; flex-direction: row; align-items: center; gap: 8dp; }
+
+/* The vault page's language choice: one quiet row under the cards. */
+.language-row { display: flex; flex-direction: row; align-items: center; gap: 10dp; margin-top: 16dp; }
+.language-row label { margin: 0; color: #6b7280; font-size: 14dp; }
+.language-row select.field { width: 180dp; margin: 0; }
+.language-restart { margin-top: 6dp; }

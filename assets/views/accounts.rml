@@ -10,35 +10,31 @@
     <!-- WL015: an account unlike the ones the wallet makes, in a shape the person has not accepted; nothing else shows
          until they answer. -->
     <div class="card" id="account-check" data-if="check.name != ''">
-      <h2>Check this account</h2>
-      <p class="sub"><strong>{{check.name}}</strong> is not like the accounts this wallet makes: one key, yours, and no
-        recovery set. If you keep it, the wallet asks again only if its keys or recovery set change.</p>
+      <h2>{{i18n:accounts.check_title}}</h2>
+      <p class="sub">{{i18n:accounts.check_text}}</p>
       <div data-for="l : check.lines">
         <div class="warning" data-if="l.danger" data-attr-id="'check-danger-' + it_index"><h3>{{l.title}}</h3>
           {{l.text}}</div>
         <div class="note" data-if="!l.danger" data-attr-id="'check-note-' + it_index"><h3>{{l.title}}</h3>
           {{l.text}}</div>
       </div>
-      <p class="sub">If someone opened it for you and you did not ask for this, don't put money in it: ask them for a
-        new account, opened for your key alone.</p>
+      <p class="sub">{{i18n:accounts.check_advice}}</p>
       <div class="actions">
-        <button id="check-keep" class="small risky" data-event-click="accounts_keep_checked()">I chose this, keep it</button>
-        <button id="check-remove" class="small primary" data-event-click="accounts_remove_checked()">Remove it from this
-          wallet</button>
+        <button id="check-keep" class="small risky" data-event-click="accounts_keep_checked()">{{i18n:accounts.check_keep}}</button>
+        <button id="check-remove" class="small primary" data-event-click="accounts_remove_checked()">{{i18n:accounts.check_remove}}</button>
       </div>
     </div>
     <div data-if="check.name == ''">
       <div class="card summary">
         <div class="hero">
           <div class="grow">
-            <p class="eyebrow caps">YOUR MONEY</p>
+            <p class="eyebrow caps">{{i18n:accounts.your_money}}</p>
             <p class="figure money" id="home-total" data-if="total.amount != ''">{{total.amount}} <span class="unit">{{total.unit}}</span></p>
             <p class="sub" id="home-total-line" data-if="total_line != ''">{{total_line}}</p>
           </div>
-          <div class="actions hint-host">
-            <button id="home-send" class="big primary" data-event-click="accounts_send()" data-attrif-disabled="!can_send">Send</button>
-            <button id="home-receive" class="big" data-event-click="accounts_receive()" data-attrif-disabled="!can_receive">Receive</button>
-            <span class="hint end">Send pays from an account this wallet holds keys for; Receive shows the number to be paid on.</span>
+          <div class="actions">
+            <button id="home-send" class="big primary" data-event-click="accounts_send()" data-attrif-disabled="!can_send">{{i18n:common.send}}</button>
+            <button id="home-receive" class="big" data-event-click="accounts_receive()" data-attrif-disabled="!can_receive">{{i18n:common.receive}}</button>
           </div>
         </div>
         <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
@@ -47,18 +43,18 @@
       </div>
       <div class="card">
         <div class="card-head">
-          <h2>Your accounts</h2>
+          <h2>{{i18n:accounts.yours}}</h2>
           <span class="spinner" id="accounts-reading" data-if="busy"></span>
-          <button id="accounts-refresh" class="small neutral" data-event-click="accounts_read_again()" data-attrif-disabled="busy">Read again</button>
+          <button id="accounts-refresh" class="small neutral" data-event-click="accounts_read_again()" data-attrif-disabled="busy">{{i18n:common.read_again}}</button>
         </div>
         <div class="tip-facts" id="accounts-tip" data-if="tip.block != ''">
-          <div class="tip-fact"><p class="k">Tip block</p><p class="v">{{tip.block}}</p></div>
-          <div class="tip-fact"><p class="k">Age</p><p class="v" data-class-stale="tip.stale">{{tip.age}}</p></div>
-          <div class="tip-fact"><p class="k">Proof</p><p class="v" data-class-proven="tip.proven" data-class-unproven="!tip.proven">{{tip.proof}}</p></div>
+          <div class="tip-fact"><p class="k">{{i18n:accounts.tip_block}}</p><p class="v">{{tip.block}}</p></div>
+          <div class="tip-fact"><p class="k">{{i18n:accounts.tip_age}}</p><p class="v" data-class-stale="tip.stale">{{tip.age}}</p></div>
+          <div class="tip-fact"><p class="k">{{i18n:accounts.tip_proof}}</p><p class="v" data-class-proven="tip.proven" data-class-unproven="!tip.proven">{{tip.proof}}</p></div>
         </div>
         <p class="warning" id="accounts-tip-note" data-if="tip.note != ''">{{tip.note}}</p>
         <p class="sub" data-if="tip_line != ''">{{tip_line}}</p>
-        <p class="sub" data-if="yours.size == 0">No accounts yet: add your account's number below.</p>
+        <p class="sub" data-if="yours.size == 0">{{i18n:accounts.none}}</p>
         <div data-for="r : yours">
           <div class="list-row" data-attr-id="'account-row-' + r.number" data-event-click="accounts_select(r.number)">
             <span class="avatar">{{r.initial}}</span>
@@ -77,20 +73,20 @@
         </div>
         <div class="fold-group">
           <input type="checkbox" id="fold-add-account" class="fold-toggle"/>
-          <label for="fold-add-account" class="fold" id="accounts-add-open"><span class="grow">+ Add an account</span><span class="chev">&#x203A;</span></label>
+          <label for="fold-add-account" class="fold" id="accounts-add-open"><span class="grow">{{i18n:accounts.add_open}}</span><span class="chev">&#x203A;</span></label>
           <div class="fold-body">
             <div class="row">
               <div class="grow">
-                <label>Its number, or its domain (an issuer's symbol)</label>
+                <label>{{i18n:accounts.add_number}}</label>
                 <input id="account-number" class="field" type="text" data-value="new_number"/>
               </div>
               <div class="grow">
-                <label>A name for it (yours only)</label>
+                <label>{{i18n:accounts.add_name}}</label>
                 <input id="account-label" class="field" type="text" data-value="new_name"/>
               </div>
             </div>
             <div class="actions">
-              <button id="accounts-add" class="primary" data-event-click="accounts_add()">Add</button>
+              <button id="accounts-add" class="primary" data-event-click="accounts_add()">{{i18n:accounts.add}}</button>
               <span class="spinner" data-if="busy"></span>
             </div>
             <p class="error" id="accounts-add-error" data-if="add_error != ''">{{add_error}}</p>
@@ -98,9 +94,8 @@
         </div>
       </div>
       <div class="card watch" id="accounts-watching" data-if="watching.size &gt; 0">
-        <h2>Watching</h2>
-        <p class="sub">Accounts you follow but cannot send from: this wallet holds none of their keys. They are not in
-          your money above.</p>
+        <h2>{{i18n:accounts.watching}}</h2>
+        <p class="sub">{{i18n:accounts.watching_text}}</p>
         <div data-for="r : watching">
           <div class="list-row" data-attr-id="'account-row-' + r.number" data-event-click="accounts_select(r.number)">
             <span class="avatar">{{r.initial}}</span>

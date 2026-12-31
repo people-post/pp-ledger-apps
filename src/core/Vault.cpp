@@ -1,5 +1,7 @@
 #include "core/Vault.h"
 
+#include "core/Localization.h"
+
 #include "core/AtomicFile.h"
 #include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
@@ -257,11 +259,11 @@ std::string Vault::passphraseProblem(std::string_view passphrase) {
   for (const char c : passphrase) {
     const auto byte = static_cast<unsigned char>(c);
     if (byte < 0x20 || byte > 0x7E) {
-      return "The passphrase may use only letters, digits, symbols and spaces (printable ASCII)";
+      return i18n::tr("vault.passphrase_ascii");
     }
   }
   if (passphrase.size() < kMinPassphraseLength) {
-    return "The passphrase needs at least " + std::to_string(kMinPassphraseLength) + " characters";
+    return i18n::tr("vault.passphrase_short", {{"count", std::to_string(kMinPassphraseLength)}});
   }
   return {};
 }
@@ -455,7 +457,7 @@ pp::Roe<std::string> Vault::sign(const std::string &id, const std::string &messa
   return signature;
 }
 
-pp::Roe<std::string> Vault::readFile(const std::string &name) const {
+pp::Roe<std::string> Vault::readFile(const std::string &name, size_t maxBytes) const {
   if (auto ok = requireUnlocked(); !ok) {
     return ok.error();
   }
@@ -467,9 +469,15 @@ pp::Roe<std::string> Vault::readFile(const std::string &name) const {
   if (!std::filesystem::exists(path, ec)) {
     return std::string();
   }
-  auto bytes = apps::readFile(path.string());
+  // Read one byte past the most a file of `maxBytes` seals to, and no further: one that long is refused.
+  constexpr size_t kOverhead = 5 + kNonceBytes + crypto_aead_xchacha20poly1305_ietf_ABYTES;
+  const size_t mostSealed = maxBytes <= SIZE_MAX - kOverhead - 1 ? maxBytes + kOverhead : SIZE_MAX - 1;
+  auto bytes = readFileHead(path.string(), mostSealed + 1);
   if (!bytes) {
     return bytes.error();
+  }
+  if (bytes.value().size() > mostSealed) {
+    return pp::Error("Vault file " + name + " is longer than " + std::to_string(maxBytes) + " bytes");
   }
   if (bytes.value().size() < 5 || std::memcmp(bytes.value().data(), kFileMagic, 4) != 0 ||
       static_cast<uint8_t>(bytes.value()[4]) != kVersion) {
@@ -493,6 +501,41 @@ pp::Roe<void> Vault::writeFile(const std::string &name, const std::string &plain
   sealed.push_back(static_cast<char>(kVersion));
   sealed += seal(dataKey_, plaintext, fileAad("file", name));
   return writeFileAtomic((std::filesystem::path(dir_) / kFilesDir / name).string(), sealed);
+}
+
+pp::Roe<std::vector<std::string>> Vault::listFiles(const std::string &prefix) const {
+  if (auto ok = requireUnlocked(); !ok) {
+    return ok.error();
+  }
+  std::vector<std::string> names;
+  std::error_code ec;
+  const auto filesDir = std::filesystem::path(dir_) / kFilesDir;
+  if (!std::filesystem::exists(filesDir, ec)) {
+    return names;
+  }
+  for (const auto &entry : std::filesystem::directory_iterator(filesDir, ec)) {
+    const std::string name = entry.path().filename().string();
+    if (validName(name) && name.starts_with(prefix)) {
+      names.push_back(name);
+    }
+  }
+  std::sort(names.begin(), names.end());
+  return names;
+}
+
+pp::Roe<void> Vault::removeFile(const std::string &name) {
+  if (auto ok = requireUnlocked(); !ok) {
+    return ok;
+  }
+  if (!validName(name)) {
+    return pp::Error("Not a vault file name: " + name);
+  }
+  std::error_code ec;
+  std::filesystem::remove(std::filesystem::path(dir_) / kFilesDir / name, ec);
+  if (ec) {
+    return pp::Error("Cannot delete vault file " + name + ": " + ec.message());
+  }
+  return {};
 }
 
 pp::Roe<void> Vault::exportBackup(const std::string &path, std::string_view backupPassphrase) const {
