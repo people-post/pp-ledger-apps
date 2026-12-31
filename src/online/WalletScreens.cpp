@@ -132,6 +132,7 @@ void WalletDesk::forgetReadsIfNetworkChanges(const std::optional<pp::ledger::Net
   }
   seen = {};
   selected.reset();
+  removed.reset(); // Undo is offered on the network it was removed on
 }
 
 std::string WalletDesk::load() {
@@ -652,7 +653,8 @@ void AccountsScreen::show() {
 std::string AccountsScreen::order() const {
   const auto &book = desk_.book();
   const auto it = book.card ? book.accountSort.find(book.card->networkId) : book.accountSort.end();
-  return it == book.accountSort.end() ? "added" : it->second;
+  const bool known = it != book.accountSort.end() && (it->second == "name-asc" || it->second == "name-desc");
+  return known ? it->second : "added"; // a value this version does not know reads as the default
 }
 
 void AccountsScreen::sortBy(const std::string &order) {
@@ -674,8 +676,14 @@ void AccountsScreen::sortBy(const std::string &order) {
   show();
 }
 
-void AccountsScreen::keep(AccountRead r, const std::vector<std::string> &held) {
+bool AccountsScreen::keep(AccountRead r, const std::vector<std::string> &held, uint64_t stamp) {
   const uint64_t id = r.id;
+  // A read started earlier never replaces one started later: a refresh that ran while a row's Retry did ends after it.
+  uint64_t &newest = keptRead_[id];
+  if (stamp < newest) {
+    return false;
+  }
+  newest = stamp;
   const AccountFacts f = factsOf(r, held, desk_.seen.symbols, desk_.followed(id));
   WalletDesk::Proven kept;
   if (r.account && r.account->exists) {
@@ -690,6 +698,7 @@ void AccountsScreen::keep(AccountRead r, const std::vector<std::string> &held) {
     desk_.seen.cannotAct.erase(id);
   }
   desk_.seen.reads[id] = std::move(r);
+  return true;
 }
 
 void AccountsScreen::queueCheck(const AccountRead &r, const std::vector<std::string> &held) {
@@ -708,10 +717,11 @@ void AccountsScreen::queueCheck(const AccountRead &r, const std::vector<std::str
   waiting_.push_back({r.id, named, shape, checkLines(check)});
 }
 
-void AccountsScreen::readOne(uint64_t id, std::function<void(AccountRead *)> done) {
+void AccountsScreen::readOne(uint64_t id, std::function<void(AccountRead *, uint64_t)> done) {
   auto verifier = desk_.verifier();
+  const uint64_t stamp = ++readCount_;
   if (!verifier) {
-    done(nullptr);
+    done(nullptr, stamp);
     return;
   }
   auto r = std::make_shared<AccountRead>();
@@ -722,9 +732,9 @@ void AccountsScreen::readOne(uint64_t id, std::function<void(AccountRead *)> don
         readSymbols(*verifier, link, {*r}, *symbols);
         return "";
       },
-      [this, verifier, r, symbols, id, done](const std::string &error) {
+      [this, verifier, r, symbols, id, done, stamp](const std::string &error) {
         if (verifier != desk_.verifier()) {
-          done(nullptr);
+          done(nullptr, stamp);
           return;
         }
         if (!error.empty() && r->error.empty() && !r->account) {
@@ -733,7 +743,7 @@ void AccountsScreen::readOne(uint64_t id, std::function<void(AccountRead *)> don
         for (const auto &[token, symbol] : *symbols) {
           desk_.seen.symbols[token] = symbol;
         }
-        done(r.get());
+        done(r.get(), stamp);
       });
 }
 
@@ -756,7 +766,7 @@ void AccountsScreen::retry(const std::string &number) {
   }
   const uint64_t account = *id;
   say("", i18n::tr("accounts.reading", {{"id", number}}));
-  readOne(account, [this, account](AccountRead *r) {
+  readOne(account, [this, account](AccountRead *r, uint64_t stamp) {
     reading_.erase(account);
     if (!r) {
       // Another network was pinned meanwhile: this read is of the old one.
@@ -765,17 +775,23 @@ void AccountsScreen::retry(const std::string &number) {
       }
       return;
     }
-    if (desk_.followed(account)) { // not removed while it read
-      const auto held = heldKeys(session_);
-      waiting_.erase(std::remove_if(waiting_.begin(), waiting_.end(), [&](const Waiting &w) { return w.id == account; }),
-                     waiting_.end());
-      queueCheck(*r, held);
-      keep(std::move(*r), held);
-    }
-    showCheck();
-    show();
-    say("", "");
+    tookOne(std::move(*r), stamp);
   });
+}
+
+void AccountsScreen::tookOne(AccountRead r, uint64_t stamp) {
+  const uint64_t id = r.id;
+  if (desk_.followed(id)) { // not removed while it read
+    const auto held = heldKeys(session_);
+    if (keep(std::move(r), held, stamp)) {
+      waiting_.erase(std::remove_if(waiting_.begin(), waiting_.end(), [&](const Waiting &w) { return w.id == id; }),
+                     waiting_.end());
+      queueCheck(desk_.seen.reads[id], held);
+    }
+  }
+  showCheck();
+  show();
+  say("", "");
 }
 
 void AccountsScreen::read() {
@@ -784,6 +800,7 @@ void AccountsScreen::read() {
     return;
   }
   view_.busy = true;
+  const uint64_t stamp = ++readCount_;
   say("", desk_.book().accounts.empty() ? "" : i18n::tr("wallet.proving_all"));
   auto reads = std::make_shared<std::vector<AccountRead>>();
   auto tip = std::make_shared<std::optional<net::VerifiedTip>>();
@@ -807,7 +824,7 @@ void AccountsScreen::read() {
         readSymbols(*verifier, link, *reads, *symbols);
         return "";
       },
-      [this, verifier, ids, reads, tip, tipError, symbols](const std::string &error) {
+      [this, verifier, ids, reads, tip, tipError, symbols, stamp](const std::string &error) {
         view_.busy = false;
         if (verifier != desk_.verifier()) {
           // Another network was pinned meanwhile: this read is of the old one. A show while it ran found the page
@@ -827,7 +844,7 @@ void AccountsScreen::read() {
         }
         // Per account, not cleared whole: an account added while this read ran keeps its own entry.
         for (size_t i = 0; i < ids.size(); ++i) {
-          keep(i < reads->size() ? (*reads)[i] : AccountRead{ids[i], std::nullopt, error, false, "", 0}, held);
+          keep(i < reads->size() ? (*reads)[i] : AccountRead{ids[i], std::nullopt, error, false, "", 0}, held, stamp);
         }
         // WL015: every account proven with a key of the wallet's, against its own rule; one that breaks it is asked
         // about unless the person accepted it as it is.
@@ -919,24 +936,17 @@ void AccountsScreen::add() {
       say(i18n::tr("wallet.pin_first"));
       return;
     }
-    say("", i18n::tr("accounts.reading", {{"id", number}}));
     if (!reading_.insert(id).second) {
-      return;
+      return; // read already (a Retry of its earlier row)
     }
-    readOne(id, [this, id](AccountRead *r) {
+    say("", i18n::tr("accounts.reading", {{"id", number}}));
+    readOne(id, [this, id](AccountRead *r, uint64_t stamp) {
       reading_.erase(id);
       if (!r) {
         say(i18n::tr("accounts.network_changed"));
         return;
       }
-      if (desk_.followed(id)) { // not removed while it read
-        const auto held = heldKeys(session_);
-        queueCheck(*r, held);
-        keep(std::move(*r), held);
-      }
-      showCheck();
-      show();
-      say("", "");
+      tookOne(std::move(*r), stamp);
     });
   };
   if (auto id = parseNumber(typed)) {

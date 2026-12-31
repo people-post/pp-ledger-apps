@@ -146,9 +146,14 @@ private:
    * Read account `id` alone and call `done` with the read, or with null when another network was pinned meanwhile
    * (the read is of the old one). Independent of read(): neither waits for the other.
    */
-  void readOne(uint64_t id, std::function<void(AccountRead *)> done);
-  /** Keep a read in the desk: what it proved, and which accounts the vault cannot act for. */
-  void keep(AccountRead read, const std::vector<std::string> &held);
+  void readOne(uint64_t id, std::function<void(AccountRead *, uint64_t stamp)> done);
+  /** A read of one account done (readOne): kept, asked about (WL015), and the page shown again. */
+  void tookOne(AccountRead read, uint64_t stamp);
+  /**
+   * Keep a read in the desk: what it proved, and which accounts the vault cannot act for. False, and nothing kept,
+   * when a read started later (a higher `stamp`) is kept already.
+   */
+  bool keep(AccountRead read, const std::vector<std::string> &held, uint64_t stamp);
   /** WL015 for a read: queue the account for the person's answer when it breaks the wallet's rule unaccepted. */
   void queueCheck(const AccountRead &read, const std::vector<std::string> &held);
   /** The order of the lists on the pinned network: "added" (the default), "name-asc" or "name-desc". */
@@ -178,6 +183,10 @@ private:
   std::set<uint64_t> reading_;
   /** A domain is being looked up for an add. */
   bool adding_{false};
+  /** Reads started, counted: each read's stamp. */
+  uint64_t readCount_{0};
+  /** The stamp of the read kept for each account. */
+  std::map<uint64_t, uint64_t> keptRead_;
 };
 
 /**
