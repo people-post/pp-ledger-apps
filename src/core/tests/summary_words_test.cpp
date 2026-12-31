@@ -183,6 +183,14 @@ TEST(SummaryWordsTest, AValueIsShownExactlyAsWrittenInsideASpacedSentence) {
   const apps::SaidSummary said = apps::saySummary(s);
   ASSERT_TRUE(said.inLanguage);
   EXPECT_EQ(said.headline, "从王 小明向储备 金发送 5") << "two names that differ by a space never read the same";
+
+  const std::string longer = "\xF0\x8E\x80\x81王 小明"; // a longer spelling of a mark's code point, then a name
+  s.headline = "Send 5 from " + longer + " to 储备 金";
+  s.keyed.headline = op::Phrase{
+      "op.transfer.headline", {{"amount", data("5")}, {"from", data(longer)}, {"to", data("储备 金")}}, s.headline};
+  const apps::SaidSummary held = apps::saySummary(s);
+  ASSERT_TRUE(held.inLanguage);
+  EXPECT_NE(held.headline.find(longer), std::string::npos) << "the value as written: " << held.headline;
 }
 
 TEST(SummaryWordsTest, APhraseIsFoundInsideAnother) {

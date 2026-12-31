@@ -145,5 +145,14 @@ TEST(LocalizationTest, ChineseHasNoSpaceBetweenChineseWordsAndOneBesideLatinAndD
   EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 " + name + " 发送"), "从王 小明发送")
       << "a value reads as written; the joins round it go by its first and last characters";
   EXPECT_EQ(apps::i18n::spacedFor("en", "from " + name), "from 王 小明") << "the marks go in any language";
+  // A mark is its exact bytes: a longer spelling of the same code point inside a value is the value's own text.
+  for (const std::string &longer : {std::string("\xF0\x8E\x80\x81"), std::string("\xF0\x8E\x80\x80")}) {
+    const std::string value = longer + "王 小明";
+    const std::string held = std::string(apps::i18n::kValueOpen) + value + apps::i18n::kValueClose;
+    EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 " + held + " 发送"), "从 " + value + "发送")
+        << "the value as written, its space too";
+  }
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 \xE0\x80\xA0 发送"), "从 \xE0\x80\xA0 发送")
+      << "a longer spelling is never read as a character it was not written as";
   EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", std::string("\xE4 \xE4")), std::string("\xE4 \xE4")) << "a broken byte reads as itself";
 }

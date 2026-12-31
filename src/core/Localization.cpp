@@ -187,7 +187,11 @@ std::string Catalog::text(const std::string &key, const std::map<std::string, st
 
 namespace {
 
-/** The code point at `text[at]` (UTF-8) and its length; a byte that starts none reads as itself, one byte. */
+/**
+ * The code point at `text[at]` (UTF-8) and its length. A byte that starts none, and any form that is not the
+ * shortest or not a code point (a surrogate, past U+10FFFF), reads as its first byte alone: it is never a character
+ * it was not written as.
+ */
 std::pair<char32_t, size_t> codePointAt(const std::string &text, size_t at) {
   const auto byte = [&text](size_t i) { return static_cast<unsigned char>(text[i]); };
   const unsigned char first = byte(at);
@@ -202,6 +206,10 @@ std::pair<char32_t, size_t> codePointAt(const std::string &text, size_t at) {
     }
     point = static_cast<char32_t>((point << 6) | (byte(at + i) & 0x3FU));
   }
+  const char32_t least = length == 2 ? 0x80 : length == 3 ? 0x800 : 0x10000;
+  if (point < least || point > 0x10FFFF || (point >= 0xD800 && point <= 0xDFFF)) {
+    return {first, 1};
+  }
   return {point, length};
 }
 
@@ -214,19 +222,19 @@ bool wide(char32_t point) {
 } // namespace
 
 std::string spacedFor(const std::string &language, const std::string &text) {
-  constexpr char32_t open = 0xE000;
-  constexpr char32_t close = 0xE001;
+  // The marks are found by their exact bytes, the ones marked() puts in: decoding decides only what is wide.
+  const std::string open = kValueOpen; // three bytes, as kValueClose
+  const std::string close = kValueClose;
+  const auto markAt = [&](size_t at) {
+    return text.compare(at, open.size(), open) == 0 || text.compare(at, close.size(), close) == 0;
+  };
   const bool chinese = language.rfind("zh", 0) == 0;
   // The first code point at or after `at` that is not a mark: what a space there stands beside.
-  const auto nextShown = [&text](size_t at) -> char32_t {
-    while (at < text.size()) {
-      const auto [point, length] = codePointAt(text, at);
-      if (point != open && point != close) {
-        return point;
-      }
-      at += length;
+  const auto nextShown = [&](size_t at) -> char32_t {
+    while (at < text.size() && markAt(at)) {
+      at += open.size();
     }
-    return 0;
+    return at < text.size() ? codePointAt(text, at).first : 0;
   };
   std::string out;
   out.reserve(text.size());
@@ -245,14 +253,15 @@ std::string spacedFor(const std::string &language, const std::string &text) {
       at = end;
       continue;
     }
-    const auto [point, length] = codePointAt(text, at);
-    at += length;
-    if (point == open || point == close) {
-      inValue = point == open;
+    if (markAt(at)) {
+      inValue = text.compare(at, open.size(), open) == 0;
+      at += open.size();
       continue;
     }
-    out.append(text, at - length, length);
+    const auto [point, length] = codePointAt(text, at);
+    out.append(text, at, length);
     before = point;
+    at += length;
   }
   return out;
 }
