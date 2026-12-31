@@ -154,6 +154,7 @@ void WalletDesk::forgetReadsIfNetworkChanges(const std::optional<pp::ledger::Net
   }
   seen = {};
   selected.reset();
+  removed.reset(); // Undo is offered on the network it was removed on
 }
 
 std::string WalletDesk::load() {
@@ -203,9 +204,20 @@ AccountRead readAccount(net::Verifier &verifier, net::ChainLink &link, uint64_t 
   if (chain) {
     r.epochSeconds = net::epochSeconds(chain.value());
   }
-  if (chain && state && account.value().exists) {
-    if (auto fee = net::renewalFee(chain.value(), id, state.value())) {
+  if (account.value().exists) {
+    // Said either way: an empty line reads as "free" when it only means the fee could not be worked out.
+    std::string why;
+    if (!chain) {
+      why = chain.error().message;
+    } else if (!state) {
+      why = state.error().message;
+    } else if (auto fee = net::renewalFee(chain.value(), id, state.value())) {
       r.renewal = i18n::tr("wallet.renewal", {{"amount", amountText(fee.value(), pp::ledger::AccountIds::ID_GENESIS)}});
+    } else {
+      why = fee.error().message;
+    }
+    if (r.renewal.empty()) {
+      r.renewal = i18n::tr("wallet.renewal_unknown", {{"why", why}});
     }
   }
   return r;
@@ -290,8 +302,28 @@ std::string signedAmount(int64_t amount, uint64_t token) {
   return (amount < 0 ? "-" : "") + inUnits(magnitude(amount), token);
 }
 
+/** a's name as the lists show it, folded for ordering. */
+std::string sortKey(const wallet::FollowedAccount &a) {
+  std::string key = a.label.empty() ? i18n::tr("wallet.account_default") : a.label;
+  std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return key;
+}
+
+/** `accounts` as `order` says; ties keep the order added. */
+void orderAccounts(std::vector<wallet::FollowedAccount> &accounts, const std::string &order) {
+  if (order == "name-asc") {
+    std::stable_sort(accounts.begin(), accounts.end(),
+                     [](const auto &a, const auto &b) { return sortKey(a) < sortKey(b); });
+  } else if (order == "name-desc") {
+    std::stable_sort(accounts.begin(), accounts.end(),
+                     [](const auto &a, const auto &b) { return sortKey(b) < sortKey(a); });
+  }
+}
+
 /** What one read says of an account, for both of its pages. */
 struct AccountFacts {
+  /** Not read for lack of an answer (or the node backing off): said in plain words, and the row offers Retry. */
+  std::string retryLine;
   views::ProofBadge badge{views::ProofBadge::NoAnswer};
   std::string badgeText;
   std::string proofLine;
@@ -336,9 +368,17 @@ AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
   AccountFacts f;
   f.howProven = {i18n::tr("wallet.how_proven.start"), i18n::tr("wallet.how_proven.limits")};
   if (!r.account) {
+    const bool backoff = !r.doesNotCheck && net::inBackoff(r.error);
+    if (!r.doesNotCheck) {
+      f.retryLine = i18n::tr(backoff ? "wallet.backing_off" : "wallet.no_answer");
+    }
     f.badge = r.doesNotCheck ? views::ProofBadge::DoesNotCheck : views::ProofBadge::NoAnswer;
-    f.badgeText = i18n::tr(r.doesNotCheck ? "wallet.badge.does_not_check" : "wallet.badge.no_answer");
-    f.proofLine = i18n::tr("wallet.not_proven", {{"error", r.error}});
+    f.badgeText = i18n::tr(r.doesNotCheck ? "wallet.badge.does_not_check"
+                           : backoff      ? "wallet.badge.backing_off"
+                                          : "wallet.badge.no_answer");
+    f.proofLine = r.doesNotCheck ? i18n::tr("wallet.not_proven", {{"error", r.error}})
+                  : backoff      ? i18n::tr("wallet.backing_off")
+                                 : i18n::tr("wallet.no_answer_why", {{"error", r.error}});
     f.howProven.push_back(i18n::tr(r.doesNotCheck ? "wallet.how_proven.did_not_check" : "wallet.how_proven.no_answer"));
     return f;
   }
@@ -459,15 +499,55 @@ std::string WalletDesk::nameOf(uint64_t id) const {
   return "";
 }
 
+std::string WalletDesk::rename(uint64_t id, const std::string &label) {
+  for (auto &a : book_.accounts) {
+    if (a.id == id) {
+      const std::string before = a.label;
+      a.label = label;
+      if (auto saved = save(); !saved) {
+        a.label = before;
+        return saved.error().message;
+      }
+      return "";
+    }
+  }
+  return i18n::tr("wallet.not_listed");
+}
+
+std::string WalletDesk::restore() {
+  if (!removed) {
+    return "";
+  }
+  auto &accounts = book_.accounts;
+  if (followed(removed->account.id)) {
+    removed.reset();
+    return "";
+  }
+  const auto before = accounts;
+  accounts.insert(accounts.begin() + std::min(removed->index, accounts.size()), removed->account);
+  if (auto saved = save(); !saved) {
+    accounts = before;
+    return saved.error().message;
+  }
+  removed.reset();
+  return "";
+}
+
 std::string WalletDesk::remove(uint64_t id) {
   auto &accounts = book_.accounts;
   const auto before = accounts;
+  const auto at = std::find_if(accounts.begin(), accounts.end(), [&](const wallet::FollowedAccount &a) { return a.id == id; });
+  const std::optional<Removed> gone =
+      at == accounts.end() ? std::nullopt : std::optional<Removed>(Removed{static_cast<size_t>(at - accounts.begin()), *at});
   accounts.erase(std::remove_if(accounts.begin(), accounts.end(),
                                 [&](const wallet::FollowedAccount &a) { return a.id == id; }),
                  accounts.end());
   if (auto saved = save(); !saved) {
     accounts = before;
     return saved.error().message;
+  }
+  if (gone) {
+    removed = gone;
   }
   seen.reads.erase(id);
   seen.cannotAct.erase(id);
@@ -514,7 +594,13 @@ void AccountsScreen::show() {
   size_t proven = 0;
   size_t unknown = 0;
   std::map<uint64_t, int64_t> tokens;
-  for (const auto &a : desk_.book().accounts) {
+  view_.sort = order();
+  view_.undoLine = desk_.removed
+                       ? i18n::tr("accounts.removed", {{"name", accountName(desk_.removed->account.id, desk_.removed->account.label)}})
+                       : "";
+  auto accounts = desk_.book().accounts;
+  orderAccounts(accounts, view_.sort);
+  for (const auto &a : accounts) {
     views::AccountRow row;
     row.number = std::to_string(a.id);
     row.name = a.label.empty() ? i18n::tr("wallet.account_default") : a.label;
@@ -534,6 +620,7 @@ void AccountsScreen::show() {
     row.badge = f.badge;
     row.badgeText = f.badgeText;
     row.alert = f.alert;
+    row.retryLine = f.retryLine;
     if (f.watched) {
       view_.watching.push_back(std::move(row));
       continue;
@@ -587,12 +674,167 @@ void AccountsScreen::show() {
   refresh();
 }
 
+std::string AccountsScreen::order() const {
+  const auto &book = desk_.book();
+  const auto it = book.card ? book.accountSort.find(book.card->networkId) : book.accountSort.end();
+  const bool known = it != book.accountSort.end() && (it->second == "name-asc" || it->second == "name-desc");
+  return known ? it->second : "added"; // a value this version does not know reads as the default
+}
+
+void AccountsScreen::sortBy(const std::string &order) {
+  auto &book = desk_.book();
+  if (!book.card || (order != "added" && order != "name-asc" && order != "name-desc") || order == this->order()) {
+    return;
+  }
+  const auto before = book.accountSort;
+  if (order == "added") {
+    book.accountSort.erase(book.card->networkId);
+  } else {
+    book.accountSort[book.card->networkId] = order;
+  }
+  if (auto saved = desk_.save(); !saved) {
+    book.accountSort = before;
+    say(saved.error().message);
+    return;
+  }
+  show();
+}
+
+bool AccountsScreen::keep(AccountRead r, const std::vector<std::string> &held, uint64_t stamp) {
+  const uint64_t id = r.id;
+  // A read started earlier never replaces one started later: a refresh that ran while a row's Retry did ends after it.
+  if (!stamps_.take(id, stamp)) {
+    return false;
+  }
+  const AccountFacts f = factsOf(r, held, desk_.seen.symbols, desk_.followed(id));
+  WalletDesk::Proven kept;
+  if (r.account && r.account->exists) {
+    kept = {true, "", r.account->wallet.mBalances, desk_.seen.symbols};
+  } else {
+    kept.why = !r.account ? r.error : i18n::tr("wallet.absent_proven");
+  }
+  desk_.remember(id, std::move(kept));
+  if (f.proven && !f.canAct) {
+    desk_.seen.cannotAct.insert(id);
+  } else {
+    desk_.seen.cannotAct.erase(id);
+  }
+  desk_.seen.reads[id] = std::move(r);
+  return true;
+}
+
+void AccountsScreen::queueCheck(const AccountRead &r, const std::vector<std::string> &held) {
+  const auto *listed = desk_.followed(r.id);
+  if (!listed || !r.account || !r.account->exists) {
+    return;
+  }
+  const auto check = net::checkAccountRule(r.account->wallet, held);
+  if (!waitsForAnswer(check, r.account->wallet, listed)) {
+    return; // someone else's (its page says so), as the wallet opens accounts, or kept as it is
+  }
+  const std::string shape = net::accountShape(r.account->wallet);
+  const std::string named =
+      listed->label.empty() ? i18n::tr("wallet.account_n", {{"id", std::to_string(r.id)}})
+                            : i18n::tr("wallet.account_n_named", {{"id", std::to_string(r.id)}, {"name", listed->label}});
+  waiting_.push_back({r.id, named, shape, checkLines(check)});
+}
+
+void AccountsScreen::queueChecks(const std::vector<std::string> &held) {
+  waiting_.clear();
+  for (const auto &account : desk_.book().accounts) {
+    if (const auto it = desk_.seen.reads.find(account.id); it != desk_.seen.reads.end()) {
+      queueCheck(it->second, held);
+    }
+  }
+}
+
+void AccountsScreen::readOne(uint64_t id, std::function<void(AccountRead *, uint64_t)> done) {
+  auto verifier = desk_.verifier();
+  const uint64_t stamp = stamps_.start();
+  if (!verifier) {
+    done(nullptr, stamp);
+    return;
+  }
+  auto r = std::make_shared<AccountRead>();
+  auto symbols = std::make_shared<std::map<uint64_t, std::string>>();
+  online_.withChain(
+      [verifier, r, symbols, id](net::ChainLink &link) -> std::string {
+        *r = readAccount(*verifier, link, id);
+        readSymbols(*verifier, link, {*r}, *symbols);
+        return "";
+      },
+      [this, verifier, r, symbols, done, stamp](const std::string &error) {
+        if (verifier != desk_.verifier()) {
+          done(nullptr, stamp);
+          return;
+        }
+        if (!error.empty() && r->error.empty() && !r->account) {
+          r->error = error;
+        }
+        for (const auto &[token, symbol] : *symbols) {
+          desk_.seen.symbols[token] = symbol;
+        }
+        done(r.get(), stamp);
+      });
+}
+
+void AccountsScreen::undoRemove() {
+  const std::optional<uint64_t> id = desk_.removed ? std::optional<uint64_t>(desk_.removed->account.id) : std::nullopt;
+  if (const std::string error = desk_.restore(); !error.empty()) {
+    say(error);
+    return;
+  }
+  show();
+  if (id) {
+    retry(std::to_string(*id));
+  }
+}
+
+void AccountsScreen::retry(const std::string &number) {
+  const auto id = numberOf(number);
+  if (!id || !desk_.followed(*id) || !desk_.verifier() || !reading_.insert(*id).second) {
+    return;
+  }
+  readingChanged();
+  const uint64_t account = *id;
+  say("", i18n::tr("accounts.reading", {{"id", std::to_string(account)}}));
+  readOne(account, [this, account](AccountRead *r, uint64_t stamp) {
+    reading_.erase(account);
+    readingChanged();
+    if (!r) {
+      // Another network was pinned meanwhile: this read is of the old one.
+      if (app_->shown() == this) {
+        read();
+      }
+      return;
+    }
+    tookOne(std::move(*r), stamp);
+  });
+}
+
+void AccountsScreen::tookOne(AccountRead r, uint64_t stamp) {
+  const uint64_t id = r.id;
+  if (desk_.followed(id)) { // not removed while it read
+    const auto held = heldKeys(session_);
+    if (keep(std::move(r), held, stamp)) {
+      queueChecks(held);
+    }
+  }
+  showCheck();
+  show();
+  // Only this read's own notice goes: a Read again under way keeps its notice, and an error stays said.
+  if (view_.notice == i18n::tr("accounts.reading", {{"id", std::to_string(id)}})) {
+    say(view_.error, "");
+  }
+}
+
 void AccountsScreen::read() {
   auto verifier = desk_.verifier();
   if (!verifier || view_.busy) {
     return;
   }
   view_.busy = true;
+  const uint64_t stamp = stamps_.start();
   say("", desk_.book().accounts.empty() ? "" : i18n::tr("wallet.proving_all"));
   auto reads = std::make_shared<std::vector<AccountRead>>();
   auto tip = std::make_shared<std::optional<net::VerifiedTip>>();
@@ -616,7 +858,7 @@ void AccountsScreen::read() {
         readSymbols(*verifier, link, *reads, *symbols);
         return "";
       },
-      [this, verifier, ids, reads, tip, tipError, symbols](const std::string &error) {
+      [this, verifier, ids, reads, tip, tipError, symbols, stamp](const std::string &error) {
         view_.busy = false;
         if (verifier != desk_.verifier()) {
           // Another network was pinned meanwhile: this read is of the old one. A show while it ran found the page
@@ -626,49 +868,22 @@ void AccountsScreen::read() {
           }
           return;
         }
+        const std::string tipWhy = tipError->empty() ? error : *tipError;
         tip_ = *tip ? tipFacts(**tip) : views::TipFacts{};
         tipLine_ = *tip ? std::string()
-                        : i18n::tr("wallet.tip_not_verified", {{"error", tipError->empty() ? error : *tipError}});
+                   : net::inBackoff(tipWhy) ? i18n::tr("wallet.backing_off")
+                                            : i18n::tr("wallet.tip_not_verified", {{"error", tipWhy}});
         const auto held = heldKeys(session_);
         for (const auto &[token, symbol] : *symbols) {
           desk_.seen.symbols[token] = symbol;
         }
-        desk_.seen.cannotAct.clear();
+        // Per account, not cleared whole: an account added while this read ran keeps its own entry.
         for (size_t i = 0; i < ids.size(); ++i) {
-          AccountRead r = i < reads->size() ? (*reads)[i] : AccountRead{ids[i], std::nullopt, error, false, "", 0};
-          const AccountFacts f = factsOf(r, held, desk_.seen.symbols, desk_.followed(ids[i]));
-          WalletDesk::Proven kept;
-          if (r.account && r.account->exists) {
-            kept = {true, "", r.account->wallet.mBalances, desk_.seen.symbols};
-          } else {
-            kept.why = !r.account ? r.error : i18n::tr("wallet.absent_proven");
-          }
-          desk_.remember(ids[i], std::move(kept));
-          if (f.proven && !f.canAct) {
-            desk_.seen.cannotAct.insert(ids[i]);
-          }
-          desk_.seen.reads[ids[i]] = std::move(r);
+          keep(i < reads->size() ? (*reads)[i] : AccountRead{ids[i], std::nullopt, error, false, "", 0}, held, stamp);
         }
         // WL015: every account proven with a key of the wallet's, against its own rule; one that breaks it is asked
         // about unless the person accepted it as it is.
-        const auto &book = desk_.book().accounts;
-        waiting_.clear();
-        for (const auto &r : *reads) {
-          const auto it = std::find_if(book.begin(), book.end(),
-                                       [&](const wallet::FollowedAccount &a) { return a.id == r.id; });
-          if (it == book.end() || !r.account || !r.account->exists) {
-            continue;
-          }
-          const auto check = net::checkAccountRule(r.account->wallet, held);
-          if (!waitsForAnswer(check, r.account->wallet, &*it)) {
-            continue; // someone else's (its page says so), as the wallet opens accounts, or kept as it is
-          }
-          const std::string shape = net::accountShape(r.account->wallet);
-          const std::string named =
-              it->label.empty() ? i18n::tr("wallet.account_n", {{"id", std::to_string(r.id)}})
-                                : i18n::tr("wallet.account_n_named", {{"id", std::to_string(r.id)}, {"name", it->label}});
-          waiting_.push_back({r.id, named, shape, checkLines(check)});
-        }
+        queueChecks(held);
         showCheck();
         show();
         say(error.empty() ? "" : i18n::tr("common.sentence", {{"text", error}}));
@@ -722,8 +937,10 @@ void AccountsScreen::removeChecked() {
   waiting_.erase(waiting_.begin());
   showCheck();
   show();
-  say("", i18n::tr("wallet.removed", {{"id", std::to_string(id)}}));
+  say("", ""); // the undo line says it, with its Undo
 }
+
+void AccountsScreen::readingChanged() { view_.reading = adding_ || !reading_.empty(); }
 
 void AccountsScreen::sayAdd(const std::string &error) {
   view_.addError = error;
@@ -737,21 +954,41 @@ void AccountsScreen::add() {
     sayAdd(i18n::tr("wallet.add.type"));
     return;
   }
-  auto follow = [this](uint64_t id) {
-    auto &accounts = desk_.book().accounts;
-    if (std::any_of(accounts.begin(), accounts.end(), [&](const wallet::FollowedAccount &a) { return a.id == id; })) {
+  // The account joins the list whether or not it exists yet (a number about to be opened can be watched); only it is read.
+  auto follow = [this, name = trimmed(view_.newName)](uint64_t id) {
+    if (desk_.followed(id)) {
       sayAdd(i18n::tr("wallet.add.listed"));
       return;
     }
-    accounts.push_back({id, trimmed(view_.newName)});
+    auto &accounts = desk_.book().accounts;
+    accounts.push_back({id, name});
     if (auto saved = desk_.save(); !saved) {
       accounts.pop_back();
       sayAdd(saved.error().message);
       return;
     }
+    desk_.removed.reset();
     view_.newNumber.clear();
     view_.newName.clear();
-    willShow();
+    show();
+    if (!desk_.verifier()) {
+      say(i18n::tr("wallet.pin_first"));
+      return;
+    }
+    if (!reading_.insert(id).second) {
+      return; // read already (a Retry of its earlier row)
+    }
+    readingChanged();
+    say("", i18n::tr("accounts.reading", {{"id", std::to_string(id)}}));
+    readOne(id, [this, id](AccountRead *r, uint64_t stamp) {
+      reading_.erase(id);
+      readingChanged();
+      if (!r) {
+        say(i18n::tr("accounts.network_changed"));
+        return;
+      }
+      tookOne(std::move(*r), stamp);
+    });
   };
   if (auto id = parseNumber(typed)) {
     follow(id.value());
@@ -759,10 +996,11 @@ void AccountsScreen::add() {
   }
   // A domain: the account it names, proven.
   auto verifier = desk_.verifier();
-  if (!verifier || view_.busy) {
+  if (!verifier || adding_) {
     return;
   }
-  view_.busy = true;
+  adding_ = true;
+  readingChanged();
   say("", i18n::tr("wallet.add.proving", {{"typed", typed}}));
   auto found = std::make_shared<uint64_t>(0);
   online_.withChain(
@@ -775,7 +1013,8 @@ void AccountsScreen::add() {
         return "";
       },
       [this, verifier, found, follow](const std::string &error) {
-        view_.busy = false;
+        adding_ = false;
+        readingChanged();
         if (verifier != desk_.verifier()) {
           say(i18n::tr("wallet.add.network_changed"));
           return; // the id is the old network's
@@ -796,6 +1035,7 @@ void AccountsScreen::select(const std::string &number) {
     return;
   }
   desk_.selected = *id;
+  desk_.removed.reset();
   session_.navigate("account");
 }
 
@@ -833,6 +1073,7 @@ void AccountScreen::willShow() {
     activityError_.clear();
   }
   id_ = *desk_.selected;
+  view_.renaming = false;
   view_.error.clear();
   view_.notice.clear();
   show();
@@ -933,6 +1174,28 @@ void AccountScreen::remove() {
     return;
   }
   session_.navigate("accounts");
+}
+
+void AccountScreen::rename() {
+  view_.renaming = true;
+  view_.newName = desk_.nameOf(id_);
+  refresh();
+}
+
+void AccountScreen::cancelRename() {
+  view_.renaming = false;
+  refresh();
+}
+
+void AccountScreen::saveName() {
+  if (const std::string error = desk_.rename(id_, trimmed(view_.newName)); !error.empty()) {
+    view_.error = error;
+    refresh();
+    return;
+  }
+  view_.renaming = false;
+  view_.error.clear();
+  show();
 }
 
 void AccountScreen::copyNumber() {

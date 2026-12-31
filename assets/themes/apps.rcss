@@ -379,6 +379,7 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .choices { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8dp; justify-content: center; margin: 14dp 0 0 0; }
 .choices > button { margin: 0; }
 button.chosen { background-color: #eff6ff; color: #1d4ed8; }
+button.chosen:hover { background-color: #eff6ff; color: #1d4ed8; }
 /* An Activity row, and a kept operation on Review: like a list row, but the row itself opens nothing. */
 .activity-row, .kept-row { display: flex; flex-direction: row; align-items: center; gap: 14dp; padding: 12dp 4dp;
   border-bottom-width: 1dp; border-bottom-color: #f3f4f6; }

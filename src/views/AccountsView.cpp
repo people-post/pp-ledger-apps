@@ -15,6 +15,7 @@ void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, Accou
     row.RegisterMember("badge", &AccountRow::badgeName);
     row.RegisterMember("badge_text", &AccountRow::badgeText);
     row.RegisterMember("alert", &AccountRow::alert);
+    row.RegisterMember("retry_line", &AccountRow::retryLine);
   }
   model.RegisterArray<std::vector<AccountRow>>();
   if (auto check = model.RegisterStruct<AccountCheck>()) {
@@ -37,6 +38,8 @@ void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, Accou
   model.Bind("can_receive", &view.canReceive);
   model.Bind("yours", &view.yours);
   model.Bind("watching", &view.watching);
+  model.Bind("undo_line", &view.undoLine);
+  model.Bind("sort", &view.sort);
   model.Bind("check", &view.check);
   model.Bind("new_number", &view.newNumber);
   model.Bind("new_name", &view.newName);
@@ -44,6 +47,7 @@ void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, Accou
   model.Bind("error", &view.error);
   model.Bind("notice", &view.notice);
   model.Bind("busy", &view.busy);
+  model.Bind("reading", &view.reading);
   // An action the view calls with no argument.
   const auto plain = [&actions](void (AccountsActions::*action)()) {
     return [&actions, action](ui::DataModelHandle, ui::Event &, const ui::VariantList &) { (actions.*action)(); };
@@ -54,6 +58,11 @@ void bindAccountsView(ui::DataModelConstructor &model, AccountsView &view, Accou
   model.BindEventCallback("accounts_read_again", plain(&AccountsActions::readAgain));
   model.BindEventCallback("accounts_keep_checked", plain(&AccountsActions::keepChecked));
   model.BindEventCallback("accounts_remove_checked", plain(&AccountsActions::removeChecked));
+  model.BindEventCallback("accounts_undo", plain(&AccountsActions::undoRemove));
+  model.BindEventCallback("accounts_retry",
+                          withString([&actions](const std::string &number) { actions.retry(number); }));
+  model.BindEventCallback("accounts_sort",
+                          withString([&actions](const std::string &order) { actions.sortBy(order); }));
   model.BindEventCallback("accounts_select",
                           withString([&actions](const std::string &number) { actions.select(number); }));
 }

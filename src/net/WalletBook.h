@@ -9,6 +9,7 @@
 #include "ledger/client/NetworkCard.h"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -93,6 +94,8 @@ struct WalletBook {
   /** The network pinned: none until the person pins one. */
   std::optional<pp::ledger::NetworkCard> card;
   std::vector<FollowedAccount> accounts;
+  /** How the account lists are ordered, by network id: "name-asc" or "name-desc"; absent: order added. */
+  std::map<std::string, std::string> accountSort;
   /** The attempts to pay requests from this wallet, oldest first. */
   std::vector<PaidRequest> paid;
 
