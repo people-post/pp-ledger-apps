@@ -148,6 +148,20 @@ Money moneyOf(const pp::ledger::operation::Operation &operation) {
   return m;
 }
 
+std::string transferFileName(const pp::ledger::operation::Operation &operation) {
+  const Money m = moneyOf(operation);
+  if (!m.known || m.batch || m.newAccount || !m.amount || !m.to ||
+      pp::ledger::operation::kindOf(operation) != pp::ledger::operation::Kind::Transfer) {
+    return "transfer.ppop";
+  }
+  return "transfer-" + std::to_string(*m.amount) + "-to-" + std::to_string(*m.to) + ".ppop";
+}
+
+bool restatedByCheck(const std::string &key) {
+  return key == "op.line.from" || key == "op.line.funded_by" || key == "op.line.to" || key == "op.line.amount" ||
+         key == "op.line.fee";
+}
+
 std::vector<std::pair<std::string, std::string>> confirmationLines(const TransferFacts &f) {
   using Lines = std::vector<std::pair<std::string, std::string>>;
   const Money &m = f.money;
@@ -161,7 +175,15 @@ std::vector<std::pair<std::string, std::string>> confirmationLines(const Transfe
                                                                    : f.payee);
   const bool everything = f.everything;
   if (sends || everything) {
-    rows.emplace_back(i18n::tr("facts.token"), everything ? i18n::tr("facts.every_token") : unit);
+    // The native token needs no row: the amount names its unit. Another token is named by its symbol and number.
+    if (everything) {
+      rows.emplace_back(i18n::tr("facts.token"), i18n::tr("facts.every_token"));
+    } else if (!native) {
+      rows.emplace_back(i18n::tr("facts.token"),
+                        f.symbol.empty() ? unit
+                                         : i18n::tr("facts.token_named",
+                                                    {{"symbol", f.symbol}, {"id", plainNumber(m.token)}}));
+    }
     rows.emplace_back(i18n::tr("facts.amount"),
                       everything ? i18n::tr("facts.everything") : money(*m.amount, m.token, unit));
   }

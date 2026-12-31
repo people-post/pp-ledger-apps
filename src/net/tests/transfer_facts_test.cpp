@@ -108,6 +108,7 @@ TEST(TransferFactsTest, TokenSendKeepsTheFeeSeparate) {
   f.symbol = "ABCD";
   f.payerToken = 500'000'000;
   f.payeeToken = 7'000'000;
+  EXPECT_EQ(rowOf(f, "Token"), "ABCD (1048600)") << "another token is named by its symbol and its number";
   EXPECT_EQ(rowOf(f, "Amount"), "100 ABCD") << "in the token's own units";
   EXPECT_EQ(rowOf(f, "Fee (the chain's minimum, not selectable)"), "0.0035 " + kPPTokens);
   EXPECT_EQ(rowOf(f, "Total taken from the paying account"), "100 ABCD; 0.0035 " + kPPTokens);
@@ -118,11 +119,9 @@ TEST(TransferFactsTest, TokenSendKeepsTheFeeSeparate) {
 TEST(TransferFactsTest, TheNativeTokensSymbolNamesTheTokenNeverTheUnitOfAnAmount) {
   TransferFacts f = nativeSend();
   f.symbol = "MARK"; // the chain's symbol for the native token: which token, not which unit
-  EXPECT_EQ(rowOf(f, "Token"), "MARK");
+  EXPECT_EQ(rowOf(f, "Token"), "<missing>") << "the amount names the native token's unit: no row names it again";
   for (const auto &[label, value] : confirmationLines(f)) {
-    if (label != "Token") {
-      EXPECT_EQ(value.find("MARK"), std::string::npos) << label << ": " << value;
-    }
+    EXPECT_EQ(value.find("MARK"), std::string::npos) << label << ": " << value;
   }
   EXPECT_EQ(rowOf(f, "Amount"), "100 " + kPPTokens);
   f.money.amount = 1'000'000;

@@ -139,6 +139,7 @@
     "facts.signatures_value": "{needed} of {keys} keys",
     "facts.token": "Token",
     "facts.token_n": "token {id}",
+    "facts.token_named": "{symbol} ({id})",
     "facts.too_much": "more than any account can hold: the chain would refuse it",
     "facts.total": "Total taken from the paying account",
     "facts.total_everything": "everything the account holds, the fees included",

@@ -42,7 +42,7 @@
       </div>
       <div data-if="has_pending">
         <h2>Check it</h2>
-        <div class="facts">
+        <div class="facts" id="transfer-check">
           <div class="item" data-for="line : lines">
             <span class="label">{{line.label}}</span>
             <span class="value">{{line.value}}</span>

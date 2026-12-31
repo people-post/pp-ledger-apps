@@ -44,6 +44,7 @@ private:
   std::string amount_;
   std::string fee_;
   std::shared_ptr<pp::ledger::operation::Operation> pending_;
+  /** The pending operation file's suggested name (transferFileName). */
   std::string suggested_;
   bool hasPending_{false};
   std::vector<Line> lines_;

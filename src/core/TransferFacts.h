@@ -82,4 +82,20 @@ struct TransferFacts {
 /** The labelled rows of the confirmation page. */
 std::vector<std::pair<std::string, std::string>> confirmationLines(const TransferFacts &facts);
 
+/**
+ * The suggested name of a transfer's operation file, from the operation's own record: "transfer-<amount in base
+ * units>-to-<account>.ppop". "transfer.ppop" for anything but one transfer (a batch, another kind, an unreadable
+ * record), so the name never states an amount or a payee the file does not hold.
+ */
+std::string transferFileName(const pp::ledger::operation::Operation &operation);
+
+/**
+ * A summary line the confirmation rows restate, by its label's key: the library's From and Funded by (the record's
+ * payer, which the Paying account row reads from the same field), To, Amount and Fee ("op.line.from",
+ * "op.line.funded_by", "op.line.to", "op.line.amount", "op.line.fee"). A page showing those rows drops these lines;
+ * should the library give them other keys they show twice, which is safe: do not tighten this into a drop by
+ * anything else.
+ */
+bool restatedByCheck(const std::string &key);
+
 } // namespace apps

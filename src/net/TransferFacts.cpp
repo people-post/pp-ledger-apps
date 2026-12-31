@@ -73,15 +73,12 @@ pp::Roe<std::vector<CheckRow>> checkLines(const pp::ledger::operation::Operation
       lines.push_back({std::move(label), std::move(value), ""});
     }
   }
-  // The summary's own To, Amount and Fee lines are dropped by their keys: should the library give them others they
-  // show twice, which is safe; do not tighten this into a silent drop.
-  // The record's own From, Account and Funded by lines stay, so a payer or receiver that differs would show; a
-  // batch's lines list every transfer.
+  // The summary's own lines the rows restate are dropped by their keys (restatedByCheck): its payer, payee, amount
+  // and fee, read from the same record fields as the rows. Its other lines stay; a batch's list every transfer.
   const bool restated = facts && facts->money.known && !facts->everything;
   for (const auto &line : said.lines) {
     const std::string &key = line.keyed.label.key;
-    const bool same = key == "op.line.to" || key == "op.line.amount" || key == "op.line.fee";
-    if (!(restated && same)) {
+    if (!(restated && restatedByCheck(key))) {
       lines.push_back({line.label, line.value, key});
     }
   }

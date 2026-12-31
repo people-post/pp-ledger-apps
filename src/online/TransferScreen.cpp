@@ -65,6 +65,7 @@ void TransferScreen::present(const op::Operation &operation, net::TransferFacts 
     lines_.push_back({std::move(row.label), std::move(row.value)});
   }
   pending_ = std::make_shared<op::Operation>(operation);
+  suggested_ = transferFileName(operation); // from the file's own record, never from the form
   hasPending_ = true;
   refresh();
 }
@@ -82,6 +83,7 @@ void TransferScreen::cancel(ui::DataModelHandle, ui::Event &, const ui::VariantL
 
 void TransferScreen::clearPending() {
   pending_.reset();
+  suggested_.clear();
   hasPending_ = false;
   lines_.clear();
 }
@@ -133,6 +135,9 @@ void TransferScreen::willShow() {
 }
 
 void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
+  if (busy_ || hasPending_) {
+    return; // one operation at a time: the one being made, or the one on its check, is saved or cancelled first
+  }
   auto to = parseNumber(to_);
   auto amount = parseAmountOf(amount_, pp::ledger::AccountIds::ID_GENESIS);
   auto fee = parseAmountOf(fee_, pp::ledger::AccountIds::ID_GENESIS);
@@ -157,7 +162,6 @@ void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::Va
   const uint64_t amountValue = amount.value();
   const uint64_t feeValue = fee.value();
   auto facts = std::make_shared<net::TransferFacts>();
-  suggested_ = "transfer-" + std::to_string(amountValue) + "-to-" + std::to_string(toId) + ".ppop";
   make(
       [=](net::ChainLink &link, net::Verifier &verifier, const net::ChainInfo &chain, int64_t validFor,
           const std::string &notes) -> pp::Roe<op::Operation> {
@@ -211,7 +215,7 @@ void TransferScreen::makeTransfer(ui::DataModelHandle, ui::Event &, const ui::Va
         }
         return transfer;
       },
-      suggested_, [this, facts](const op::Operation &operation) { present(operation, *facts); });
+      "transfer.ppop", [this, facts](const op::Operation &operation) { present(operation, *facts); });
 }
 
 } // namespace apps::online

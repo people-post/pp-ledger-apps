@@ -276,13 +276,18 @@ void ReviewScreen::showOpen() {
   const std::vector<bool> detail = detailLines(summary);
   // A transfer or a new account lists the rows a wallet confirms it with, the balances left out: the Signer reads no
   // chain (AD005). The signature rows are left out too: the page states its deadline, its progress and its signers
-  // itself. Its own To, Amount and Fee lines are restated by those rows, so they are dropped by their keys; should the
-  // library give them others they show twice, which is safe.
+  // itself. Its own To, Amount and Fee lines are restated by those rows, so they are dropped (restatedByCheck).
   TransferFacts facts;
   facts.balances = false;
   facts.signatures = false;
-  if (operation.kind == op::Kind::Transfer || operation.kind == op::Kind::NewAccount) {
+  // The kind is read from the record, as moneyOf reads it. A batch gets no rows: what it moves is its builder's word,
+  // which the Signer does not have, so its fee would read as its total and its own lines would be dropped.
+  const op::Kind kind = op::kindOf(operation);
+  if (kind == op::Kind::Transfer || kind == op::Kind::NewAccount) {
     facts.money = moneyOf(operation);
+  }
+  if (facts.money.batch) {
+    facts.money.known = false;
   }
   if (facts.money.known) {
     facts.payer = facts.money.from ? accountLabel(*facts.money.from) : "";
@@ -292,8 +297,7 @@ void ReviewScreen::showOpen() {
     }
   }
   for (const size_t i : order) {
-    const std::string &key = said.lines[i].keyed.label.key;
-    if (facts.money.known && (key == "op.line.to" || key == "op.line.amount" || key == "op.line.fee")) {
+    if (facts.money.known && restatedByCheck(said.lines[i].keyed.label.key)) {
       continue;
     }
     view_.lines.push_back({said.lines[i].label, namedIn(said.lines[i].value, known), detail[i]});
