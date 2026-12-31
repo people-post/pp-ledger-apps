@@ -54,11 +54,12 @@
         <input id="rules-registered" type="checkbox" data-checked="registered_only" data-attrif-disabled="busy"/>
         <span class="grow">Leave out miners no longer registered</span>
       </div>
-      <div class="row">
+      <div class="actions">
         <button id="rules-preview" class="primary" data-event-click="rules_preview()" data-attrif-disabled="busy">Preview the payouts</button>
         <button id="rules-keep-them" data-event-click="rules_keep()" data-attrif-disabled="busy">Keep as the rules in force</button>
       </div>
-      <p class="notice" data-if="notice != ''">{{notice}}</p>
+      <div class="busy" data-if="busy"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy">{{notice}}</p>
       <p class="error" data-if="error != ''">{{error}}</p>
       <div class="facts">
         <div class="item" data-for="fact : totals">
@@ -70,14 +71,14 @@
         <div class="item">
           <span class="label"><strong>Account</strong></span>
           <span class="grow"><strong>Who</strong></span>
-          <span style="width: 140dp;"><strong>Paid</strong></span>
-          <span style="width: 140dp;"><strong>Last round</strong></span>
+          <span class="w-140"><strong>Paid</strong></span>
+          <span class="w-140"><strong>Last round</strong></span>
         </div>
         <div class="item" data-for="p : payouts">
           <span class="label">{{p.account}}</span>
           <span class="grow">{{p.who}}</span>
-          <span style="width: 140dp;">{{p.amount}}</span>
-          <span class="muted" style="width: 140dp;">{{p.last}}</span>
+          <span class="w-140">{{p.amount}}</span>
+          <span class="muted w-140">{{p.last}}</span>
         </div>
       </div>
     </div>

@@ -33,7 +33,8 @@ public:
   virtual std::string acceptDroppedFiles(const std::vector<std::string> &) { return "This page does not take files."; }
   /**
    * Say why a drop was refused in the page's own error line (its model's "error", its "notice" cleared), until the
-   * next action clears it, and scroll the page to that line.
+   * next action clears it, and scroll the page to that line. A page whose lines follow the card last used (its
+   * model's "where") says it at the top: "where" is cleared, as a drop belongs to no card.
    */
   void dropRefused(const std::string &reason);
 
@@ -63,9 +64,10 @@ private:
   /** Bound in every screen's model (UnitNames.h): "native_units" ("PP tokens") and "units_hint" (unitsHint). */
   std::string nativeUnits_;
   std::string unitsHint_;
-  /** The model's "error", the page's error line, and its "notice"; none when the model has none. */
+  /** The model's "error", the page's error line, its "notice" and its "where"; none when the model has none. */
   std::optional<ui::DataVariable> error_;
   std::optional<ui::DataVariable> notice_;
+  std::optional<ui::DataVariable> where_;
 };
 
 } // namespace apps::ui_host

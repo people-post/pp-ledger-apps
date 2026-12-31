@@ -30,7 +30,7 @@
       <div class="fold-group" data-for="row : rows">
         <input type="checkbox" class="fold-toggle" data-attr-id="'fold-round-' + it_index"/>
         <label class="list-row" data-attr-for="'fold-round-' + it_index">
-          <span class="name" style="width: 60dp;">{{row.number}}</span>
+          <span class="name w-60">{{row.number}}</span>
           <span class="grow">blocks {{row.blocks}}</span>
           <span class="sub">paid {{row.paid}}</span>
           <span class="chev">&#x203A;</span>
@@ -38,7 +38,7 @@
         <div class="fold-body opened">
           <div class="kv"><span class="k">Its digest</span><span class="v mono">{{row.digest}}</span></div>
           <div class="actions">
-            <button class="small" data-attr-id="'round-export-' + it_index" data-event-click="rounds_export(it_index)">Save round file…</button>
+            <button class="small neutral" data-attr-id="'round-export-' + it_index" data-event-click="rounds_export(it_index)">Save round file…</button>
           </div>
         </div>
       </div>

@@ -144,3 +144,22 @@ TEST(TokenUnitsTest, AnAmountIsNamedWithItsToken) {
             "The account cannot pay the fee (1,000). " + baseUnitsNote());
   EXPECT_EQ(withBaseUnitsNote("Refused."), "Refused.");
 }
+
+TEST(AmountsTest, ADeadlineBeyondTheChainsLongestWindowIsFlagged) {
+  EXPECT_EQ(hoursOverLimit("24", 86400), "");
+  EXPECT_EQ(hoursOverLimit("25", 86400), "The chain lets an operation wait at most 24 hours.");
+  EXPECT_EQ(hoursOverLimit("25", 90000), ""); // 25 h exactly
+  EXPECT_EQ(hoursOverLimit("26", 90000), "The chain lets an operation wait at most 25 hours.");
+  EXPECT_EQ(hoursOverLimit("2", 5400), "The chain lets an operation wait at most 1 hour."); // 1.5 h: 1 whole hour
+  EXPECT_EQ(hoursOverLimit("1,001", 3600000), "The chain lets an operation wait at most 1,000 hours.");
+  EXPECT_EQ(hoursOverLimit("1,000", 0), ""); // the longest is not known
+  EXPECT_EQ(hoursOverLimit("many", 86400), ""); // not a number: Make says so
+  EXPECT_EQ(hoursOverLimit("", 86400), "");
+}
+
+TEST(AmountsTest, ATipIsOldOnceMoreThanAnEpochHasPassed) {
+  EXPECT_FALSE(olderThanEpoch(1000, 1600, 600)); // exactly one epoch
+  EXPECT_TRUE(olderThanEpoch(1000, 1601, 600));
+  EXPECT_FALSE(olderThanEpoch(1000, 900, 600)); // a tip ahead of the clock is not old
+  EXPECT_FALSE(olderThanEpoch(1000, 99999, 0)); // epoch length unknown
+}

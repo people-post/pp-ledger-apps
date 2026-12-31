@@ -356,6 +356,7 @@ void RecoveryScreen::bind(ui::DataModelConstructor &model) {
 }
 
 void RecoveryScreen::willShow() {
+  busy_ = true;
   say("", "Reading the chain's authority…");
   auto meta = std::make_shared<pp::ledger::GenesisAccountMeta>();
   online_.withChain(
@@ -368,6 +369,7 @@ void RecoveryScreen::willShow() {
         return "";
       },
       [this, meta](const std::string &error) {
+        busy_ = false;
         candidates_.clear();
         candidateKeys_.clear();
         for (const auto &[name, key] : keysOfRole(session_, Role::Admin)) {

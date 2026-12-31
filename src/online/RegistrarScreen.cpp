@@ -142,6 +142,7 @@ void RegistrarScreen::willShow() {
 
 void RegistrarScreen::pickId(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
   auto picked = std::make_shared<uint64_t>(0);
+  busy_ = true;
   say("", "Looking for a free number…");
   online_.withChain(
       [picked, verifier = online_.verifier()](net::ChainLink &link) -> std::string {
@@ -158,6 +159,7 @@ void RegistrarScreen::pickId(ui::DataModelHandle, ui::Event &, const ui::Variant
         return "No free number found: try again";
       },
       [this, picked](const std::string &error) {
+        busy_ = false;
         if (error.empty()) {
           id_ = std::to_string(*picked);
         }

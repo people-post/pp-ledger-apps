@@ -5,22 +5,22 @@
 </head>
 <body template="frame">
   <div class="page" data-model="keys">
-    <p id="keys-error" class="error" data-if="error != ''">{{error}}</p>
-    <p class="notice" data-if="notice != ''">{{notice}}</p>
+    <p id="keys-error" class="error" data-if="error != '' &amp;&amp; where == ''">{{error}}</p>
+    <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == ''">{{notice}}</p>
     <div class="card" id="keys-yours">
       <h2>{{i18n:keys.yours}}</h2>
       <p class="muted" data-if="keys.size == 0">{{i18n:keys.none}}</p>
       <div class="item" data-for="key : keys" data-attr-id="'key-' + key.fingerprint">
         <span class="grow"><strong>{{key.label}}</strong> · {{key.role}}</span>
         <span class="mono fp">{{key.fingerprint}}</span>
-        <button class="small" data-event-click="keys_export_card(it_index)">{{i18n:keys.save_card}}</button>
-        <button class="small" data-attr-id="'key-backup-' + it_index" data-event-click="keys_export_backup(it_index)" data-attrif-disabled="busy">{{i18n:keys.save_backup}}</button>
+        <button class="small neutral" data-event-click="keys_export_card(it_index)">{{i18n:keys.save_card}}</button>
+        <button class="small neutral" data-attr-id="'key-backup-' + it_index" data-event-click="keys_export_backup(it_index)" data-attrif-disabled="busy">{{i18n:keys.save_backup}}</button>
       </div>
       <h3>{{i18n:keys.add}}</h3>
       <label class="muted">{{i18n:keys.add_label}}</label>
       <div class="row">
         <input id="new-label" class="field grow" type="text" data-value="new_label"/>
-        <select class="field" style="width: 160dp;" data-value="new_role">
+        <select class="field w-160" data-value="new_role">
           <option value="admin">{{i18n:keys.role.admin}}</option>
           <option value="recovery">{{i18n:keys.role.recovery}}</option>
           <option value="reserve">{{i18n:keys.role.reserve}}</option>
@@ -30,11 +30,14 @@
           <option value="owner">{{i18n:keys.role.owner}}</option>
         </select>
       </div>
-      <div class="row">
+      <div class="actions">
         <button id="generate" class="primary" data-event-click="keys_generate()">{{i18n:keys.generate}}</button>
         <button data-event-click="keys_import()">{{i18n:keys.import}}</button>
         <button id="keys-import-backup" data-event-click="keys_import_backup()" data-attrif-disabled="busy">{{i18n:keys.import_backup}}</button>
       </div>
+      <div class="busy" data-if="busy &amp;&amp; where == 'keys'"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'keys'">{{notice}}</p>
+      <p class="error" data-if="error != '' &amp;&amp; where == 'keys'">{{error}}</p>
     </div>
     <div class="card">
       <h2>{{i18n:keys.people}}</h2>
@@ -42,9 +45,11 @@
       <div class="item" data-for="card : cards" data-attr-id="'card-' + it_index">
         <span class="grow"><strong>{{card.name}}</strong> · {{card.role}}</span>
         <span class="mono fp" data-attr-id="'card-fp-' + it_index">{{card.fingerprint}}</span>
-        <button class="small" data-event-click="keys_remove_card(it_index)">{{i18n:common.remove}}</button>
+        <button class="small danger" data-event-click="keys_remove_card(it_index)">{{i18n:common.remove}}</button>
       </div>
-      <button id="keys-add-card" data-event-click="keys_add_card()" data-if="!previewing">{{i18n:common.add_key_card}}</button>
+      <div class="actions" data-if="!previewing">
+        <button id="keys-add-card" data-event-click="keys_add_card()">{{i18n:common.add_key_card}}</button>
+      </div>
       <div id="card-preview" data-if="previewing">
         <h3>{{preview_name}}</h3>
         <div class="item" data-for="line : preview_lines">
@@ -53,11 +58,14 @@
         </div>
         <p class="muted" data-if="preview_can_add">{{i18n:keys.preview_compare}}</p>
         <p class="error" data-if="!preview_can_add">{{preview_problem}}</p>
-        <div class="row">
+        <div class="actions">
           <button id="card-preview-add" class="primary" data-event-click="keys_confirm_card()" data-attrif-disabled="!preview_can_add">{{i18n:keys.preview_add}}</button>
-          <button id="card-preview-cancel" data-event-click="keys_cancel_card()">{{i18n:common.cancel}}</button>
+          <button id="card-preview-cancel" class="neutral" data-event-click="keys_cancel_card()">{{i18n:common.cancel}}</button>
         </div>
       </div>
+      <div class="busy" data-if="busy &amp;&amp; where == 'people'"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'people'">{{notice}}</p>
+      <p class="error" data-if="error != '' &amp;&amp; where == 'people'">{{error}}</p>
     </div>
     <div class="card">
       <h2>{{i18n:keys.backup}}</h2>
@@ -65,10 +73,13 @@
       <p class="muted">{{i18n:keys.backup_rule}}</p>
       <label>{{i18n:keys.backup_passphrase}}</label>
       <input id="backup-passphrase" class="field" type="password" data-value="backup_passphrase" data-attrif-disabled="busy"/>
-      <div class="row">
+      <div class="actions">
         <button class="primary" data-event-click="keys_backup()" data-attrif-disabled="busy">{{i18n:keys.backup_write}}</button>
         <button data-event-click="keys_restore()" data-attrif-disabled="busy">{{i18n:keys.backup_restore}}</button>
       </div>
+      <div class="busy" data-if="busy &amp;&amp; where == 'backup'"><span class="spinner"></span><span>{{notice}}</span></div>
+      <p class="notice" data-if="notice != '' &amp;&amp; !busy &amp;&amp; where == 'backup'">{{notice}}</p>
+      <p class="error" data-if="error != '' &amp;&amp; where == 'backup'">{{error}}</p>
       <p class="error" data-if="backup_problem != ''">{{backup_problem}}</p>
     </div>
   </div>
