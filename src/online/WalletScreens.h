@@ -381,6 +381,8 @@ private:
   void keepBook(const std::string &what);
   /** The token options and their note, from what the last read of the paying account proved. */
   void offerTokens();
+  /** The units line follows the chosen token. */
+  void tokenChosen(ui::DataModelHandle, ui::Event &, const ui::VariantList &);
 
   std::string balance_;
   std::string request_;

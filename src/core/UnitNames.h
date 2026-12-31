@@ -7,14 +7,20 @@
 
 namespace apps {
 
+/** A unit's name for exactly one of it and for any other amount, each held as written (no plural is made). */
+struct UnitName {
+  const char *one;
+  const char *other;
+};
+
 /** The native token's unit: what an amount in its units is counted in (10^kTokenDecimals base units). */
-constexpr const char *kNativeUnit = "PP token";
+constexpr UnitName kNativeUnit{"PP token", "PP tokens"};
 
 /** The smallest unit of any token: what the chain holds. */
-constexpr const char *kBaseUnit = "base unit";
+constexpr UnitName kBaseUnit{"base unit", "base units"};
 
-/** Unit `name` for exactly one of it, else for any other count: "PP token", "PP tokens". */
-inline std::string unitNamed(const char *name, bool one) { return one ? std::string(name) : std::string(name) + "s"; }
+/** Unit `name` for exactly one of it, else (0, fractions, more) its other form: "PP token", "PP tokens". */
+inline std::string unitNamed(const UnitName &name, bool one) { return one ? name.one : name.other; }
 
 /** "base units": how a screen names the chain's own numbers ("Amount, in base units"). */
 inline std::string baseUnits() { return unitNamed(kBaseUnit, false); }

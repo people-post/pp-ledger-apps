@@ -36,6 +36,13 @@ pp::Roe<uint64_t> parseAmountOf(const std::string &text, uint64_t tokenId);
  * 0"). */
 pp::Roe<uint64_t> amountToSend(const std::string &text, uint64_t tokenId);
 
+/**
+ * The line beside an amount field of the token: its unit, its decimals and what one amount is in base units ("Amounts
+ * in PP tokens, at most 6 decimals: 1.5 PP tokens is 1,500,000 base units."; "Amounts of token 7, at most 6 decimals:
+ * 1.5 is 1,500,000 base units.").
+ */
+std::string unitsHint(uint64_t tokenId);
+
 /** baseUnitsNote() after `message` when it holds a digit: a library's or a node's
  * words, which write amounts as the chain holds them. */
 std::string withBaseUnitsNote(const std::string &message);

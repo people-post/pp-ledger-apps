@@ -112,8 +112,8 @@ const std::vector<ConfigField> &configFields() {
       field("maxValidationTimespanSeconds", "Transaction validity, longest (seconds)",
             "Widest validity window a transaction may ask for.", &C::maxValidationTimespanSeconds),
       amountField(field("maxIssuancePerEpoch", "Mint per epoch, most",
-            "Most native tokens the admins may mint to the reserve per epoch, fee included, net of what is sent "
-            "back. 0: none.",
+            "The most the admins may mint to the reserve per epoch, fee included, net of what is sent back. "
+            "0: none.",
             &C::maxIssuancePerEpoch)),
       amountField(field("newAccountFee", "New account fee", "One-time fee for creating an account, on top of the metadata fee.",
             &C::newAccountFee)),

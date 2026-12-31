@@ -287,6 +287,8 @@ input.fold-toggle:checked + .fold .chev, input.fold-toggle:checked + .list-row .
 .id.big { font-size: 40dp; background-color: transparent; color: #111827; padding: 0; }
 /* An amount's unit, smaller than its digits. */
 .unit { font-size: 0.55em; color: #4b5563; }
+/* The unit beside a table row's field (config): one width for the column. */
+.unit-col { width: 90dp; }
 .figure.money { font-size: 44dp; }
 .hero { display: flex; flex-direction: row; align-items: center; gap: 20dp; }
 .hero .actions { margin-top: 0; flex-shrink: 0; }

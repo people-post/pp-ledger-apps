@@ -19,6 +19,7 @@ wait 3
 click #nav-config
 idle
 wait 5
+expect-text #config-units 1,500,000
 shot @OUT@/5-config.png
 click #config-maxIssuancePerEpoch
 clear

@@ -96,9 +96,10 @@ TEST(AmountsTest, WhatIsShownTypesBackToTheSameAmount) {
 
 TEST(UnitNamesTest, TheUnitsAreNamedHereAndEverywhereElseFromUnitNames) {
   // The one test that spells them (AD011): every other takes them from UnitNames.h, as every screen does.
-  EXPECT_STREQ(kNativeUnit, "PP token");
-  EXPECT_STREQ(kBaseUnit, "base unit");
+  EXPECT_EQ(unitNamed(kNativeUnit, true), "PP token");
   EXPECT_EQ(unitNamed(kNativeUnit, false), "PP tokens");
+  EXPECT_EQ(unitNamed(kBaseUnit, true), "base unit");
+  EXPECT_EQ(unitNamed(kBaseUnit, false), "base units");
   EXPECT_EQ(baseUnitsNote(), "Amounts in this message are in base units.");
 }
 
@@ -123,6 +124,14 @@ TEST(TokenUnitsTest, ASendOfNothingIsRefusedInEveryToken) {
 TEST(TokenUnitsTest, AFieldHoldsTheNumberAlone) {
   EXPECT_EQ(unitsText(2'000'000, 5), "2") << "no token name lands in a field";
   EXPECT_EQ(parseAmountOf(unitsText(1'234'567'891, 5), 5).value(), 1'234'567'891u) << "it reads back";
+}
+
+TEST(TokenUnitsTest, AnAmountFieldsHintSaysItsUnitAndAnExample) {
+  EXPECT_EQ(unitsHint(0), "Amounts in " + kPPTokens + ", at most 6 decimals: 1.5 " + kPPTokens + " is 1,500,000 " +
+                              kBaseUnits + ".");
+  EXPECT_EQ(unitsHint(1073758537), "Amounts of token 1073758537, at most 6 decimals: 1.5 is 1,500,000 " + kBaseUnits +
+                                       ".")
+      << "another token: its number, no native unit";
 }
 
 TEST(TokenUnitsTest, AnAmountIsNamedWithItsToken) {

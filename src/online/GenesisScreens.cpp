@@ -109,6 +109,7 @@ void GenesisPlanScreen::bind(ui::DataModelConstructor &model) {
     setting.RegisterMember("name", &Setting::name);
     setting.RegisterMember("title", &Setting::title);
     setting.RegisterMember("value", &Setting::value);
+    setting.RegisterMember("unit", &Setting::unit);
   }
   model.RegisterArray<std::vector<Setting>>();
   model.Bind("network_id", &networkId_);
@@ -201,7 +202,8 @@ void GenesisPlanScreen::willShow() {
     filled_ = true;
     const auto config = pp::ledger::chain_genesis::defaultConfig("");
     for (const auto &field : net::genesisFields()) {
-      settings_.push_back({field.name, field.title, net::configFieldText(field, field.get(config))});
+      settings_.push_back({field.name, field.title, net::configFieldText(field, field.get(config)),
+                           field.amount ? unitNamed(kNativeUnit, false) : ""});
     }
     recoveryDelay_ = formatNumber(pp::ledger::chain_genesis::defaultRecoveryDelayEpochs(config));
     const auto names = pp::ledger::chain_genesis::defaultSystemNames();

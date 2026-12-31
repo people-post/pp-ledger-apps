@@ -143,6 +143,11 @@ token's own units, from its decimals (AD011):
 - **Input refuses extra digits.** An amount is typed with or without grouping (",", " ", "_") and at
   most the token's decimals after one "."; more is refused, never rounded ("This token has 6
   decimals"), and so is anything past the most a balance holds.
+- **Every amount field names its unit.** Its label says the unit ("Fee, in PP tokens"; "in the chosen
+  token's units" where the form picks the token), and a line below it gives the token's decimals and
+  one amount in base units ("1.5 PP tokens is 1,500,000 base units"). The line follows the token the
+  field takes: the one chosen or typed, the issuer's own on Issue. A config or plan row that is an
+  amount names the unit beside its field.
 - **Two names, held once.** An amount of the native token in its units is followed by its unit's
   name, "PP token" ("1 PP token", "1.5 PP tokens"); another token's by its symbol, else "of token N".
   The smallest unit of any token is a "base unit". The chain's symbol for the native token names the
