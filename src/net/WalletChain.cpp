@@ -136,11 +136,11 @@ bool sameNetwork(const std::optional<pp::ledger::NetworkCard> &previous,
   return previous->genesisHash == next->genesisHash;
 }
 
-std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip) {
+std::string provenWhere(bool exists, uint64_t provenAtBlock, const VerifiedTip &tip) {
   if (provenAtBlock >= tip.height) {
-    return i18n::tr("chain.at_tip", {{"block", plainNumber(provenAtBlock)}});
+    return i18n::tr(exists ? "chain.proven_at_tip" : "chain.absent_at_tip", {{"block", plainNumber(provenAtBlock)}});
   }
-  return i18n::counted("chain.under_tip", tip.height - provenAtBlock,
+  return i18n::counted(exists ? "chain.proven_under_tip" : "chain.absent_under_tip", tip.height - provenAtBlock,
                        {{"block", plainNumber(provenAtBlock)}, {"tip", plainNumber(tip.height)}});
 }
 

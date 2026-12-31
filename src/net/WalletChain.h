@@ -162,8 +162,9 @@ inline constexpr uint64_t kProofLagBlocks = 2;
  */
 pp::Roe<void> checkProofDepth(uint64_t tipHeight, uint64_t proofBlock);
 
-/** Where a proof stands, as people read it: "at block N, the tip", or "at block N, M under the tip T". */
-std::string provenWhere(uint64_t provenAtBlock, const VerifiedTip &tip);
+/** What a proof shows and where it stands, as people read it: "proven at block N, the tip", or "proven absent at
+ * block N, M blocks under the tip T". */
+std::string provenWhere(bool exists, uint64_t provenAtBlock, const VerifiedTip &tip);
 
 /** Who signs for a proven account: its keys and threshold as the proof shows them. */
 pp::ledger::operation::SignerSet signersOf(const VerifiedAccount &account);

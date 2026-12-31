@@ -12,7 +12,7 @@
       <p class="eyebrow caps">{{name}}<span data-if="domain != ''"> · {{domain}}</span></p>
       <p class="figure money" id="account-balance" data-if="balance.amount != ''">{{balance.amount}} <span class="unit">{{balance.unit}}</span></p>
       <div data-for="t : tokens">
-        <p class="sub" data-attr-id="'account-token-' + it_index">{{t.amount}} {{t.unit}}<span data-if="t.note != ''">, {{t.note}}</span></p>
+        <p class="sub" data-attr-id="'account-token-' + it_index">{{t.amount}} {{t.unit}}<span data-if="t.note != ''">{{t.note}}</span></p>
       </div>
       <div class="facts-line">
         <span class="id" id="account-number">{{number}}</span>

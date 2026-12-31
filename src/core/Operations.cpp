@@ -50,7 +50,7 @@ pp::Roe<Summarized> pairSummaries(op::Summary shown, const op::Summary &base) {
   }
   for (size_t i = 0; i < s.lines.size(); ++i) {
     if (base.lines[i].second != s.lines[i].second) {
-      out.baseLines.emplace_back(s.lines[i].first + ", in " + baseUnits(), base.lines[i].second);
+      out.baseLines.emplace_back(s.lines[i].first + ", in " + baseUnitsInEnglish(), base.lines[i].second);
     }
   }
   return out;

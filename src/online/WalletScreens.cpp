@@ -47,8 +47,8 @@ int64_t now() {
 
 
 /** Where an account's proof stands, and, under a tip that is not fresh, that its balance may be old. */
-std::string provenText(const std::string &what, const net::VerifiedAccount &account) {
-  const std::string proof = what + " " + net::provenWhere(account.provenAtBlock, account.tip);
+std::string provenText(const net::VerifiedAccount &account) {
+  const std::string proof = net::provenWhere(account.exists, account.provenAtBlock, account.tip);
   if (account.tip.fresh) {
     return proof;
   }
@@ -316,7 +316,7 @@ AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
   }
   const auto &a = *r.account;
   f.proven = true;
-  f.proofLine = provenText(i18n::tr(a.exists ? "wallet.proof.proven" : "wallet.proof.proven_absent"), a);
+  f.proofLine = provenText(a);
   f.howProven.push_back(i18n::tr("wallet.how_proven.this_read", {{"proof", f.proofLine}}));
   if (!a.exists) {
     f.badge = views::ProofBadge::Absent;
@@ -341,12 +341,13 @@ AccountFacts factsOf(const AccountRead &r, const std::vector<std::string> &held,
     const bool issues = token == r.id && amount < 0;
     f.tokens.push_back({issues ? inUnits(magnitude(amount), token) : signedAmount(amount, token),
                         unitOf(token, magnitude(amount), symbols),
-                        issues ? i18n::tr("wallet.token.issued_by_this") : ""});
+                        issues ? i18n::tr("wallet.token.issued_after") : ""});
   }
   for (size_t i = 0; i < f.tokens.size() && i < 2; ++i) {
     const auto &t = f.tokens[i];
-    f.extra += (i == 0 ? "" : ", ") + i18n::tr(t.note.empty() ? "wallet.token.held" : "wallet.token.issued",
-                                               {{"amount", t.amount}, {"unit", t.unit}});
+    const std::string item =
+        i18n::tr(t.note.empty() ? "wallet.token.held" : "wallet.token.issued", {{"amount", t.amount}, {"unit", t.unit}});
+    f.extra = f.extra.empty() ? item : i18n::tr("online.list_join", {{"list", f.extra}, {"item", item}});
   }
   if (f.tokens.size() > 2) {
     f.extra = i18n::tr("wallet.token.more", {{"list", f.extra}, {"count", std::to_string(f.tokens.size() - 2)}});
@@ -1274,7 +1275,7 @@ void ReceiveScreen::read() {
           view_.proofLine = i18n::tr(
               "wallet.receive.watching_from",
               {{"amount", amountText(native(a.wallet), pp::ledger::AccountIds::ID_GENESIS)},
-               {"proof", provenText(i18n::tr("wallet.proof.proven"), a)}});
+               {"proof", provenText(a)}});
         } else {
           std::vector<std::string> grew;
           for (const auto &[token, amount] : balances) {
@@ -1288,11 +1289,11 @@ void ReceiveScreen::read() {
           }
           if (!grew.empty()) {
             std::string list;
-            for (size_t i = 0; i < grew.size(); ++i) {
-              list += (i == 0 ? "" : ", ") + grew[i];
+            for (const auto &item : grew) {
+              list = list.empty() ? item : i18n::tr("online.list_join", {{"list", list}, {"item", item}});
             }
             view_.arrived = i18n::tr("wallet.receive.arrived",
-                                     {{"list", list}, {"proof", provenText(i18n::tr("wallet.proof.proven"), a)}});
+                                     {{"list", list}, {"proof", provenText(a)}});
             view_.watching = false; // done: something came
           }
         }

@@ -27,6 +27,12 @@ inline std::string unitNamed(const UnitName &name, bool one) { return i18n::cata
 /** "base units": how a screen names the chain's own numbers ("Amount, in base units"). */
 inline std::string baseUnits() { return unitNamed(kBaseUnit, false); }
 
+/**
+ * "base units" in English, whatever the language: for a label made of a library's English words ("Fee, in base
+ * units"), which stays one language until the library's words come keyed.
+ */
+inline std::string baseUnitsInEnglish() { return i18n::englishTexts().at(kBaseUnit.other); }
+
 /** The note after words from elsewhere (a library's, a node's) that write amounts as the chain holds them. */
 inline std::string baseUnitsNote() { return i18n::catalog().text("amount.base_units_note", {{"base_units", baseUnits()}}); }
 
