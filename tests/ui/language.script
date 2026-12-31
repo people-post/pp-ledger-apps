@@ -18,7 +18,7 @@ click #new-label
 type {{i18n:common.language.label}}
 click #generate
 wait 3
-expect-text #key-0 {{i18n:common.language.label}}
-expect-text-not #key-0 语言
+expect-text #keys-yours {{i18n:common.language.label}}
+expect-text-not #keys-yours 语言
 shot @OUT@/language-key.png
 quit
