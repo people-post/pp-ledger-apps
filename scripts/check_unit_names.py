@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
-"""The names of amounts' units are held once, in src/core/UnitNames.h (AD011).
+"""The names of amounts' units are held once, in the catalogs' common.unit.* texts (AD011).
 
   python3 scripts/check_unit_names.py
 
-Every screen takes the native token's unit ("PP token") and the smallest unit ("base unit") from there, so changing
-one there changes it everywhere. The check fails on either name spelled in a string literal of any other source
-under src/ (tests aside: they check what the screens say), or in the text of a view (assets/views/*.rml, its
-comments aside). It also fails on "credit" in either: the apps call no unit a credit. Exit 0 when clean.
+Every screen takes the native token's unit ("PP token") and the smallest unit ("base unit") through
+src/core/UnitNames.h, which reads them from the catalog, so changing one there changes it everywhere. The check fails
+on either name spelled in a string literal of any source under src/ (tests aside: they check what the screens say),
+in the text of a view (assets/views/*.rml, its comments aside), or in any English catalog text but common.unit.*'s (a
+sentence takes the unit as a placeholder). It also fails on "credit" in any of them: the apps call no unit a credit.
+Exit 0 when clean.
 """
 
+import json
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HOME = ROOT / "src" / "core" / "UnitNames.h"
+ENGLISH = ROOT / "assets" / "locales" / "en.json"
 NAMES = re.compile(r"pp\s*tokens?|base\s+units?|(?<![\w_])credits?(?![\w_])", re.IGNORECASE)
 LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -60,17 +63,20 @@ def view_problems(path):
 def main():
     problems = []
     for path in sorted((ROOT / "src").rglob("*")):
-        if path.suffix not in (".cpp", ".h") or path == HOME or "tests" in path.relative_to(ROOT).parts:
+        if path.suffix not in (".cpp", ".h") or "tests" in path.relative_to(ROOT).parts:
             continue
         problems += source_problems(path)
     for path in sorted((ROOT / "assets" / "views").glob("*.rml")):
         problems += view_problems(path)
+    for key, text in json.loads(ENGLISH.read_text(encoding="utf-8"))["strings"].items():
+        if NAMES.search(text) and not (key.startswith("common.unit.") and "credit" not in text.lower()):
+            problems.append(f"{ENGLISH.relative_to(ROOT)}: {key}: {text}")
     if problems:
-        print("unit names: spelled outside src/core/UnitNames.h (take kNativeUnit / kBaseUnit from there):")
+        print("unit names: spelled outside common.unit.* (take kNativeUnit / kBaseUnit from src/core/UnitNames.h):")
         for problem in problems:
             print("  " + problem)
         return 1
-    print("unit names: ok (held in src/core/UnitNames.h)")
+    print("unit names: ok (held in the catalogs' common.unit.*)")
     return 0
 
 

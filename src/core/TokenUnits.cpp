@@ -1,9 +1,12 @@
 #include "core/TokenUnits.h"
 
 #include "core/Amounts.h"
+#include "core/Localization.h"
+#include "core/UnitNames.h"
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 
 namespace apps {
 
@@ -21,15 +24,22 @@ std::string unitsHint(uint64_t tokenId) {
   const uint64_t example = 1'500'000; // 1.5 at 6 decimals; true in whatever decimals the token has
   const uint64_t decimals = tokenDecimals(tokenId);
   const std::string asTyped = tokenId == 0 ? amountText(example, 0) : formatUnits(example, decimals);
-  const std::string what =
-      tokenId == 0 ? "Amounts in " + unitNamed(kNativeUnit, false) : "Amounts of token " + std::to_string(tokenId);
-  return what + ", at most " + std::to_string(decimals) + " decimals: " + asTyped + " is " + formatNumber(example) +
-         " " + baseUnits() + ".";
+  std::map<std::string, std::string> args{{"decimals", std::to_string(decimals)},
+                                          {"example", asTyped},
+                                          {"base", formatNumber(example)},
+                                          {"base_unit", baseUnits()}};
+  if (tokenId == 0) {
+    args["unit"] = unitNamed(kNativeUnit, false);
+    return i18n::catalog().text("amount.hint_native", args);
+  }
+  args["token"] = std::to_string(tokenId);
+  return i18n::catalog().text("amount.hint_token", args);
 }
 
 std::string amountText(uint64_t value, uint64_t tokenId) {
-  return formatUnits(value, tokenDecimals(tokenId)) +
-         (tokenId == 0 ? " " + nativeUnitFor(value) : " of token " + std::to_string(tokenId));
+  const std::string amount = formatUnits(value, tokenDecimals(tokenId));
+  return tokenId == 0 ? amount + " " + nativeUnitFor(value)
+                      : i18n::catalog().text("amount.of_token", {{"amount", amount}, {"token", std::to_string(tokenId)}});
 }
 
 std::string unitsText(uint64_t value, uint64_t tokenId) { return formatUnits(value, tokenDecimals(tokenId)); }
@@ -41,7 +51,7 @@ pp::Roe<uint64_t> parseAmountOf(const std::string &text, uint64_t tokenId) {
 pp::Roe<uint64_t> amountToSend(const std::string &text, uint64_t tokenId) {
   auto amount = parseAmountOf(text, tokenId);
   if (amount && amount.value() == 0) {
-    return pp::Error("Type an amount above 0");
+    return pp::Error(i18n::catalog().text("amount.error.above_zero"));
   }
   return amount;
 }

@@ -78,16 +78,16 @@ pp::Roe<uint64_t> parseNumber(const std::string &text) {
     if (std::isdigit(static_cast<unsigned char>(c))) {
       const uint64_t digit = static_cast<uint64_t>(c - '0');
       if (value > (kMaxBase - digit) / 10) {
-        return pp::Error("That number is too large");
+        return pp::Error(i18n::catalog().text("number.error.too_large"));
       }
       value = value * 10 + digit;
       digits = true;
     } else if (c != ',' && c != ' ' && c != '_') {
-      return pp::Error("A number is digits, grouped or not (1,000,000)");
+      return pp::Error(i18n::catalog().text("number.error.form"));
     }
   }
   if (!digits) {
-    return pp::Error("Type a number");
+    return pp::Error(i18n::catalog().text("number.error.empty"));
   }
   return value;
 }
@@ -112,18 +112,18 @@ std::string formatUnits(uint64_t value, uint32_t decimals) {
 
 pp::Roe<uint64_t> parseUnits(const std::string &text, uint32_t decimals) {
   if (decimals > kMaxDecimals) {
-    return pp::Error("A token has at most " + std::to_string(kMaxDecimals) + " decimals");
+    return pp::Error(i18n::catalog().text("amount.error.max_decimals", {{"max", std::to_string(kMaxDecimals)}}));
   }
   const auto first = text.find_first_not_of(" \t\r\n");
   if (first == std::string::npos) {
-    return pp::Error("Type an amount");
+    return pp::Error(i18n::catalog().text("amount.error.empty"));
   }
   const std::string trimmed = text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
   const auto point = trimmed.find('.');
   const std::string whole = trimmed.substr(0, point);
   const std::string fraction = point == std::string::npos ? "" : trimmed.substr(point + 1);
   const auto wrong = [] {
-    return pp::Error("An amount is digits, grouped or not, with a point before its decimals (1,000.5)");
+    return pp::Error(i18n::catalog().text("amount.error.form"));
   };
   uint64_t units = 0;
   bool digits = false;
@@ -131,7 +131,7 @@ pp::Roe<uint64_t> parseUnits(const std::string &text, uint32_t decimals) {
     if (std::isdigit(static_cast<unsigned char>(c))) {
       const uint64_t digit = static_cast<uint64_t>(c - '0');
       if (units > (std::numeric_limits<uint64_t>::max() - digit) / 10) {
-        return pp::Error("That amount is too large");
+        return pp::Error(i18n::catalog().text("amount.error.too_large"));
       }
       units = units * 10 + digit;
       digits = true;
@@ -157,9 +157,9 @@ pp::Roe<uint64_t> parseUnits(const std::string &text, uint32_t decimals) {
     return wrong();
   }
   if (fraction.size() > decimals) {
-    return pp::Error(decimals == 0 ? "This token is whole: no decimals"
-                                   : "This token has " + std::to_string(decimals) + " decimals: at most " +
-                                         std::to_string(decimals) + " digits after the point");
+    return pp::Error(decimals == 0 ? i18n::catalog().text("amount.error.whole")
+                                   : i18n::catalog().text("amount.error.decimals",
+                                                          {{"decimals", std::to_string(decimals)}}));
   }
   part *= pow10(decimals - static_cast<uint32_t>(fraction.size()));
   const uint64_t one = pow10(decimals);
