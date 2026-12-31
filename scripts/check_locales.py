@@ -8,7 +8,7 @@ a catalog of another shape; a key one catalog has and another lacks (en.json is 
 catalog holds them all); a key whose {placeholders} differ between catalogs; a text holding "{{" (a catalog is plain
 text: only the view's own bindings bind); a {{i18n:key}} in a view (assets/views/*.rml) that en.json lacks; and a token where it would not read as text: in a
 data-* attribute (an expression), in an attribute not in double quotes, or, for a text with {placeholders}, in any
-attribute (only element text binds).
+attribute (only element text binds); and a key the C++ asks for (`.text("key"` in src/, tests aside) that en.json lacks.
 Exit 0 when clean.
 """
 
@@ -20,6 +20,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCALES = ROOT / "assets" / "locales"
 VIEWS = ROOT / "assets" / "views"
+SOURCES = ROOT / "src"
+CODE_KEY = re.compile(r'\.text\(\s*"([A-Za-z0-9_.]+)"')
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.]*)\}")
 TOKEN = re.compile(r"\{\{i18n:([^}]*)\}\}")
 TAG = re.compile(r"""<[^!?/](?:"[^"]*"|'[^']*'|[^>"'])*>""", re.S)  # a ">" in a quoted value ends no tag
@@ -85,6 +87,13 @@ def main():
                         problems.append(f"{where}: an attribute with a token is in double quotes")
                     elif PLACEHOLDER.search(english.get(key, "")):
                         problems.append(f"{where}: a text with placeholders binds only in element text")
+    for source in sorted(SOURCES.rglob("*")):
+        if source.suffix not in (".cpp", ".h") or "tests" in source.parts:
+            continue
+        for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+            for key in CODE_KEY.findall(line):
+                if key not in english:
+                    problems.append(f"{source.relative_to(ROOT)}:{number}: \"{key}\" is not in en.json")
     if problems:
         print("\n".join(problems))
         return 1

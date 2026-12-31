@@ -175,7 +175,8 @@ Every app reads in English or Simplified Chinese (`zh-Hans`), and more languages
   text with `{name}` placeholders, keyed by the view it belongs to (`<view>.<what>`, `common.*` for words every view
   shares). English is the source of the keys; another catalog holds them all, or the check fails.
   `scripts/check_locales.py` runs in CI: the same keys and placeholders in every catalog, no `{{` in a text, no
-  `{{i18n:key}}` in a view that English lacks, and no token where it would not read as text.
+  `{{i18n:key}}` in a view that English lacks, no token where it would not read as text, and no key
+  the C++ asks for (`.text("key"`) that English lacks.
 - **Views take their words before they are parsed.** A view writes `{{i18n:key}}`. As the engine reads a view's file
   (and its templates), the app puts the key's text there, escaped (`& < > "`), with each `{name}` as the view's own
   `{{name}}` binding, so a sentence and the value inside it stay one text in any word order. Nothing else passes
