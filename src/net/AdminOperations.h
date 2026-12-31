@@ -25,8 +25,11 @@ struct ConfigField {
   uint64_t most{UINT64_MAX}; ///< The most the config holds (a narrower field)
 };
 
-/** A setting's value as people read it: an amount in the native token's units, any other number grouped. */
+/** A setting's value as people read it: an amount in the native token's units with its unit, any other number
+ * grouped. */
 std::string configValueText(const ConfigField &field, uint64_t value);
+/** A setting's value as a field holds it: configValueText without the unit, which parseConfigValue reads back. */
+std::string configFieldText(const ConfigField &field, uint64_t value);
 /** A setting's value as typed: an amount in the native token's units, any other number whole; refused past `most`. */
 pp::Roe<uint64_t> parseConfigValue(const ConfigField &field, const std::string &text);
 

@@ -137,8 +137,8 @@ void ConfigScreen::willShow() {
         }
         const auto &config = chain.value().meta.config;
         for (const auto &field : net::configFields()) {
-          const std::string value = net::configValueText(field, field.get(config));
-          rows->push_back({field.name, field.title, value, value, field.purpose, field.get(config), false});
+          rows->push_back({field.name, field.title, net::configValueText(field, field.get(config)),
+                           net::configFieldText(field, field.get(config)), field.purpose, field.get(config), false});
         }
         if (chain.value().meta.hasPending) {
           *pending = "An update is pending: it applies from epoch " +

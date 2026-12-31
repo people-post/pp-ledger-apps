@@ -1,5 +1,6 @@
 // The admin set's operations, built against a chain state and checked by pp-ledger's rules.
 #include "net/AdminOperations.h"
+#include "core/UnitNames.h"
 
 #include "ledger/chain/Genesis.h"
 
@@ -12,6 +13,9 @@
 
 using namespace apps::net;
 namespace op = pp::ledger::operation;
+
+// The units' names, from the one place that holds them (UnitNames.h): a new name changes no test here.
+const std::string kPPTokens = apps::unitNamed(apps::kNativeUnit, false);
 
 namespace {
 
@@ -91,10 +95,10 @@ TEST(AdminOperationsTest, AConfigUpdateChangesSettingsTheChainAllows) {
   const auto changes = configChanges(info.meta.config, next);
   ASSERT_EQ(changes.size(), 2u);
   EXPECT_EQ(changes[0].title, "Mint per epoch, most");
-  EXPECT_EQ(changes[0].before, "1") << "a native amount, in its units";
-  EXPECT_EQ(changes[0].after, "2");
+  EXPECT_EQ(changes[0].before, "1 " + apps::unitNamed(apps::kNativeUnit, true)) << "a native amount, in its units";
+  EXPECT_EQ(changes[0].after, "2 " + kPPTokens);
   EXPECT_EQ(changes[1].title, "Fee: base");
-  EXPECT_EQ(changes[1].after, "0.000002");
+  EXPECT_EQ(changes[1].after, "0.000002 " + kPPTokens);
   // The record carries the whole next meta: the authority unchanged, nothing pending.
   auto tx = pp::ledger::utl::binaryUnpack<pp::ledger::Ledger::TxConfig>(update.value().record.data).value();
   pp::ledger::GenesisAccountMeta carried;
@@ -137,11 +141,13 @@ TEST(AdminOperationsTest, AnAmountSettingReadsInTheNativeTokensUnitsAndAnyOtherA
     EXPECT_EQ(field.amount, amounts.count(field.name) == 1) << field.name;
   }
   const ConfigField fee = named("newAccountFee");
-  EXPECT_EQ(configValueText(fee, 1'500'000), "1.5");
-  EXPECT_EQ(parseConfigValue(fee, "1.5").value(), 1'500'000u);
+  EXPECT_EQ(configValueText(fee, 1'500'000), "1.5 " + kPPTokens) << "as people read it";
+  EXPECT_EQ(configFieldText(fee, 1'500'000), "1.5") << "as a field holds it";
+  EXPECT_EQ(parseConfigValue(fee, configFieldText(fee, 1'500'000)).value(), 1'500'000u) << "which reads back";
   EXPECT_FALSE(parseConfigValue(fee, "1.0000001")) << "more decimals than the token has";
   const ConfigField bytes = named("maxBlockBytes");
   EXPECT_EQ(configValueText(bytes, 1'500'000), "1,500,000");
+  EXPECT_EQ(configFieldText(bytes, 1'500'000), "1,500,000");
   EXPECT_EQ(parseConfigValue(bytes, "1,500,000").value(), 1'500'000u);
   EXPECT_FALSE(parseConfigValue(bytes, "1.5"));
   // A coefficient holds 16 bits: more is refused, never cut.
@@ -149,7 +155,7 @@ TEST(AdminOperationsTest, AnAmountSettingReadsInTheNativeTokensUnitsAndAnyOtherA
   EXPECT_EQ(parseConfigValue(base, "0.065535").value(), 65'535u);
   auto over = parseConfigValue(base, "0.065536");
   ASSERT_FALSE(over);
-  EXPECT_EQ(over.error().message, "At most 0.065535");
+  EXPECT_EQ(over.error().message, "At most 0.065535 " + kPPTokens);
   EXPECT_FALSE(parseConfigValue(named("freeCustomMetaSize"), "4,294,967,296"));
 }
 

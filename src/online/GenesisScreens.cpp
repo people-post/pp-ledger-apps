@@ -201,7 +201,7 @@ void GenesisPlanScreen::willShow() {
     filled_ = true;
     const auto config = pp::ledger::chain_genesis::defaultConfig("");
     for (const auto &field : net::genesisFields()) {
-      settings_.push_back({field.name, field.title, net::configValueText(field, field.get(config))});
+      settings_.push_back({field.name, field.title, net::configFieldText(field, field.get(config))});
     }
     recoveryDelay_ = formatNumber(pp::ledger::chain_genesis::defaultRecoveryDelayEpochs(config));
     const auto names = pp::ledger::chain_genesis::defaultSystemNames();

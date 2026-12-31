@@ -152,7 +152,11 @@ const std::vector<ConfigField> &configFields() {
 }
 
 std::string configValueText(const ConfigField &field, uint64_t value) {
-  return field.amount ? unitsText(value, 0) : grouped(value); // a field's text: parseConfigValue reads it back
+  return field.amount ? amountText(value, 0) : grouped(value);
+}
+
+std::string configFieldText(const ConfigField &field, uint64_t value) {
+  return field.amount ? unitsText(value, 0) : grouped(value);
 }
 
 pp::Roe<uint64_t> parseConfigValue(const ConfigField &field, const std::string &text) {
