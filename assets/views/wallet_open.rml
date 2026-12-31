@@ -23,7 +23,7 @@
           <button id="open-known" data-event-click="open_known()" data-attrif-disabled="busy">{{i18n:wallet_open.known_choose}}</button>
           <button id="open-card" data-event-click="open_card()" data-attrif-disabled="busy">{{i18n:wallet_open.card_add}}</button>
         </div>
-        <div data-if="choosing" style="margin-bottom: 12dp;">
+        <div data-if="choosing">
           <p class="muted" data-if="known_keys.size == 0 &amp;&amp; error == ''">{{i18n:wallet_open.known_none}}</p>
           <div class="item" data-for="key : known_keys">
             <span class="grow">{{key.label}} (<span class="fp">{{key.value}}</span>)</span>

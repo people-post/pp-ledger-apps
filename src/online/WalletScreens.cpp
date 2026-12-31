@@ -2101,7 +2101,7 @@ void OpenAccountScreen::bind(ui::DataModelConstructor &model) {
 
 void OpenAccountScreen::willShow() {
   clearPending();
-  // The list is read again when opened: Keys and people may have changed meanwhile.
+  // The list is read again when opened: Keys (the vault's keys and people's cards) may have changed meanwhile.
   closeKnownKeys();
   // The signing line is about the paying account; the new account's key is said apart, in the warning.
   signersOf_ = Signers::PayingAccount;
