@@ -1,5 +1,7 @@
 #include "core/Localization.h"
 
+#include "core/AtomicFile.h"
+
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -99,5 +101,58 @@ TEST(LocalizationTest, TheChosenLanguageIsKeptBesideTheOtherSettings) {
   EXPECT_EQ(keptLanguage(path), "en") << "a refused choice leaves the kept one";
   ASSERT_TRUE(keepLanguage(path, "system"));
   EXPECT_EQ(keptLanguage(path), "system");
+
+  // A language no app ships, kept by a later version or a hand edit, reads as "system".
+  ASSERT_TRUE(apps::writeFileAtomic(path, R"({"language":"fr","other":"kept"})"));
+  EXPECT_EQ(keptLanguage(path), "system");
+  ASSERT_TRUE(keepLanguage(path, "en"));
+  EXPECT_EQ(keptLanguage(path), "en");
+  EXPECT_NE(apps::readFile(path).value().find("\"other\":\"kept\""), std::string::npos) << "its other settings stay";
+
+  // A settings file that is there but does not read is never written over.
   std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(std::filesystem::path(path) / "inside");
+  EXPECT_EQ(keptLanguage(path), "system");
+  EXPECT_FALSE(keepLanguage(path, "zh-Hans"));
+  EXPECT_TRUE(std::filesystem::is_directory(std::filesystem::path(path) / "inside"));
+  std::filesystem::remove_all(dir);
+
+  // A link to a file not there now (a drive not mounted yet): not read, so not written over either.
+  std::filesystem::create_directories(dir);
+  std::error_code linkError;
+  std::filesystem::create_symlink(dir / "elsewhere" / "settings.json", path, linkError);
+  if (!linkError) { // some systems let only an administrator make one
+    EXPECT_FALSE(keepLanguage(path, "zh-Hans"));
+    EXPECT_TRUE(std::filesystem::is_symlink(path));
+  }
+  std::filesystem::remove_all(dir);
+}
+
+// English is built in: a screen or a test reads it with no catalog loaded and no asset at hand.
+TEST(LocalizationTest, EnglishIsBuiltIn) {
+  EXPECT_EQ(englishTexts().at("common.cancel"), "Cancel");
+  EXPECT_EQ(catalog().text("common.cancel"), "Cancel");
+}
+
+TEST(LocalizationTest, ChineseHasNoSpaceBetweenChineseWordsAndOneBesideLatinAndDigits) {
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 储备 向 注册方 发送 5 PP 代币"), "从储备向注册方发送 5 PP 代币");
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 issuer (7) 发送"), "从 issuer (7) 发送") << "beside Latin, kept";
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "账户 3 的恢复"), "账户 3 的恢复") << "beside digits, kept";
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "手续费 （由账户支付）"), "手续费（由账户支付）") << "full-width punctuation";
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "a  b → c  [已更改]"), "a  b → c  [已更改]") << "other spaces as written";
+  EXPECT_EQ(apps::i18n::spacedFor("en", "Send 5 from Reserve"), "Send 5 from Reserve");
+  const std::string name = std::string(apps::i18n::kValueOpen) + "王 小明" + apps::i18n::kValueClose;
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 " + name + " 发送"), "从王 小明发送")
+      << "a value reads as written; the joins round it go by its first and last characters";
+  EXPECT_EQ(apps::i18n::spacedFor("en", "from " + name), "from 王 小明") << "the marks go in any language";
+  // A mark is its exact bytes: a longer spelling of the same code point inside a value is the value's own text.
+  for (const std::string &longer : {std::string("\xF0\x8E\x80\x81"), std::string("\xF0\x8E\x80\x80")}) {
+    const std::string value = longer + "王 小明";
+    const std::string held = std::string(apps::i18n::kValueOpen) + value + apps::i18n::kValueClose;
+    EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 " + held + " 发送"), "从 " + value + "发送")
+        << "the value as written, its space too";
+  }
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", "从 \xE0\x80\xA0 发送"), "从 \xE0\x80\xA0 发送")
+      << "a longer spelling is never read as a character it was not written as";
+  EXPECT_EQ(apps::i18n::spacedFor("zh-Hans", std::string("\xE4 \xE4")), std::string("\xE4 \xE4")) << "a broken byte reads as itself";
 }

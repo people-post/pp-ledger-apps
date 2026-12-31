@@ -91,7 +91,7 @@ void OperationForm::make(std::function<pp::Roe<op::Operation>(net::ChainLink &, 
           say(error + ".");
           return;
         }
-        app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, made](std::optional<std::string> path) {
+        app_->chooseFileToSave(ui_host::newOperationFiles(), suggested, [this, made](std::optional<std::string> path) {
           if (!path) {
             say("", "Not saved.");
             return;

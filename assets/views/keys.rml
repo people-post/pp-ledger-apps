@@ -8,70 +8,66 @@
     <p id="keys-error" class="error" data-if="error != ''">{{error}}</p>
     <p class="notice" data-if="notice != ''">{{notice}}</p>
     <div class="card" id="keys-yours">
-      <h2>Your keys</h2>
-      <p class="muted" data-if="keys.size == 0">No keys yet. Make one below, or import one made with pp-client.</p>
+      <h2>{{i18n:keys.yours}}</h2>
+      <p class="muted" data-if="keys.size == 0">{{i18n:keys.none}}</p>
       <div class="item" data-for="key : keys" data-attr-id="'key-' + key.fingerprint">
         <span class="grow"><strong>{{key.label}}</strong> · {{key.role}}</span>
         <span class="mono fp">{{key.fingerprint}}</span>
-        <button class="small" data-event-click="keys_export_card(it_index)">Save key card…</button>
-        <button class="small" data-attr-id="'key-backup-' + it_index" data-event-click="keys_export_backup(it_index)" data-attrif-disabled="busy">Save key backup…</button>
+        <button class="small" data-event-click="keys_export_card(it_index)">{{i18n:keys.save_card}}</button>
+        <button class="small" data-attr-id="'key-backup-' + it_index" data-event-click="keys_export_backup(it_index)" data-attrif-disabled="busy">{{i18n:keys.save_backup}}</button>
       </div>
-      <h3>Add a key</h3>
-      <label class="muted">Its name (whose key, what for) and its role</label>
+      <h3>{{i18n:keys.add}}</h3>
+      <label class="muted">{{i18n:keys.add_label}}</label>
       <div class="row">
         <input id="new-label" class="field grow" type="text" data-value="new_label"/>
         <select class="field" style="width: 160dp;" data-value="new_role">
-          <option value="admin">Admin</option>
-          <option value="recovery">Recovery</option>
-          <option value="reserve">Reserve</option>
-          <option value="registrar">Registrar</option>
-          <option value="fee">Fee</option>
-          <option value="recycle">Recycle</option>
-          <option value="owner">Account owner</option>
+          <option value="admin">{{i18n:keys.role.admin}}</option>
+          <option value="recovery">{{i18n:keys.role.recovery}}</option>
+          <option value="reserve">{{i18n:keys.role.reserve}}</option>
+          <option value="registrar">{{i18n:keys.role.registrar}}</option>
+          <option value="fee">{{i18n:keys.role.fee}}</option>
+          <option value="recycle">{{i18n:keys.role.recycle}}</option>
+          <option value="owner">{{i18n:keys.role.owner}}</option>
         </select>
       </div>
       <div class="row">
-        <button id="generate" class="primary" data-event-click="keys_generate()">Make a new key</button>
-        <button data-event-click="keys_import()">Import a key file…</button>
-        <button id="keys-import-backup" data-event-click="keys_import_backup()" data-attrif-disabled="busy">Import a key backup…</button>
+        <button id="generate" class="primary" data-event-click="keys_generate()">{{i18n:keys.generate}}</button>
+        <button data-event-click="keys_import()">{{i18n:keys.import}}</button>
+        <button id="keys-import-backup" data-event-click="keys_import_backup()" data-attrif-disabled="busy">{{i18n:keys.import_backup}}</button>
       </div>
     </div>
     <div class="card">
-      <h2>People</h2>
-      <p class="muted">Names for the keys you deal with, from their key cards. Check each fingerprint with its owner.</p>
+      <h2>{{i18n:keys.people}}</h2>
+      <p class="muted">{{i18n:keys.people_text}}</p>
       <div class="item" data-for="card : cards" data-attr-id="'card-' + it_index">
         <span class="grow"><strong>{{card.name}}</strong> · {{card.role}}</span>
         <span class="mono fp" data-attr-id="'card-fp-' + it_index">{{card.fingerprint}}</span>
-        <button class="small" data-event-click="keys_remove_card(it_index)">Remove</button>
+        <button class="small" data-event-click="keys_remove_card(it_index)">{{i18n:common.remove}}</button>
       </div>
-      <button id="keys-add-card" data-event-click="keys_add_card()" data-if="!previewing">Add a key card…</button>
+      <button id="keys-add-card" data-event-click="keys_add_card()" data-if="!previewing">{{i18n:common.add_key_card}}</button>
       <div id="card-preview" data-if="previewing">
         <h3>{{preview_name}}</h3>
         <div class="item" data-for="line : preview_lines">
           <span class="grow" data-class-muted="!line.usable">{{line.what}}</span>
           <span class="mono fp" data-attr-id="'preview-fp-' + it_index">{{line.fingerprint}}</span>
         </div>
-        <p class="muted" data-if="preview_can_add">Compare the fingerprint with {{preview_name}}, by phone or in person,
-          before you add it: the card proves its key signed it, not who handed it to you.</p>
+        <p class="muted" data-if="preview_can_add">{{i18n:keys.preview_compare}}</p>
         <p class="error" data-if="!preview_can_add">{{preview_problem}}</p>
         <div class="row">
-          <button id="card-preview-add" class="primary" data-event-click="keys_confirm_card()" data-attrif-disabled="!preview_can_add">Add to people</button>
-          <button id="card-preview-cancel" data-event-click="keys_cancel_card()">Cancel</button>
+          <button id="card-preview-add" class="primary" data-event-click="keys_confirm_card()" data-attrif-disabled="!preview_can_add">{{i18n:keys.preview_add}}</button>
+          <button id="card-preview-cancel" data-event-click="keys_cancel_card()">{{i18n:common.cancel}}</button>
         </div>
       </div>
     </div>
     <div class="card">
-      <h2>Backup</h2>
-      <p class="muted">A lost key cannot be made again. Write the vault to a USB stick under a passphrase of its own,
-        and keep the stick and the passphrase apart. The same passphrase seals a single key's backup (Save key
-        backup…), the file other wallets read; and opens one (Import a key backup…).</p>
-      <p class="muted">A new backup passphrase needs <b>at least 10 characters</b>, printable ASCII only (letters,
-        digits, symbols, spaces). Opening an existing backup accepts any passphrase.</p>
-      <label>Backup passphrase</label>
+      <h2>{{i18n:keys.backup}}</h2>
+      <p class="muted">{{i18n:keys.backup_text}}</p>
+      <p class="muted">{{i18n:keys.backup_rule}}</p>
+      <label>{{i18n:keys.backup_passphrase}}</label>
       <input id="backup-passphrase" class="field" type="password" data-value="backup_passphrase" data-attrif-disabled="busy"/>
       <div class="row">
-        <button class="primary" data-event-click="keys_backup()" data-attrif-disabled="busy">Write a backup…</button>
-        <button data-event-click="keys_restore()" data-attrif-disabled="busy">Restore from a backup…</button>
+        <button class="primary" data-event-click="keys_backup()" data-attrif-disabled="busy">{{i18n:keys.backup_write}}</button>
+        <button data-event-click="keys_restore()" data-attrif-disabled="busy">{{i18n:keys.backup_restore}}</button>
       </div>
       <p class="error" data-if="backup_problem != ''">{{backup_problem}}</p>
     </div>

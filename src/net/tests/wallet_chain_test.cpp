@@ -142,9 +142,9 @@ TEST(WalletChainTest, AProofFromUnderTheTipIsTakenOnlyWithinTheLag) {
 TEST(WalletChainTest, WhereAProofStandsIsSaid) {
   VerifiedTip tip;
   tip.height = 1'052;
-  EXPECT_EQ(provenWhere(1'052, tip), "at block 1052, the tip");
-  EXPECT_EQ(provenWhere(1'051, tip), "at block 1051, 1 block under the tip 1052");
-  EXPECT_EQ(provenWhere(1'050, tip), "at block 1050, 2 blocks under the tip 1052");
+  EXPECT_EQ(provenWhere(true, 1'052, tip), "proven at block 1052, the tip");
+  EXPECT_EQ(provenWhere(true, 1'051, tip), "proven at block 1051, 1 block under the tip 1052");
+  EXPECT_EQ(provenWhere(false, 1'050, tip), "proven absent at block 1050, 2 blocks under the tip 1052");
 }
 
 // A tip is the chain's now only while its signed time is within two of the chain's heartbeats (from the config the

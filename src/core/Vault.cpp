@@ -1,5 +1,7 @@
 #include "core/Vault.h"
 
+#include "core/Localization.h"
+
 #include "core/AtomicFile.h"
 #include "ledger/common/Utilities.h"
 #include "common/io/Json.h"
@@ -257,11 +259,11 @@ std::string Vault::passphraseProblem(std::string_view passphrase) {
   for (const char c : passphrase) {
     const auto byte = static_cast<unsigned char>(c);
     if (byte < 0x20 || byte > 0x7E) {
-      return "The passphrase may use only letters, digits, symbols and spaces (printable ASCII)";
+      return i18n::tr("vault.passphrase_ascii");
     }
   }
   if (passphrase.size() < kMinPassphraseLength) {
-    return "The passphrase needs at least " + std::to_string(kMinPassphraseLength) + " characters";
+    return i18n::tr("vault.passphrase_short", {{"count", std::to_string(kMinPassphraseLength)}});
   }
   return {};
 }

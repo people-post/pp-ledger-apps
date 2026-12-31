@@ -1,5 +1,7 @@
 #include "core/Roles.h"
 
+#include "core/Localization.h"
+
 #include <utility>
 
 namespace apps {
@@ -50,6 +52,11 @@ const std::vector<Role> &vaultRoles() {
   static const std::vector<Role> roles = {Role::Admin, Role::Recovery, Role::Reserve, Role::Registrar,
                                           Role::Fee,   Role::Recycle,  Role::Owner};
   return roles;
+}
+
+std::string roleWord(Role role) {
+  const std::string key = "keys.role." + roleName(role);
+  return i18n::englishTexts().count(key) ? i18n::tr(key) : roleTitle(role);
 }
 
 } // namespace apps

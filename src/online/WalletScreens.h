@@ -273,6 +273,7 @@ public:
   struct Line {
     std::string label;
     std::string value;
+    std::string key; ///< the library's key for a summary line's label (net::CheckRow), else ""
   };
   /** An account the action can be made from, in the picker: its number (plain digits) and its name as shown. */
   struct Choice {
@@ -319,7 +320,7 @@ protected:
    */
   std::optional<uint64_t> fromAccount();
   /** Whose keys sign, in what the action says of them ("the account's", "its recovery set's"). */
-  std::string signersAre_{"the account's"};
+  bool signedByRecovery_ = false; // signed by its recovery set's keys, not the account's own
 
   Online &online_;
   ui_host::Session &session_;
@@ -456,7 +457,8 @@ private:
   bool ownKey_{false};
   /** The account opened is the person's own and not among the wallet's accounts yet. */
   bool canAdd_{false};
-  std::string owner_;
+  std::string owner_;     // shown: the card's name, or words for a card without one
+  std::string ownerName_; // the card's own name, empty when it has none
   std::string ownerFingerprint_;
   std::string number_;
   std::string amount_;

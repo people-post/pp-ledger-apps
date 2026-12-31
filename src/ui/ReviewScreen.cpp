@@ -10,7 +10,7 @@
 #include <chrono>
 #include <ctime>
 #include <filesystem>
-#include <regex>
+#include <numeric>
 
 namespace apps::ui_host {
 
@@ -29,8 +29,11 @@ constexpr const char *kKeyPrefix = "key:";
 
 std::string fileName(const std::string &path) { return std::filesystem::path(path).filename().string(); }
 
-/** "config-update" → "Config update". */
+/** "config-update" → "Config update", in the app's language; a kind this app does not know, as the file names it. */
 std::string kindLabel(std::string kind) {
+  if (const std::string key = "review.kind." + kind; i18n::englishTexts().count(key)) {
+    return i18n::tr(key);
+  }
   std::replace(kind.begin(), kind.end(), '-', ' ');
   if (!kind.empty()) {
     kind.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(kind.front())));
@@ -54,11 +57,12 @@ std::string shortTime(int64_t seconds) {
 }
 
 /** Where an entry came from, as the page says it. */
-std::string originText(const std::string &origin) {
+std::string originText(const std::string &origin, bool first = false) {
   if (origin.starts_with(kFilePrefix)) {
-    return "from " + origin.substr(std::string(kFilePrefix).size());
+    return i18n::tr(first ? "review.file.from" : "review.origin.from",
+                    {{"file", origin.substr(std::string(kFilePrefix).size())}});
   }
-  return "made here";
+  return i18n::tr(first ? "review.file.made_here" : "review.origin.made_here");
 }
 
 bool isExpired(const EntryMeta &meta, int64_t at) { return meta.validUntil != 0 && at > meta.validUntil; }
@@ -70,22 +74,20 @@ bool isExpired(const EntryMeta &meta, int64_t at) { return meta.validUntil != 0 
 std::string otherOperationWords(const op::Operation &open, const op::Operation &copy, const std::string &name) {
   const auto fields = unsignedDifferences(open, copy);
   if (fields.empty()) {
-    return name + " is another operation. Close this operation to open another.";
+    return i18n::tr("review.other_operation", {{"name", name}});
   }
   const bool program = std::find(fields.begin(), fields.end(), "program") != fields.end();
   const bool config = std::find(fields.begin(), fields.end(), "configBefore") != fields.end();
-  const std::string what = program && config ? "its program and the config it compares against"
-                           : program         ? "its program"
-                                             : "the config it compares against";
-  const std::string them = program && config ? "them" : "it";
+  const std::string what = i18n::tr(program && config ? "review.differs.program_config"
+                                    : program         ? "review.differs.program"
+                                                      : "review.differs.config");
   // Left out: the copy has none where the original has one, as a tool that does not save the field writes it.
   const bool leftOut = (!program || copy.program == 0) && (!config || copy.configBefore.empty());
   if (leftOut) {
-    return name + " differs from this operation only in " + what + ": it leaves " + them +
-           " out, as a tool that does not save " + them + " does. Sign the original with a current tool.";
+    return i18n::tr(program && config ? "review.differs.left_out_both" : "review.differs.left_out_one",
+                    {{"name", name}, {"what", what}});
   }
-  return name + " differs from this operation only in " + what + ": it carries its own, so its signer was shown " +
-         "something else. Sign the original.";
+  return i18n::tr("review.differs.own", {{"name", name}, {"what", what}});
 }
 
 } // namespace
@@ -141,10 +143,9 @@ void ReviewScreen::keepFile(const std::string &path, bool made) {
   if (kept.value().created) {
     say("");
   } else if (kept.value().added > 0) {
-    say("", "Kept already: " + std::to_string(kept.value().added) + " new signature(s) from " + fileName(path) +
-                " added.");
+    say("", i18n::counted("review.kept_added", kept.value().added, {{"file", fileName(path)}}));
   } else {
-    say("", "Kept already: " + fileName(path) + " brings no new signature.");
+    say("", i18n::tr("review.kept_nothing_new", {{"file", fileName(path)}}));
   }
 }
 
@@ -188,20 +189,22 @@ void ReviewScreen::showList() {
     row.origin = originText(meta.origin);
     row.created = shortTime(meta.createdAt);
     // Past what it needs, the count says it is met; the signatures fold still names every signer.
-    row.progress = std::to_string(std::min<size_t>(meta.signedBy.size(), meta.needed)) + " of " +
-                   std::to_string(meta.needed) + " signed";
+    row.progress = i18n::tr("review.row_progress",
+                            {{"signed", std::to_string(std::min<size_t>(meta.signedBy.size(), meta.needed))},
+                             {"needed", std::to_string(meta.needed)}});
     if (meta.status == OperationStatus::Submitted) {
       row.status = views::KeptStatus::Submitted;
-      row.statusText = meta.block != 0 ? "Submitted in block " + std::to_string(meta.block) : "Submitted";
+      row.statusText = meta.block != 0 ? i18n::tr("review.status.submitted_in", {{"block", std::to_string(meta.block)}})
+                                       : i18n::tr("review.status.submitted");
     } else if (isExpired(meta, at)) {
       row.status = views::KeptStatus::Expired;
-      row.statusText = "Expired";
+      row.statusText = i18n::tr("review.status.expired");
     } else if (meta.signedBy.size() >= meta.needed) {
       row.status = views::KeptStatus::Ready;
-      row.statusText = "Ready to submit";
+      row.statusText = i18n::tr("review.status.ready");
     } else {
       row.status = views::KeptStatus::Open;
-      row.statusText = "Open";
+      row.statusText = i18n::tr("review.status.open");
     }
     view_.kept.push_back(std::move(row));
   }
@@ -212,17 +215,17 @@ void ReviewScreen::showList() {
     row.id = entry.id;
     const std::string shortId = entry.id.substr(0, 8);
     if (entry.newer) {
-      row.title = "An operation for a newer version of this app (" + shortId + ")";
-      row.problem = "Saved by a newer version of this app. Open it there; it stays kept here.";
+      row.title = i18n::tr("review.newer.title", {{"id", shortId}});
+      row.problem = i18n::tr("review.newer.problem");
     } else {
-      row.title = "An operation this app can't read (" + shortId + ")";
+      row.title = i18n::tr("review.unreadable.title", {{"id", shortId}});
       row.problem = entry.problem;
       if (const auto at = row.problem.find(entry.id); at != std::string::npos) {
         row.problem.replace(at, entry.id.size(), shortId);
       }
     }
     row.status = entry.newer ? views::KeptStatus::Newer : views::KeptStatus::Unreadable;
-    row.statusText = entry.newer ? "Newer version" : "Can't be read";
+    row.statusText = i18n::tr(entry.newer ? "review.status.newer" : "review.status.unreadable");
     view_.kept.push_back(std::move(row));
   }
   if (!listed.problem.empty()) {
@@ -243,25 +246,35 @@ void ReviewScreen::showOpen() {
   view_.signers.clear();
   view_.signable.clear();
   view_.copies.clear();
-  view_.file = originText(meta.origin);
-  view_.file.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(view_.file.front())));
-  view_.title = summary.title;
+  view_.file = originText(meta.origin, true);
+  const SaidSummary said = saySummary(summary);
+  view_.title = said.title;
   view_.readOnly = meta.status == OperationStatus::Submitted;
   view_.readOnlyLine = !view_.readOnly ? ""
-                       : meta.block != 0
-                           ? "Submitted in block " + std::to_string(meta.block) + ". Shown as it was sent."
-                           : "Submitted. Shown as it was sent.";
+                       : meta.block != 0 ? i18n::tr("review.read_only_in", {{"block", std::to_string(meta.block)}})
+                                         : i18n::tr("review.read_only");
   const auto vaultKeys = session_.vault.keys();
   const std::vector<KeyInfo> keys = vaultKeys ? vaultKeys.value() : std::vector<KeyInfo>{};
   const auto book = AddressBook::load(session_.vault);
   const AddressBook names = book ? book.value() : AddressBook{};
   const auto known = keyNames(names, keys);
-  view_.headline = namedIn(summary.headline, known);
-  // Each line keeps its own mark, so the genesis order below moves it with the line.
+  view_.headline = namedIn(said.headline, known);
+  // A genesis shows who holds the chain first (genesisFirst), then its settings; each line keeps its own mark as it
+  // moves.
+  std::vector<size_t> order(said.lines.size());
+  std::iota(order.begin(), order.end(), size_t{0});
+  std::string starts;
+  if (operation.kind == op::Kind::Genesis) {
+    std::stable_partition(order.begin(), order.end(), [&said](size_t i) { return genesisFirst(said.lines[i]); });
+    for (const auto &line : said.lines) {
+      if (line.keyed.label.key == "op.line.starts") {
+        starts = i18n::tr("review.starts", {{"time", line.value}});
+      }
+    }
+  }
   const std::vector<bool> detail = detailLines(summary);
-  for (size_t i = 0; i < summary.lines.size(); ++i) {
-    const auto &[label, value] = summary.lines[i];
-    view_.lines.push_back({label, namedIn(value, known), detail[i]});
+  for (const size_t i : order) {
+    view_.lines.push_back({said.lines[i].label, namedIn(said.lines[i].value, known), detail[i]});
     view_.detailCount += detail[i] ? 1 : 0;
   }
   // What it sets beyond the deciding lines, then its amounts as the chain holds them (AD011): one fold.
@@ -269,40 +282,30 @@ void ReviewScreen::showOpen() {
   const size_t before = view_.lines.size();
   const auto &review = open_->review;
   if (!review.baseHeadline.empty()) {
-    view_.lines.push_back({"What it does, in " + baseUnits(), namedIn(review.baseHeadline, known), true});
+    view_.lines.push_back(
+        {i18n::tr("review.base.what", {{"units", baseUnits()}}), namedIn(review.baseHeadline, known), true});
   }
   for (const auto &[label, value] : review.baseLines) {
     view_.lines.push_back({label, namedIn(value, known), true});
   }
   const bool base = view_.lines.size() > before;
   view_.detailCount = sets + static_cast<int>(view_.lines.size() - before);
-  view_.detailLabel = sets == 0 ? "In " + baseUnits()
-                      : base    ? std::to_string(sets) + " more it sets, and " + baseUnits()
-                                : std::to_string(sets) + " more it sets";
-  std::string starts;
-  if (operation.kind == op::Kind::Genesis) {
-    // Who holds the chain first (keys, accounts: "2 of 3: …"), then its settings.
-    static const std::regex keySet(R"(\d+ of \d+:)");
-    std::stable_partition(view_.lines.begin(), view_.lines.end(), [](const views::ReviewLine &line) {
-      return line.label == "Network" || line.label == "Starts" || std::regex_search(line.value, keySet);
-    });
-    for (const auto &line : view_.lines) {
-      if (line.label == "Starts") {
-        starts = "Starts " + line.value;
-      }
-    }
-  }
+  view_.detailLabel = sets == 0 ? i18n::tr("review.base.in", {{"units", baseUnits()}})
+                      : base    ? i18n::counted("review.more_sets_and", static_cast<uint64_t>(sets), {{"units", baseUnits()}})
+                                : i18n::counted("review.more_sets", static_cast<uint64_t>(sets));
   view_.expired = expired(summary, now());
-  view_.deadline = summary.validUntil != 0 ? "Sign by " + pp::ledger::utl::formatTimestampLocal(summary.validUntil)
-                   : !starts.empty()       ? starts
-                                           : "No deadline";
+  view_.deadline = summary.validUntil != 0
+                       ? i18n::tr("review.sign_by", {{"time", pp::ledger::utl::formatTimestampLocal(summary.validUntil)}})
+                   : !starts.empty() ? starts
+                                     : i18n::tr("review.no_deadline");
   const auto &check = open_->review.signatures;
   for (const auto &key : operation.signers.publicKeys) {
     const bool done = std::find(check.signedBy.begin(), check.signedBy.end(), key) != check.signedBy.end();
     view_.signers.push_back({signerName(key, names, keys), done});
   }
-  view_.progress = std::to_string(std::min<size_t>(check.signedBy.size(), check.needed)) + " of " +
-                   std::to_string(check.needed);
+  view_.progress = i18n::tr("review.progress_count",
+                            {{"signed", std::to_string(std::min<size_t>(check.signedBy.size(), check.needed))},
+                             {"needed", std::to_string(check.needed)}});
   view_.complete = check.complete();
   view_.notes = operation.notes;
   if (!view_.readOnly) {
@@ -315,7 +318,7 @@ void ReviewScreen::showOpen() {
     if (copy.source.starts_with(kKeyPrefix)) {
       const std::string keyId = copy.source.substr(std::string(kKeyPrefix).size());
       const auto key = session_.vault.key(keyId);
-      row.source = "signed here with " + (key ? key.value().label : keyId);
+      row.source = i18n::tr("review.signed_here", {{"key", key ? key.value().label : keyId}});
     } else if (copy.source.starts_with(kFilePrefix)) {
       row.source = copy.source.substr(std::string(kFilePrefix).size());
     } else {
@@ -324,7 +327,8 @@ void ReviewScreen::showOpen() {
     row.added = shortTime(copy.addedAt);
     for (const auto &fingerprint : copy.signedBy) {
       const auto name = std::find_if(known.begin(), known.end(), [&](const auto &k) { return k.first == fingerprint; });
-      row.signedBy += (row.signedBy.empty() ? "" : ", ") + (name != known.end() ? name->second : fingerprint);
+      const std::string who = name != known.end() ? name->second : fingerprint;
+      row.signedBy = row.signedBy.empty() ? who : i18n::tr("online.list_join", {{"list", row.signedBy}, {"item", who}});
     }
     view_.copies.push_back(std::move(row));
   }
@@ -337,7 +341,7 @@ void ReviewScreen::showOpen() {
   if (session_.compare && !view_.comparing && view_.against.empty() &&
       (settings || operation.kind == op::Kind::Transfer || operation.kind == op::Kind::Batch)) {
     view_.comparing = true;
-    view_.againstTitle = settings ? "What changes, against the chain now" : "Checked against your records";
+    view_.againstTitle = i18n::tr(settings ? "review.against.chain" : "review.against.records");
     const std::string comparedId = meta.id;
     session_.compare(operation, [this, comparedId](std::vector<std::pair<std::string, std::string>> lines) {
       view_.comparing = false;
@@ -354,7 +358,7 @@ void ReviewScreen::showOpen() {
 }
 
 void ReviewScreen::open() {
-  app_->chooseFileToOpen(kOperationFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(operationFiles(), [this](std::optional<std::string> path) {
     if (path) {
       keepFile(*path, false);
     }
@@ -403,7 +407,7 @@ void ReviewScreen::confirmRemove() {
     return;
   }
   showList();
-  say("", "Removed.");
+  say("", i18n::tr("review.removed"));
 }
 
 void ReviewScreen::sign(const std::string &keyId) {
@@ -419,7 +423,7 @@ void ReviewScreen::sign(const std::string &keyId) {
   if (expired(open_->review.summary, now())) {
     view_.expired = true;
     refresh();
-    say("This operation has expired: ask for a new one.");
+    say(i18n::tr("review.expired_now"));
     return;
   }
   op::Operation signedCopy = open_->review.operation;
@@ -436,15 +440,14 @@ void ReviewScreen::sign(const std::string &keyId) {
     return;
   }
   const auto key = session_.vault.key(keyId);
-  say("", "Signed with " + (key ? key.value().label : keyId) +
-              " and kept in this vault. Export… writes the file to send back to whoever collects the signatures.");
+  say("", i18n::tr("review.signed_with", {{"key", key ? key.value().label : keyId}}));
 }
 
 void ReviewScreen::addCopies() {
   if (!open_ || view_.readOnly) {
     return;
   }
-  app_->chooseFilesToOpen(kOperationFiles, [this](std::vector<std::string> paths) {
+  app_->chooseFilesToOpen(operationFiles(), [this](std::vector<std::string> paths) {
     if (!paths.empty()) {
       addCopyFiles(paths);
     }
@@ -483,30 +486,30 @@ void ReviewScreen::addCopyFiles(const std::vector<std::string> &paths) {
   if (!show(id)) {
     return;
   }
-  say("", gained == 0 ? "No new signatures in those copies." : "Added " + std::to_string(gained) + " signature(s).");
+  say("", gained == 0 ? i18n::tr("review.copies_none") : i18n::counted("review.copies_added", gained));
 }
 
 std::string ReviewScreen::acceptDroppedFiles(const std::vector<std::string> &paths) {
   for (const auto &path : paths) {
-    if (!matchesFilters(path, kOperationFiles)) {
-      return "Drop operation files (.ppop, or the .json ones saved before).";
+    if (!matchesFilters(path, operationFiles())) {
+      return i18n::tr("review.drop.operation_files");
     }
   }
   if (open_) { // an operation is open: the files are copies of it, signed apart
     if (view_.readOnly) {
-      return "This operation was submitted: go back to the list to open another.";
+      return i18n::tr("review.drop.submitted");
     }
     if (paths.size() == 1) {
       auto other = openOperation(paths.front());
       if (other && OperationStore::idOf(other.value().operation) != open_->meta.id) {
-        return otherOperationWords(open_->review.operation, other.value().operation, "That file");
+        return otherOperationWords(open_->review.operation, other.value().operation, i18n::tr("review.that_file"));
       }
     }
     addCopyFiles(paths);
   } else if (paths.size() == 1) {
     keepFile(paths.front(), false);
   } else {
-    return "Drop one operation file to open it.";
+    return i18n::tr("review.drop.one");
   }
   return "";
 }
@@ -537,7 +540,7 @@ void ReviewScreen::exportEntry(const std::string &id, const std::string &origin)
     }
     suggested = stem + "." + kOperationExtension;
   }
-  app_->chooseFileToSave(kNewOperationFiles, suggested, [this, id](std::optional<std::string> path) {
+  app_->chooseFileToSave(newOperationFiles(), suggested, [this, id](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -545,7 +548,7 @@ void ReviewScreen::exportEntry(const std::string &id, const std::string &origin)
       say(written.error().message);
       return;
     }
-    say("", "Exported " + fileName(*path) + ".");
+    say("", i18n::tr("review.exported", {{"file", fileName(*path)}}));
   });
 }
 
@@ -555,7 +558,7 @@ void ReviewScreen::submit() {
   }
   view_.submitting = true;
   view_.submitted = false;
-  view_.submitStatus = "Sending…";
+  view_.submitStatus = i18n::tr("review.sending");
   say("", "");
   const std::string id = open_->meta.id;
   session_.submit(open_->review.operation, [this, id](const Session::SubmitProgress &progress) {
@@ -574,8 +577,8 @@ void ReviewScreen::submit() {
         open_->meta.block = progress.block;
         view_.readOnly = true;
         view_.readOnlyLine = progress.block != 0
-                                 ? "Submitted in block " + std::to_string(progress.block) + ". Shown as it was sent."
-                                 : "Submitted. Shown as it was sent.";
+                                 ? i18n::tr("review.read_only_in", {{"block", std::to_string(progress.block)}})
+                                 : i18n::tr("review.read_only");
         view_.signable.clear();
       }
     }

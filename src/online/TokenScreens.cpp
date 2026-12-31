@@ -589,7 +589,7 @@ void SignersScreen::willShow() {
 }
 
 void SignersScreen::addCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }
@@ -675,7 +675,7 @@ void SignersScreen::makeReplacement(ui::DataModelHandle, ui::Event &, const ui::
 // ---- Its recovery ----
 
 void SignersScreen::addRecoveryCard(ui::DataModelHandle, ui::Event &, const ui::VariantList &) {
-  app_->chooseFileToOpen(ui_host::kKeyCardFiles, [this](std::optional<std::string> path) {
+  app_->chooseFileToOpen(ui_host::keyCardFiles(), [this](std::optional<std::string> path) {
     if (!path) {
       return;
     }

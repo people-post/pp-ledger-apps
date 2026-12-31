@@ -6,29 +6,29 @@
 <body template="frame">
   <div class="page" data-model="wsend">
     <div class="card">
-      <h1 id="send-title">Send from {{from}}</h1>
+      <h1 id="send-title">{{i18n:wallet_send.title}}</h1>
       <div class="row" data-if="choices.size &gt; 1 &amp;&amp; !has_pending">
-        <label class="grow">From account</label>
+        <label class="grow">{{i18n:common.from_account}}</label>
         <select id="from-pick" class="field" style="width: 320dp;" data-value="pick" data-event-change="from_pick()" data-attrif-disabled="busy">
-          <option value="">Choose an account</option>
+          <option value="">{{i18n:common.choose_account}}</option>
           <option data-for="c : choices" data-attr-value="c.id">{{c.label}}</option>
         </select>
       </div>
-      <p class="muted" data-if="balance != ''">It holds {{balance}} (proven).</p>
+      <p class="muted" data-if="balance != ''">{{i18n:wallet_send.holds}}</p>
       <div data-if="!has_pending">
-        <label>Pay a request: paste it (it starts pp-pay-v1:)</label>
+        <label>{{i18n:wallet_send.pay_label}}</label>
         <input id="pay-request" class="field" type="text" data-value="request" data-attrif-disabled="busy"/>
-        <button id="pay-read" class="primary" data-event-click="pay_read()" data-attrif-disabled="busy">Read and prepare</button>
-        <h2>Or send</h2>
-        <label>To account (its number, or its domain)</label>
+        <button id="pay-read" class="primary" data-event-click="pay_read()" data-attrif-disabled="busy">{{i18n:wallet_send.pay_read}}</button>
+        <h2>{{i18n:wallet_send.or_send}}</h2>
+        <label>{{i18n:common.to_account}}</label>
         <input id="send-to" class="field" type="text" data-value="to" data-attrif-disabled="busy"/>
         <div class="row">
           <div class="grow">
-            <label>Amount, in the chosen token's units</label>
+            <label>{{i18n:wallet_send.amount}}</label>
             <input id="send-amount" class="field" type="text" data-value="amount" data-attrif-disabled="busy"/>
           </div>
           <div class="grow">
-            <label>Token</label>
+            <label>{{i18n:wallet_send.token}}</label>
             <select id="send-token" class="field" data-value="token" data-event-change="send_token()" data-attrif-disabled="busy">
               <option data-for="opt : token_options" data-attr-value="opt.value">{{opt.label}}</option>
             </select>
@@ -36,10 +36,10 @@
         </div>
         <p class="muted" id="send-units" data-if="units_hint != ''">{{units_hint}}</p>
         <p class="muted" id="send-token-note" data-if="token_note != ''">{{token_note}}</p>
-        <button id="send-prepare" class="primary" data-event-click="send_prepare()" data-attrif-disabled="busy">Check and prepare</button>
+        <button id="send-prepare" class="primary" data-event-click="send_prepare()" data-attrif-disabled="busy">{{i18n:common.check_and_prepare}}</button>
       </div>
       <div data-if="has_pending">
-        <h2>Check it</h2>
+        <h2>{{i18n:common.check_it}}</h2>
         <p class="warning" id="paid-before" data-if="paid_before != ''">{{paid_before}}</p>
         <div class="facts">
           <div class="item" data-for="line : lines">
@@ -49,10 +49,10 @@
         </div>
         <p class="muted">{{signers}}</p>
         <div class="row">
-          <button id="action-send" class="primary" data-if="can_send &amp;&amp; !pay_again" data-event-click="action_send()" data-attrif-disabled="busy">Sign and send</button>
-          <button id="action-pay-again" data-if="can_send &amp;&amp; pay_again" data-event-click="action_send()" data-attrif-disabled="busy">Pay it again</button>
-          <button id="action-file" data-event-click="action_file()" data-attrif-disabled="busy">Save as an operation file…</button>
-          <button id="action-cancel" data-event-click="action_cancel()" data-attrif-disabled="busy">Cancel</button>
+          <button id="action-send" class="primary" data-if="can_send &amp;&amp; !pay_again" data-event-click="action_send()" data-attrif-disabled="busy">{{i18n:common.sign_and_send}}</button>
+          <button id="action-pay-again" data-if="can_send &amp;&amp; pay_again" data-event-click="action_send()" data-attrif-disabled="busy">{{i18n:wallet_send.pay_again}}</button>
+          <button id="action-file" data-event-click="action_file()" data-attrif-disabled="busy">{{i18n:common.save_operation_file}}</button>
+          <button id="action-cancel" data-event-click="action_cancel()" data-attrif-disabled="busy">{{i18n:common.cancel}}</button>
         </div>
       </div>
       <p class="notice" data-if="notice != ''">{{notice}}</p>

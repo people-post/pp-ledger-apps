@@ -118,7 +118,7 @@ void VaultScreen::unlock(ui::DataModelHandle, ui::Event &, const ui::VariantList
     return;
   }
   if (passphrase_.empty()) {
-    error_ = "Type your passphrase.";
+    error_ = i18n::tr("vault.type_passphrase");
     refresh();
     return;
   }
@@ -148,7 +148,7 @@ void VaultScreen::create(ui::DataModelHandle, ui::Event &, const ui::VariantList
     return;
   }
   if (passphrase_ != confirm_) {
-    error_ = "The two passphrases differ.";
+    error_ = i18n::tr("vault.passphrases_differ");
     refresh();
     return;
   }

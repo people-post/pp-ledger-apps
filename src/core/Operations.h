@@ -14,13 +14,47 @@
 
 namespace apps {
 
+/** A summary line as a person reads it, beside the library's phrases it was said from: code compares their keys. */
+struct SaidLine {
+  std::string label;
+  std::string value;
+  pp::ledger::operation::SummaryLine keyed;
+};
+
+/**
+ * A summary in the catalog's language: its title, headline and lines said from the library's phrases with the
+ * catalog's templates (op.*). All or nothing (pp-ledger's rule): when any phrase does not say in the language, the
+ * whole summary is the library's English, never a mix within it. Its text is bound as it is: it never goes through a
+ * view's pass for its own words.
+ */
+struct SaidSummary {
+  std::string title;
+  std::string headline;
+  /** One per summary line, in its order: the summary's `detail` indexes these too. */
+  std::vector<SaidLine> lines;
+  /** Said in the catalog's language; false: the library's English. */
+  bool inLanguage{false};
+};
+
+/** `summary` as the catalog's language says it (SaidSummary). Any thread, as catalog(). */
+SaidSummary saySummary(const pp::ledger::operation::Summary &summary);
+
+/** Whether `phrase`, or a phrase inside it, says `key`. */
+bool says(const pp::ledger::operation::Phrase &phrase, const std::string &key);
+
+/**
+ * Whether a genesis shows `line` first: who holds the chain (its network, when it starts, a key set, empty or not:
+ * "2 of 3: …", "1 of 0, no keys"), before its settings. By the library's keys, never by the words.
+ */
+bool genesisFirst(const SaidLine &line);
+
 /** What an operation does, for people, with its amounts as the chain holds them beside. */
 struct Summarized {
-  /** pp-ledger's summary, every amount in its token's units (AD011). */
+  /** pp-ledger's summary, every amount in its token's units (AD011); saySummary says it. */
   pp::ledger::operation::Summary summary;
-  /** The headline with its amounts in base units; empty when it holds none. */
+  /** The headline with its amounts in base units, said as saySummary says it; empty when it holds none. */
   std::string baseHeadline;
-  /** Each line holding an amount, its amounts in base units: ("Amount, in base units", "1,500,000"). */
+  /** Each line holding an amount, its amounts in base units, said so too: ("Amount, in base units", "1,500,000"). */
   std::vector<std::pair<std::string, std::string>> baseLines;
 };
 

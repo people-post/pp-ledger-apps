@@ -69,7 +69,7 @@ std::vector<std::pair<std::string, std::string>> keysOfRole(ui_host::Session &se
   if (auto keys = session.vault.keys()) {
     for (const auto &key : keys.value()) {
       if (key.role == role && !seen(key.publicKey)) {
-        out.emplace_back(key.label + ", your key", key.publicKey);
+        out.emplace_back(i18n::tr("names.yours", {{"name", key.label}}), key.publicKey);
       }
     }
   }
@@ -322,7 +322,7 @@ void GenesisPlanScreen::makePlan(ui::DataModelHandle, ui::Event &, const ui::Var
   }
   auto made = std::make_shared<op::Operation>(std::move(plan.value()));
   const std::string suggested = "genesis-" + networkId_ + ".ppop";
-  app_->chooseFileToSave(ui_host::kNewOperationFiles, suggested, [this, made](std::optional<std::string> path) {
+  app_->chooseFileToSave(ui_host::newOperationFiles(), suggested, [this, made](std::optional<std::string> path) {
     if (!path) {
       say("", "Not saved.");
       return;

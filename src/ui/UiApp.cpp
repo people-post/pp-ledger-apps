@@ -108,11 +108,6 @@ bool UiApp::start() {
     auto json = readFile(assetPath("locales/" + tag + ".json"));
     return json ? i18n::readCatalog(json.value(), tag) : pp::Roe<i18n::Texts>(json.error());
   };
-  auto english = catalogOf("en");
-  if (!english) {
-    SDL_Log("Cannot read the English catalog: %s", english.error().message.c_str());
-    return false;
-  }
   i18n::Texts chosen;
   if (language_ != "en") {
     if (auto texts = catalogOf(language_)) {
@@ -122,7 +117,7 @@ bool UiApp::start() {
       language_ = "en";
     }
   }
-  i18n::useCatalog(i18n::Catalog(language_, std::move(chosen), std::move(english.value())));
+  i18n::useCatalog(i18n::Catalog(language_, std::move(chosen), i18n::englishTexts()));
   ui::SetFileInterface(&viewFiles_);
   ui::SetSystemInterface(host_.systemInterface());
   ui::SetRenderInterface(host_.renderInterface());
@@ -258,7 +253,7 @@ void UiApp::copyClicked(ui::Element &element) {
   ui::ElementPtr made = document->CreateElement("div");
   made->SetClass("copied-tip", true);
   made->SetId("copied-tip");
-  made->SetInnerRML(copied ? "Copied" : "Not copied");
+  made->SetInnerRML(i18n::tr(copied ? "common.copied" : "common.not_copied"));
   const ui::Vector2f at = element.GetAbsoluteOffset(ui::BoxArea::Border) - document->GetAbsoluteOffset(ui::BoxArea::Content);
   made->SetProperty("left", std::to_string(static_cast<int>(at.x)) + "px");
   made->SetProperty("top",
@@ -396,7 +391,7 @@ void UiApp::dropFiles(const std::vector<std::string> &paths) {
     std::error_code ec;
     // symlink_status: a link is refused, not followed.
     if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, ec)) || ec) {
-      shown_->dropRefused(std::filesystem::path(path).filename().string() + " is not a file this page can take.");
+      shown_->dropRefused(i18n::tr("common.drop_refused", {{"file", std::filesystem::path(path).filename().string()}}));
       return;
     }
   }
